@@ -1,7 +1,6 @@
 'use strict';
 
 const { connect, close, clearDb } = require('../../../../tests/setup');
-const mongoose = require('mongoose');
 const User = require('../../../models/User.model');
 const { isEncrypted } = require('../fieldCrypto');
 const { ROLES } = require('../../utils/constants');
@@ -115,6 +114,43 @@ describe('mongooseFieldCryptoPlugin — User.phone', () => {
     expect(isEncrypted(raw.phone)).toBe(true);
     const reloaded = await User.findOne({ clerkId: 'a7' });
     expect(reloaded.phone).toBe('+913333333333');
+  });
+
+  test('insertMany protects phone and intake without projecting intake by default', async () => {
+    await User.insertMany(['a9', 'a10'].map(clerkId => ({
+      clerkId, email: clerkId + '@x.com', role: ROLES.PATIENT,
+      phone: '+912222222222', medicalHistory: 'test intake',
+    })));
+    for (const clerkId of ['a9', 'a10']) {
+      const raw = await rawUser(clerkId);
+      expect(isEncrypted(raw.phone)).toBe(true);
+      expect(isEncrypted(raw.medicalHistory)).toBe(true);
+      const user = await User.findOne({ clerkId });
+      expect(user.phone).toBe('+912222222222');
+      expect(user.medicalHistory).toBeUndefined();
+      const intake = await User.findOne({ clerkId }).select('+medicalHistory');
+      expect(intake.medicalHistory).toBe('test intake');
+    }
+  });
+
+  test('updateMany encrypts intake and soft-deleted users stay hidden', async () => {
+    await User.insertMany(['a11', 'a12'].map(clerkId => ({
+      clerkId, email: clerkId + '@x.com', role: ROLES.PATIENT,
+    })));
+    const result = await User.updateMany({ role: ROLES.PATIENT }, {
+      $set: { medicalHistory: 'updated intake' },
+    });
+    expect(result.modifiedCount).toBe(2);
+    expect(isEncrypted((await rawUser('a11')).medicalHistory)).toBe(true);
+    expect(isEncrypted((await rawUser('a12')).medicalHistory)).toBe(true);
+    await User.softDelete({ clerkId: 'a12' });
+    expect(await User.countDocuments()).toBe(1);
+    expect(await User.findOne({ clerkId: 'a12' })).toBeNull();
+    expect(await User.findOneAndUpdate(
+      { clerkId: 'a12' }, { name: 'Hidden' }, { returnDocument: 'after' }
+    )).toBeNull();
+    const user = await User.findOne({ clerkId: 'a11' }).select('+medicalHistory');
+    expect(user.medicalHistory).toBe('updated intake');
   });
 
   test('User without phone saves and reloads cleanly (null pass-through)', async () => {

@@ -1,5 +1,6 @@
 'use strict';
 
+const ApiError = require('./ApiError');
 const { PAGINATION } = require('./constants');
 
 /**
@@ -19,7 +20,8 @@ const { PAGINATION } = require('./constants');
  * @returns {Promise<{ data: Array, pagination: { hasNext: boolean, cursor: string|null } }>}
  */
 async function paginate(Model, query, options = {}) {
-  const limit = Math.min(options.limit || PAGINATION.DEFAULT_LIMIT, PAGINATION.MAX_LIMIT);
+  const limit = Number.isInteger(options.limit) && options.limit > 0
+    ? Math.min(options.limit, PAGINATION.MAX_LIMIT) : PAGINATION.DEFAULT_LIMIT;
   const sort = options.sort || { createdAt: -1 };
   const select = options.select;
 
@@ -27,9 +29,11 @@ async function paginate(Model, query, options = {}) {
 
   // Apply cursor: filter to docs older/newer than the cursor doc
   if (options.cursor) {
-    const lastId = Buffer.from(options.cursor, 'base64').toString('utf8');
+    const lastId = typeof options.cursor === 'string' && Buffer.from(options.cursor, 'base64').toString('utf8');
+    if (!lastId || !/^[0-9a-f]{24}$/i.test(lastId)) throw new ApiError(400, 'Invalid cursor');
     // For descending _id sort, fetch docs with _id less than cursor
-    filter._id = { $lt: lastId };
+    // Preserve any preexisting access restriction, e.g. the assigned patient list.
+    filter = { $and: [filter, { _id: { $lt: lastId } }] };
   }
 
   let q = Model.find(filter).sort(sort).limit(limit + 1);

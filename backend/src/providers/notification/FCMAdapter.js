@@ -39,7 +39,7 @@ class FCMAdapter extends NotificationProvider {
   async sendPush(fcmToken, payload) {
     if (!this.messaging) {
       logger.warn({ event: 'FCM_SKIP', reason: 'Not initialized' });
-      return;
+      return false;
     }
 
     const message = {

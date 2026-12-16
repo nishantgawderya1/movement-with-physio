@@ -39,7 +39,7 @@ async function testClerk() {
     warn('CLERK_SECRET_KEY not set — skipping'); return;
   }
   if (!key.startsWith('sk_')) {
-    err('Key format wrong', `Expected sk_test_... or sk_live_... got: ${key.slice(0, 12)}...`); return;
+    err('CLERK_SECRET_KEY format invalid', 'Check the secret configuration'); return;
   }
 
   try {
@@ -61,11 +61,11 @@ async function testClerk() {
     if (whSecret && whSecret.startsWith('whsec_')) {
       ok(`CLERK_WEBHOOK_SECRET format valid (whsec_...)`);
     } else {
-      warn(`CLERK_WEBHOOK_SECRET looks wrong: ${(whSecret || '').slice(0, 12)}...`);
+      warn('CLERK_WEBHOOK_SECRET format invalid');
     }
 
   } catch (e) {
-    err('Clerk API call failed', e.message);
+    err('Clerk API call failed', e.code || 'Request failed');
   }
 }
 
@@ -81,7 +81,7 @@ async function testFirebase() {
     sa = typeof raw === 'string' ? JSON.parse(raw) : raw;
     ok('FIREBASE_SERVICE_ACCOUNT JSON is valid');
   } catch (e) {
-    err('FIREBASE_SERVICE_ACCOUNT JSON parse failed', e.message); return;
+    err('FIREBASE_SERVICE_ACCOUNT JSON parse failed', e.code || 'Request failed'); return;
   }
 
   // Validate required fields
@@ -96,7 +96,7 @@ async function testFirebase() {
   if (sa.private_key.startsWith('-----BEGIN PRIVATE KEY-----')) {
     ok('private_key PEM header valid');
   } else {
-    err('private_key PEM header missing/corrupt', sa.private_key.slice(0, 40));
+    err('private_key PEM header missing/corrupt', 'Check the service account format');
     return;
   }
 
@@ -120,7 +120,7 @@ async function testFirebase() {
           e.code === 'auth/invalid-id-token' || e.code === 'auth/invalid-argument') {
         ok(`Firebase Auth reachable — got expected token error: ${e.code}`);
       } else if (e.code === 'auth/invalid-credential') {
-        err('Firebase credentials rejected by Google', e.message);
+        err('Firebase credentials rejected by Google', e.code || 'Request failed');
       } else {
         // Any Firebase-code error means we connected successfully
         ok(`Firebase Auth reachable — response code: ${e.code}`);
@@ -131,7 +131,7 @@ async function testFirebase() {
     await app.delete();
 
   } catch (e) {
-    err('firebase-admin init failed', e.message);
+    err('firebase-admin init failed', e.code || 'Request failed');
   }
 }
 
@@ -142,7 +142,7 @@ async function testResend() {
   const key = process.env.RESEND_API_KEY;
   if (!key || key === 'placeholder') { warn('RESEND_API_KEY not set — skipping'); return; }
   if (!key.startsWith('re_')) {
-    err('API key format wrong', `Expected re_... got: ${key.slice(0, 8)}...`); return;
+    err('RESEND_API_KEY format invalid', 'Check the secret configuration'); return;
   }
 
   const from = process.env.EMAIL_FROM || 'noreply@mwp.app';
@@ -174,9 +174,9 @@ async function testResend() {
 
   } catch (e) {
     if (e.statusCode === 401 || e.message?.includes('Unauthorized') || e.message?.includes('Invalid API key')) {
-      err('Resend API key rejected (401 Unauthorized)', e.message);
+      err('Resend API key rejected (401 Unauthorized)', e.code || 'Request failed');
     } else {
-      err('Resend API call failed', e.message);
+      err('Resend API call failed', e.code || 'Request failed');
     }
   }
 }
@@ -193,7 +193,7 @@ async function testServerHealth() {
       err('/health returned non-ok', JSON.stringify(body));
     }
   } catch (e) {
-    err('Could not reach localhost:3000/health — is the server running?', e.message);
+    err('Could not reach localhost:3000/health — is the server running?', e.code || 'Request failed');
   }
 }
 

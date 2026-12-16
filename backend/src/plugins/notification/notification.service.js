@@ -32,7 +32,7 @@ async function markRead(notificationId, userId) {
   const notification = await Notification.findOneAndUpdate(
     { _id: notificationId, userId },
     { read: true, readAt: new Date() },
-    { new: true }
+    { returnDocument: 'after' }
   );
   if (!notification) {
     const err = new Error('Notification not found');
@@ -69,7 +69,7 @@ async function updatePreferences(userId, preferences) {
   const user = await User.findByIdAndUpdate(
     userId,
     { notificationPreferences: preferences },
-    { new: true, runValidators: false }
+    { returnDocument: 'after', runValidators: false }
   ).select('notificationPreferences');
   if (!user) {
     const err = new Error('User not found');

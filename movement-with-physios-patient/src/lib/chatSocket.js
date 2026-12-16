@@ -37,7 +37,7 @@ async function connect() {
   _connecting = true;
 
   var token = await tokenProvider.getToken();
-  if (!token) {
+  if (!token || !tokenProvider.getMyUserId()) {
     _connecting = false;
     return null;
   }
@@ -62,7 +62,7 @@ async function connect() {
     // Always refresh the token before every reconnect attempt.
     _socket.io.on('reconnect_attempt', async function () {
       var fresh = await tokenProvider.getToken();
-      if (fresh) _socket.auth = { token: fresh };
+      if (fresh && _socket) _socket.auth = { token: fresh };
     });
 
     // Re-attach any listeners that were registered before connect()
@@ -84,6 +84,7 @@ async function connect() {
  * Tear down the connection. Safe to call when not connected.
  */
 function disconnect() {
+  _connecting = false;
   if (_socket) {
     _socket.removeAllListeners();
     _socket.disconnect();

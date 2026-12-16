@@ -1,0 +1,2 @@
+# Vendored files are verified byte-for-byte on Windows and Unix.
+vendor/* -text

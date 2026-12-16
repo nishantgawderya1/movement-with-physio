@@ -3,8 +3,8 @@ import { View, Text, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useOnboarding } from '../../context/OnboardingContext';
 import OnboardingShell from '../../components/auth/OnboardingShell';
-import { submitOnboarding } from '../../services/auth/mockOnboardingService';
-import { updatePatientProfile, mapUiLabelToBodyPart } from '../../services/auth/patientService';
+import { apiClient } from '../../lib/apiClient';
+import { mapUiLabelToBodyPart } from '../../services/auth/patientService';
 import { colors } from '../../constants/colors';
 import { fonts } from '../../constants/fonts';
 import { PATIENT_ROUTES } from '../../constants/routes';
@@ -30,7 +30,7 @@ var SLOT_ICONS = [
 
 /**
  * Step 7 — Select availability slots (multi-select, 2-column icon cards).
- * On Continue: submits full onboarding payload to mock service.
+ * On Continue: saves the intake in a single authenticated request.
  * Success → replace to OnboardingComplete.
  * Failure → show inline error.
  *
@@ -63,45 +63,27 @@ export default function AvailabilityScreen({ navigation }) {
 
     updateOnboardingData({ availability: selectedSlots });
 
-    var payload = Object.assign({}, onboardingData, { availability: selectedSlots });
-    delete payload.updateOnboardingData;
-
+    const { name, age, painLocations, painSeverity, painDuration,
+      hadPreviousTreatment, previousTreatmentDetails, recoveryGoals } = onboardingData;
+    const medicalHistory = JSON.stringify({
+      age, painLocations, painSeverity, painDuration, hadPreviousTreatment,
+      previousTreatmentDetails, recoveryGoals, availability: selectedSlots,
+    });
+    if (medicalHistory.length > 5000) {
+      setSubmitError('Please shorten your treatment history and try again.');
+      return;
+    }
     setIsSubmitting(true);
     setSubmitError(null);
-
-    // Phase 3 — push the primary painLocation to the backend in parallel
-    // with the existing mock submit. The mock keeps owning the rest of the
-    // onboarding payload until the full /patient/onboarding swap (P2 in the
-    // audit). We derive the painLocation from the FIRST selected item on
-    // PainLocationScreen, mapped to the backend enum.
-    var firstLocation = Array.isArray(onboardingData.painLocations) && onboardingData.painLocations.length > 0
-      ? onboardingData.painLocations[0]
-      : null;
-    var derivedPainLocation = firstLocation ? mapUiLabelToBodyPart(firstLocation) : null;
-
-    var realProfilePromise = derivedPainLocation
-      ? updatePatientProfile({ painLocation: derivedPainLocation })
-      : Promise.resolve({ success: true, data: null });
-
-    var results = await Promise.all([submitOnboarding(payload), realProfilePromise]);
-    var mockResult = results[0];
-    var profileResult = results[1];
-
+    const result = await apiClient.post('/patient/onboarding', {
+      name, painLocation: mapUiLabelToBodyPart(painLocations[0]), medicalHistory,
+    });
     setIsSubmitting(false);
-
-    // The real-backend painLocation push is best-effort — we log on failure
-    // but don't block onboarding. The patient can update it later from
-    // ProfileScreen, and booking creation falls back to 'general' anyway.
-    if (!profileResult.success) {
-      // eslint-disable-next-line no-console
-      console.warn('[AvailabilityScreen] painLocation backend update failed:', profileResult.error);
+    if (!result.success) {
+      setSubmitError(result.error || 'Could not save your answers. Please try again.');
+      return;
     }
-
-    if (mockResult.success) {
-      navigation.replace(PATIENT_ROUTES.ONBOARDING_COMPLETE);
-    } else {
-      setSubmitError(mockResult.error || 'Something went wrong. Please try again.');
-    }
+    navigation.replace(PATIENT_ROUTES.ONBOARDING_COMPLETE);
   }
 
   function handleBack() {

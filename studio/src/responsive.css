@@ -1,0 +1,295 @@
+@media (min-width: 760px) {
+  .book-form {
+    display: grid;
+    grid-template-columns: 1fr 1.14fr;
+    gap: 22px 28px;
+    align-items: start;
+  }
+  .book-form > .primary {
+    grid-column: 2;
+    justify-self: end;
+  }
+  .book-form [role='alert'] {
+    grid-column: 1/-1;
+  }
+  .slot-picker .times {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .visit-fields .kinds button {
+    padding-inline: 8px;
+    font-size: 0.9rem;
+  }
+}
+@media (max-width: 1190px) {
+  .shell {
+    grid-template-columns: 223px minmax(0, 1fr);
+  }
+  .workspace {
+    padding-inline: 28px;
+  }
+  aside {
+    padding-inline: 12px;
+  }
+  .dashboard {
+    grid-template-columns: minmax(0, 1.15fr) minmax(318px, 1fr);
+    gap: 16px;
+  }
+  .panel,
+  .focus {
+    padding: 22px;
+  }
+  .compact {
+    padding: 20px 10px;
+  }
+  .plan {
+    gap: 9px;
+  }
+  .status {
+    font-size: 0.74rem;
+  }
+  .sweep {
+    width: 46%;
+  }
+}
+@media (max-width: 1020px) {
+  .shell {
+    display: block;
+  }
+  .mobile,
+  footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 26px;
+  }
+  .mobile {
+    background: white;
+    border-bottom: 1px solid var(--line);
+    position: sticky;
+    top: 0;
+    z-index: 5;
+  }
+  .brand {
+    font-size: 1rem;
+  }
+  .brand img {
+    width: 38px;
+    height: 38px;
+  }
+  aside {
+    display: none;
+  }
+  aside.shown {
+    display: flex;
+    position: fixed;
+    left: 0;
+    top: 0;
+    z-index: 7;
+    width: min(310px, 84vw);
+    padding: 26px 18px;
+  }
+  .backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: #10382e70;
+    z-index: 6;
+    border-radius: 0;
+  }
+  .workspace {
+    padding: 28px;
+  }
+  footer {
+    padding: 22px 0 4px;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .auth-side {
+    padding: 24px;
+  }
+  .auth-form h1 {
+    font-size: 2.2rem;
+  }
+  .directory {
+    grid-template-columns: 210px minmax(0, 1fr);
+    gap: 15px;
+  }
+}
+@media (max-width: 770px) {
+  .dashboard,
+  .directory {
+    grid-template-columns: 100%;
+  }
+  .compact {
+    padding: 15px;
+    display: flex;
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+  .compact h2 {
+    display: none;
+  }
+  .compact .person {
+    width: auto;
+    font-size: 0.91rem;
+    gap: 7px;
+    padding: 6px 10px;
+  }
+  .compact .avatar {
+    height: 32px;
+    width: 32px;
+    font-size: 0.78rem;
+  }
+  .signin {
+    display: block;
+    min-height: 100dvh;
+  }
+  .auth-side {
+    min-height: 100dvh;
+    gap: 24px;
+  }
+  .art {
+    display: none;
+  }
+  .workspace {
+    padding: 24px 18px;
+  }
+  .focus {
+    min-height: 202px;
+  }
+  .sweep {
+    width: min(45%, 255px);
+  }
+  .page-title {
+    margin-bottom: 22px;
+  }
+  h1 {
+    font-size: 1.95rem;
+  }
+  h2 {
+    font-size: 1.32rem;
+  }
+  .mobile {
+    padding: 12px 19px;
+  }
+  .page-title > button {
+    min-height: 42px;
+    padding: 10px 14px;
+  }
+  .page-title p {
+    font-size: 0.92rem;
+  }
+  .messages {
+    height: 46dvh;
+  }
+}
+@media (max-width: 500px) {
+  .sweep {
+    width: 39%;
+  }
+  .focus p {
+    max-width: 74%;
+  }
+  .focus .bright {
+    font-size: 0.9rem;
+    padding-inline: 12px;
+  }
+  .auth-form h1 {
+    font-size: 2rem;
+  }
+  .auth-side {
+    padding: 24px 20px;
+  }
+  .panel,
+  dialog {
+    padding: 19px 16px;
+  }
+  .compact {
+    padding: 10px;
+  }
+  .focus {
+    padding: 20px;
+  }
+  .plan .type-icon {
+    width: 32px;
+    height: 34px;
+    border-radius: 9px;
+  }
+  .plan svg {
+    width: 19px;
+    height: 19px;
+  }
+  .plan .small {
+    padding: 8px;
+    gap: 2px;
+  }
+  .plan .note {
+    font-size: 0.85rem;
+  }
+  .plan h3,
+  .visit h3,
+  .feature h3 {
+    font-size: 0.98rem;
+  }
+  .visit .row,
+  .feature .row {
+    gap: 8px;
+  }
+  .visit .type-icon,
+  .feature .type-icon {
+    width: 34px;
+    height: 37px;
+    border-radius: 10px;
+  }
+  .visit p,
+  .feature p {
+    font-size: 0.85rem;
+  }
+  .times {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .kinds button {
+    padding-inline: 6px;
+    gap: 4px;
+    font-size: 0.87rem;
+  }
+  .readings strong {
+    font-size: 1.25rem;
+  }
+  .readings small {
+    font-size: 0.76rem;
+  }
+  .plot > div small {
+    font-size: 0.77rem;
+  }
+  .plot {
+    gap: 3px;
+  }
+  .compose button {
+    padding-inline: 11px;
+  }
+}
+@media (max-width: 365px) {
+  .sweep {
+    width: 30%;
+  }
+  .plan .type-icon,
+  .feature .type-icon,
+  .visit .type-icon {
+    display: none;
+  }
+  .workspace {
+    padding-inline: 12px;
+  }
+  .switch svg {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

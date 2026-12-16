@@ -35,7 +35,7 @@ function fieldCryptoPlugin(schema, options = {}) {
   if (fields.length === 0) return;
 
   // ── Writes ─────────────────────────────────────────────────────
-  schema.pre('save', function (next) {
+  schema.pre('save', function () {
     for (const field of fields) {
       if (this.isModified(field)) {
         const value = this.get(field);
@@ -44,10 +44,9 @@ function fieldCryptoPlugin(schema, options = {}) {
         }
       }
     }
-    next();
   });
 
-  schema.pre('insertMany', function (next, docs) {
+  schema.pre('insertMany', function (docs) {
     if (Array.isArray(docs)) {
       for (const doc of docs) {
         for (const field of fields) {
@@ -57,7 +56,6 @@ function fieldCryptoPlugin(schema, options = {}) {
         }
       }
     }
-    next();
   });
 
   /**
@@ -86,10 +84,9 @@ function fieldCryptoPlugin(schema, options = {}) {
 
   // Note: in Mongoose query middleware, `this` is the Query instance.
   // `this.getUpdate()` returns the update payload that will go to the DB.
-  function updateHook(next) {
+  function updateHook() {
     const update = this.getUpdate();
     encryptUpdatePayload(update);
-    next();
   }
 
   schema.pre('findOneAndUpdate', updateHook);

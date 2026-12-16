@@ -24,22 +24,20 @@ const updateProfile = asyncHandler(async (req, res) => {
 });
 
 const listTherapists = asyncHandler(async (req, res) => {
-  const { specialty, cursor, limit, includeUnverified } = req.query;
+  const { specialty, cursor, limit } = req.query;
   const result = await therapistService.listTherapists({
     specialty,
     cursor,
     limit: Number(limit),
-    includeUnverified: includeUnverified === 'true',
   });
   return apiResponse.paginated(res, result.data, result.pagination);
 });
 
 const searchTherapists = asyncHandler(async (req, res) => {
-  const { specialty, minRating, verified, cursor, limit } = req.query;
+  const { specialty, minRating, cursor, limit } = req.query;
   const result = await therapistService.searchTherapists({
     specialty,
     minRating: minRating ? Number(minRating) : undefined,
-    verified: verified === 'true',
     cursor,
     limit: Number(limit) || 20,
   });
@@ -48,7 +46,7 @@ const searchTherapists = asyncHandler(async (req, res) => {
 
 const getTherapistById = asyncHandler(async (req, res) => {
   const User = require('../../models/User.model');
-  const therapist = await User.findById(req.params.id)
+  const therapist = await User.findOne({ _id: req.params.id, role: 'therapist', isVerified: true })
     .select('name specialty rating isVerified createdAt')
     .lean();
   if (!therapist) return apiResponse.error(res, 'Therapist not found', 404, req.correlationId);
@@ -56,11 +54,10 @@ const getTherapistById = asyncHandler(async (req, res) => {
 });
 
 const getMyClients = asyncHandler(async (req, res) => {
-  const { cursor, limit, includeAll } = req.query;
+  const { cursor, limit } = req.query;
   const result = await therapistService.getClients(req.user.id, {
     cursor,
     limit: Number(limit) || 20,
-    includeAll: includeAll === 'true',
   });
   return apiResponse.paginated(res, result.data, result.pagination);
 });

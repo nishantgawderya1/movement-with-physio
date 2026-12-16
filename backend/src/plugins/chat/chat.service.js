@@ -39,6 +39,7 @@ class ChatService {
     // — separate concern for a future chat-rendering pass.
     const room = await ChatRoom.findOne({
       participants: { $all: participantIds, $size: participantIds.length },
+      isActive: true,
       type: 'direct',
     }).populate('participants', 'name email role');
 
@@ -71,7 +72,7 @@ class ChatService {
   async getRoom(roomId, userId) {
     const room = await ChatRoom.findOne({ _id: roomId, participants: userId, isActive: true })
       .populate('participants', 'name email role');
-    if (!room) {
+    if (!room || !room.isActive) {
       throw Object.assign(new Error('Chat room not found'), {
         statusCode: 404, code: 'CHAT_ROOM_NOT_FOUND',
       });
@@ -88,9 +89,9 @@ class ChatService {
     const room = await ChatRoom.findOneAndUpdate(
       { _id: roomId, participants: userId },
       { isActive: false },
-      { new: true }
+      { returnDocument: 'after' }
     );
-    if (!room) {
+    if (!room || !room.isActive) {
       // Fused 404+403 to avoid existence oracle: a non-participant probing
       // a real roomId vs a fake roomId should see the same response.
       throw Object.assign(new Error('Chat room not found or unauthorized'), {
@@ -109,7 +110,7 @@ class ChatService {
   async sendMessage(roomId, senderId, text, options = {}) {
     const { isSystemMessage = false, skipPush = false } = options;
     const room = await ChatRoom.findById(roomId);
-    if (!room) {
+    if (!room || !room.isActive) {
       throw Object.assign(new Error('Chat room not found'), {
         statusCode: 404, code: 'CHAT_ROOM_NOT_FOUND',
       });
@@ -212,7 +213,7 @@ class ChatService {
    */
   async markRead(roomId, userId) {
     const room = await ChatRoom.findById(roomId);
-    if (!room) {
+    if (!room || !room.isActive) {
       throw Object.assign(new Error('Chat room not found'), {
         statusCode: 404, code: 'CHAT_ROOM_NOT_FOUND',
       });

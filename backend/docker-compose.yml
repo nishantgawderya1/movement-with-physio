@@ -17,12 +17,12 @@ services:
     volumes:
       - .:/app
       - /app/node_modules
-    command: npm run dev
+    command: node --watch src/server.js
 
   mongo:
     image: mongo:7.0
     ports:
-      - '27017:27017'
+      - '127.0.0.1:27017:27017'
     volumes:
       - mongo_data:/data/db
     healthcheck:
@@ -34,7 +34,7 @@ services:
   redis:
     image: redis:7.2-alpine
     ports:
-      - '6379:6379'
+      - '127.0.0.1:6379:6379'
     volumes:
       - redis_data:/data
     healthcheck:

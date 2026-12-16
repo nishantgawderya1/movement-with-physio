@@ -45,7 +45,7 @@ function errorHandler(err, req, res, next) {
     err: err.message,
     stack: isProduction ? undefined : err.stack,
     method: req.method,
-    url: req.originalUrl,
+    url: req.originalUrl?.split('?')[0],
   });
 
   const payload = {

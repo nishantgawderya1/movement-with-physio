@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Animated, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
@@ -11,29 +11,12 @@ import DeclineProposalSheet from '../../components/proposals/DeclineProposalShee
 import { colors } from '../../constants/colors';
 import { fonts } from '../../constants/fonts';
 import { PATIENT_ROUTES } from '../../constants/routes';
-import { listBookings } from '../../services/bookingService';
+import { cancelBooking, listBookings } from '../../services/bookingService';
 import {
   listProposals,
   acceptProposal,
   declineProposal,
 } from '../../services/proposalService';
-
-/**
- * Mock-first per CLAUDE.md. Set USE_MOCK_PROPOSALS=false (or just delete
- * the MOCK_PROPOSALS branch) once dev-client + backend are wired and the
- * first real proposal lands. This array is shape-compatible with what
- * proposalService.listProposals() returns (data items).
- */
-var USE_MOCK_PROPOSALS = false;
-var MOCK_PROPOSALS = [
-  {
-    _id: 'mock-1',
-    slotStart: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
-    meetingType: 'video',
-    notes: 'Follow-up after last session — bring the resistance band.',
-    therapistId: { _id: 'therapist-1', name: 'Anjali Sharma' },
-  },
-];
 
 function friendlyAcceptError(rawError) {
   if (!rawError) return 'Could not accept. Please try again.';
@@ -67,7 +50,7 @@ function formatBookingTime(iso) {
 }
 
 // Smart-join window: confirmed video booking with a videoCallId stamped on
-// it, slotStart within ±30 minutes of now. Mirrors the backend canJoin
+// it, slotStart within ±30 minutes of now. The server controls actual join
 // reasoning so the patient can self-serve the lobby instead of waiting for
 // the chat-based smart-join probe that was removed in P4.1.
 function isInSmartJoinWindow(booking) {
@@ -113,25 +96,21 @@ export default function AppointmentsRootScreen() {
     setLoadingProposals(true);
     setLoadingBookings(true);
 
-    if (USE_MOCK_PROPOSALS) {
-      setProposals(MOCK_PROPOSALS);
+    listProposals({ status: 'pending' }).then(function (resp) {
+      if (resp.success) {
+        setProposals(Array.isArray(resp.data) ? resp.data : []);
+      } else {
+        setProposals([]);
+      }
       setLoadingProposals(false);
-    } else {
-      listProposals({ status: 'pending' }).then(function (resp) {
-        if (resp.success) {
-          setProposals(Array.isArray(resp.data) ? resp.data : []);
-        } else {
-          setProposals([]);
-        }
-        setLoadingProposals(false);
-      });
-    }
+    });
 
     listBookings({ limit: 50 }).then(function (resp) {
       if (resp.success) {
         setBookings(Array.isArray(resp.data) ? resp.data : []);
       } else {
         setBookings([]);
+        showBanner('Could not load appointments. Try opening this tab again.', 'error');
       }
       setLoadingBookings(false);
     });
@@ -269,24 +248,43 @@ export default function AppointmentsRootScreen() {
   // Cross-stack navigation: AppointmentsRootScreen lives in BookStack;
   // PRE_CALL_LOBBY lives in MessagesStack. v7 requires nested
   // { screen, params } form to push into a sibling tab's stack.
+  function confirmCancel(booking) {
+    Alert.alert('Cancel this appointment?', formatBookingDate(booking.slotStart) + ' · ' + formatBookingTime(booking.slotStart), [
+      { text: 'Keep appointment', style: 'cancel' },
+      { text: 'Cancel appointment', style: 'destructive', onPress: async () => {
+        const result = await cancelBooking(booking._id, 'Cancelled by patient');
+        if (result.success) {
+          setBookings(previous => previous.filter(item => item._id !== booking._id));
+          showBanner('Appointment cancelled.', 'success');
+        } else showBanner(result.error || 'Could not cancel this appointment.', 'error');
+      } },
+    ]);
+  }
+
   function handleJoinCall(booking) {
     if (!booking || !booking.videoCallId) return;
     navigation.navigate(PATIENT_ROUTES.MESSAGES, {
       screen: PATIENT_ROUTES.PRE_CALL_LOBBY,
+      initial: false,
       params: {
-        callId: String(booking.videoCallId),
+        callId: String(booking.videoCallId._id || booking.videoCallId),
         bookingId: String(booking._id),
       },
     });
   }
 
   // ── Derived slices for the booking sections ─────────────────────────
-  var now = Date.now();
+  const [now, setNow] = useState(Date.now);
+  useFocusEffect(useCallback(() => {
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 15000);
+    return () => clearInterval(timer);
+  }, []));
   var upcoming = bookings
     .filter(function (b) {
       if (!b) return false;
       var future = b.slotStart && new Date(b.slotStart).getTime() >= now;
-      return b.status === 'confirmed' && future;
+      return b.status === 'confirmed' && (future || isInSmartJoinWindow(b));
     })
     .sort(function (a, b) {
       return new Date(a.slotStart).getTime() - new Date(b.slotStart).getTime();
@@ -295,7 +293,7 @@ export default function AppointmentsRootScreen() {
     .filter(function (b) {
       if (!b) return false;
       var ts = b.slotStart ? new Date(b.slotStart).getTime() : 0;
-      return b.status === 'completed' || (ts > 0 && ts < now && b.status !== 'cancelled');
+      return b.status === 'completed' || (ts > 0 && ts < now && b.status !== 'cancelled' && !isInSmartJoinWindow(b));
     })
     .sort(function (a, b) {
       return new Date(b.slotStart).getTime() - new Date(a.slotStart).getTime();
@@ -368,6 +366,7 @@ export default function AppointmentsRootScreen() {
                   <BookingCard
                     key={String(b._id)}
                     booking={b}
+                    onCancel={new Date(b.slotStart).getTime() > now ? () => confirmCancel(b) : null}
                     onJoinPress={canJoin ? function () { handleJoinCall(b); } : null}
                   />
                 );
@@ -422,16 +421,21 @@ function BookingCard(props) {
           color={muted ? colors.textLight : colors.primary}
         />
         <Text style={[bookingStyles.name, muted && bookingStyles.muted]}>
-          Dr. {therapistName}
+          {therapistName}
         </Text>
       </View>
       <Text style={[bookingStyles.slot, muted && bookingStyles.muted]}>
-        {formatBookingDate(b.slotStart)} · {formatBookingTime(b.slotStart)}
+        {isVideo ? 'Video' : 'In person'} · {formatBookingDate(b.slotStart)} · {formatBookingTime(b.slotStart)}
       </Text>
+      {props.onCancel && (
+        <Pressable accessibilityRole="button" style={{ paddingVertical: 12 }} onPress={props.onCancel}>
+          <Text style={{ color: colors.textMedium, fontFamily: fonts.body.semibold }}>Cancel appointment</Text>
+        </Pressable>
+      )}
       {onJoinPress ? (
         <Pressable style={bookingStyles.joinBtn} onPress={onJoinPress}>
           <Ionicons name="videocam" size={16} color="#FFFFFF" />
-          <Text style={bookingStyles.joinBtnText}>Join now</Text>
+          <Text style={bookingStyles.joinBtnText}>Open lobby</Text>
         </Pressable>
       ) : null}
     </View>

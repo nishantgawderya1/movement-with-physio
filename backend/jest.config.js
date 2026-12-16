@@ -3,9 +3,9 @@
 // Jest configuration for the MWP backend
 module.exports = {
   testEnvironment: 'node',
-  testPathPattern: 'src/**/*.test.js',
   testMatch: ['**/tests/**/*.test.js', '**/src/**/*.test.js'],
-  setupFilesAfterFramework: ['./tests/setup.js'],
+  setupFiles: ['./tests/env.js'],
+  testTimeout: 30000,
   collectCoverageFrom: [
     'src/**/*.js',
     '!src/server.js', // exclude entry point

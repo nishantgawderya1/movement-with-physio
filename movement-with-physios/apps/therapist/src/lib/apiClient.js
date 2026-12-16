@@ -44,7 +44,8 @@ async function request(method, path, opts) {
   if (options.body !== undefined) headers['Content-Type'] = 'application/json';
 
   const token = await tokenProvider.getToken();
-  if (token) headers.Authorization = 'Bearer ' + token;
+  if (!token) return { success: false, status: 401, error: 'Sign in again to continue.' };
+  headers.Authorization = 'Bearer ' + token;
 
   const init = { method, headers, signal: options.signal };
   if (options.body !== undefined) init.body = JSON.stringify(options.body);
@@ -61,7 +62,7 @@ async function request(method, path, opts) {
     }
 
     if (json && typeof json === 'object' && 'success' in json) {
-      if (json.success) return { success: true, data: json.data, status };
+      if (json.success) return { success: true, data: json.data, pagination: json.pagination, status };
       return { success: false, error: json.error || 'Unknown error', status };
     }
 

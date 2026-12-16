@@ -1,13 +1,3 @@
-/**
- * Real-backend patient profile/onboarding service.
- *
- * Mock-first envelope contract — returns { success: true, data } or
- * { success: false, error }. Mirrors the chatService / mockOnboardingService
- * shape so callers don't branch on the underlying transport.
- *
- * Auth: apiClient attaches the current Clerk session token automatically.
- */
-
 import { apiClient } from '../../lib/apiClient';
 
 /**

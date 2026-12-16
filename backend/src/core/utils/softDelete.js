@@ -19,7 +19,7 @@ function softDeletePlugin(schema) {
   });
 
   // Pre-hook: exclude deleted docs from find/findOne/count
-  const methods = ['find', 'findOne', 'findOneAndUpdate', 'countDocuments', 'count'];
+  const methods = ['find', 'findOne', 'findOneAndUpdate', 'countDocuments'];
   methods.forEach((method) => {
     schema.pre(method, function () {
       if (!this.getQuery().includeDeleted) {

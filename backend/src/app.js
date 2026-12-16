@@ -14,10 +14,10 @@ const swaggerSpec = require('./config/swagger');
 const requestLogger = require('./core/middleware/requestLogger');
 const correlationId = require('./core/middleware/correlationId');
 const responseTimer = require('./core/middleware/responseTimer');
-const { defaultLimiter } = require('./core/middleware/rateLimiter');
 const errorHandler = require('./core/middleware/errorHandler');
 
 // Module routes
+const assignmentRoutes = require('./modules/assignment/assignment.routes');
 const authRoutes = require('./modules/auth/auth.routes');
 const patientRoutes = require('./modules/patient/patient.routes');
 const therapistRoutes = require('./modules/therapist/therapist.routes');
@@ -80,66 +80,6 @@ function createApp(container) {
     app.use('/api/v1/docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
   }
 
-  // ── Integration diagnostics (dev only) ───────────────────────
-  if (['development', 'staging'].includes(process.env.NODE_ENV)) {
-    app.get('/api/v1/diag', async (req, res) => {
-      const { createClerkClient } = require('@clerk/express');
-      const adminSdk = require('firebase-admin');
-      const { Resend } = require('resend');
-      const results = {};
-
-      // ── Clerk ────────────────────────────────────────────────
-      try {
-        const clerk = createClerkClient({ secretKey: process.env.CLERK_SECRET_KEY });
-        const { totalCount } = await clerk.users.getUserList({ limit: 1 });
-        results.clerk = { ok: true, totalUsers: totalCount, key: process.env.CLERK_SECRET_KEY?.slice(0, 14) + '...' };
-      } catch (e) {
-        results.clerk = { ok: false, error: e.message };
-      }
-
-      // ── Firebase Admin SDK ───────────────────────────────────
-      try {
-        const raw = process.env.FIREBASE_SERVICE_ACCOUNT;
-        const sa = typeof raw === 'string' ? JSON.parse(raw) : raw;
-        const appName = 'diag-' + Date.now();
-        const diagApp = adminSdk.initializeApp({ credential: adminSdk.credential.cert(sa) }, appName);
-        const auth = adminSdk.auth(diagApp);
-        // verifyIdToken on a garbage token → Firebase-specific error code means we reached Google
-        let fbStatus = 'connected';
-        try { await auth.verifyIdToken('test'); } catch (e2) {
-          fbStatus = e2.code || e2.message;
-        }
-        await diagApp.delete();
-        results.firebase = { ok: true, project: sa.project_id, status: fbStatus };
-      } catch (e) {
-        results.firebase = { ok: false, error: e.message };
-      }
-
-      // ── Resend ───────────────────────────────────────────────
-      try {
-        const resend = new Resend(process.env.RESEND_API_KEY);
-        const domains = await resend.domains.list();
-        const list = (domains?.data || []).map(d => ({ name: d.name, status: d.status }));
-        results.resend = {
-          ok: true,
-          key: process.env.RESEND_API_KEY?.slice(0, 8) + '...',
-          from: process.env.EMAIL_FROM,
-          domains: list,
-          fromDomainVerified: list.some(d => d.name === (process.env.EMAIL_FROM || '').split('@')[1] && d.status === 'verified'),
-        };
-      } catch (e) {
-        results.resend = { ok: false, error: e.message };
-      }
-
-      const allOk = Object.values(results).every(r => r.ok);
-      res.status(allOk ? 200 : 207).json({
-        summary: allOk ? 'ALL_OK' : 'SOME_FAILED',
-        ts: new Date().toISOString(),
-        results,
-      });
-    });
-  }
-
   // ── Static (signed-token gated) for local-disk storage driver ──
   // Only mounted when STORAGE_DRIVER=local so generated PDFs and other
   // private artifacts aren't served from an open path in production
@@ -178,6 +118,7 @@ function createApp(container) {
 
   // ── Module routes ────────────────────────────────────────────
   app.use('/api/v1/auth', authRoutes);
+  app.use('/api/v1/assignments', assignmentRoutes);
   app.use('/api/v1/patient', patientRoutes);
   app.use('/api/v1/therapists', therapistRoutes);
   app.use('/api/v1/admin', adminRoutes);

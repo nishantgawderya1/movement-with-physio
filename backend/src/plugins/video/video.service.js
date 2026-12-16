@@ -1,3 +1,6 @@
+'use strict';
+
+const { computeCanJoin } = require('./videoCall.controller');
 const mongoose = require('mongoose');
 const VideoCall = require('../../models/VideoCall.model');
 const ApiError = require('../../core/utils/ApiError');
@@ -17,19 +20,22 @@ const { addJob } = require('../../core/jobs/jobQueue');
  * @param {string} callId
  * @param {string} mongoId - caller's Mongo User._id (string)
  * @returns {Promise<{ call: VideoCall }>}
- * @throws { statusCode: 400 | 403 | 404, code: string }
+ * @throws { statusCode: 400 | 403 | 404 | 409, code: string }
  */
 async function gateJoinCall(callId, mongoId) {
   if (!mongoose.isValidObjectId(callId)) {
     throw Object.assign(new Error('Invalid call id'), { statusCode: 400, code: 'BAD_CALL_ID' });
   }
-  const call = await VideoCall.findById(callId).select('participants').lean();
+  const call = await VideoCall.findById(callId).select('participants scheduledAt status').lean();
   if (!call) {
     throw Object.assign(new Error('Video call not found'), { statusCode: 404, code: 'CALL_NOT_FOUND' });
   }
   const isParticipant = call.participants.some((p) => String(p) === String(mongoId));
   if (!isParticipant) {
     throw Object.assign(new Error('Not a participant'), { statusCode: 403, code: 'NOT_PARTICIPANT' });
+  }
+  if (!computeCanJoin(call)) {
+    throw new ApiError(409, 'Cannot join call right now', { code: 'CALL_NOT_JOINABLE' });
   }
   return { call };
 }
@@ -133,7 +139,7 @@ class VideoService {
       call.joinState.set(key, { joinedAt: existing.joinedAt || null, leftAt: new Date() });
     }
     await call.save();
-    this.messaging.emitToRoom(`call:${callId}`, 'call_ended', { callId, endedBy: endedByUserId });
+    this.messaging.emitToRoomOnNamespace('/video', `call:${callId}`, 'call_ended', { callId, endedBy: endedByUserId });
     return call;
   }
 }

@@ -28,7 +28,7 @@ async function setFcmToken(mongoId, token) {
   const updated = await User.findByIdAndUpdate(
     mongoId,
     { fcmToken: token },
-    { new: false }
+    { returnDocument: 'before' }
   );
   if (!updated) {
     throw new ApiError(404, 'User not found', { code: 'FCM_TOKEN_USER_NOT_FOUND' });

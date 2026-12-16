@@ -2,7 +2,6 @@ import React, { useState, useRef, useEffect } from 'react';
 import { View, Text, Pressable, Animated, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSignIn, useSignUp } from '@clerk/clerk-expo';
-import { apiClient } from '../../lib/apiClient';
 import { colors } from '../../constants/colors';
 import { fonts, fontFamilies } from '../../constants/fonts';
 import ScreenContainer from '../../components/ScreenContainer';
@@ -10,17 +9,8 @@ import InputField from '../../components/InputField';
 import AppButton from '../../components/AppButton';
 import InlineBanner from '../../components/InlineBanner';
 
-/**
- * ClerkAuthScreen — Email OTP for therapist app.
- *
- * Flow:
- *  1. If already signed in → auto-redirect to Dashboard immediately
- *  2. Enter email → Clerk sends 6-digit code
- *  3. Enter code → session created → Dashboard (existing user) or PersonalInfo (new user)
- *
- * Uses email OTP instead of phone OTP (Clerk blocks Indian +91 numbers on test plan).
- */
-export default function ClerkAuthScreen() {
+/** Clerk email OTP. The session gate checks the therapist role and approval. */
+export default function ClerkAuthScreen({ route }) {
   const { signIn, setActive: setSignInActive, isLoaded: signInLoaded } = useSignIn();
   const { signUp, setActive: setSignUpActive, isLoaded: signUpLoaded } = useSignUp();
 
@@ -28,13 +18,10 @@ export default function ClerkAuthScreen() {
   const [email, setEmail] = useState('');
   const [otp, setOtp] = useState('');
   const [loading, setLoading] = useState(false);
-  const [flow, setFlow] = useState(null);       // 'signIn' | 'signUp'
+  const isSignUp = route.params?.mode === 'signup';
   const [banner, setBanner] = useState({ visible: false, message: '', variant: 'error' });
 
   const isReady = signInLoaded && signUpLoaded;
-
-  /* Routing on auth state is handled by AppNavigator (it swaps to AppStack
-     whenever isSignedIn becomes true). No imperative redirect needed here. */
 
   // Step-change transition: fade + small rise (~200ms).
   const stepAnim = useRef(new Animated.Value(1)).current;
@@ -58,76 +45,24 @@ export default function ClerkAuthScreen() {
 
   /* ── Step 1: Send email OTP ──────────────────────────────── */
   async function handleSendOTP() {
-    if (!isReady || !email.trim()) return;
+    if (loading || !isReady || !email.trim()) return;
     setLoading(true);
     try {
-      // Pre-flight: reject emails registered as patients BEFORE engaging the
-      // Clerk OTP flow. Avoids the bad UX where the user enters a code, gets
-      // signed in, and is immediately bounced out by the /me/init 409.
-      const trimmed = email.trim().toLowerCase();
-      const status = await apiClient.post('/auth/email-status', {
-        email: trimmed,
-        expectedRole: 'therapist',
-      });
-      if (status.success && status.data && status.data.ok === false) {
-        setBanner({
-          visible: true,
-          variant: 'error',
-          message:
-            `This email is registered as a ${status.data.conflictRole}. ` +
-            'Use the patient app to sign in, or use a different email here.',
-        });
-        setLoading(false);
-        return;
+      if (isSignUp) {
+        await signUp.create({ emailAddress: email.trim() });
+        await signUp.prepareEmailAddressVerification({ strategy: 'email_code' });
+      } else {
+        const attempt = await signIn.create({ identifier: email.trim() });
+        const factor = attempt.supportedFirstFactors?.find(f => f.strategy === 'email_code');
+        if (!factor) throw new Error('Email sign-in is unavailable. Please contact support.');
+        await signIn.prepareFirstFactor({ strategy: 'email_code', emailAddressId: factor.emailAddressId });
       }
-      // Try existing user sign-in first
-      await signIn.create({ identifier: email.trim() });
-      const factor = signIn.supportedFirstFactors?.find(
-        (f) => f.strategy === 'email_code'
-      );
-      if (!factor) throw new Error('Email code not supported for this account');
-      await signIn.prepareFirstFactor({
-        strategy: 'email_code',
-        emailAddressId: factor.emailAddressId,
-      });
-      setFlow('signIn');
       setStep('otp');
     } catch (err) {
-      const code = err?.errors?.[0]?.code;
-      const msg = (err?.message || '').toLowerCase();
-
-      // Active session already exists — AppNavigator will route to AppStack
-      // as soon as isSignedIn settles. Nothing to do here.
-      if (
-        code === 'session_exists' ||
-        code === 'already_signed_in' ||
-        msg.includes('already signed in') ||
-        msg.includes('session exists')
-      ) {
-        return;
-      }
-
-      if (code === 'form_identifier_not_found') {
-        // New therapist — sign up
-        try {
-          await signUp.create({ emailAddress: email.trim() });
-          await signUp.prepareEmailAddressVerification({ strategy: 'email_code' });
-          setFlow('signUp');
-          setStep('otp');
-        } catch (signUpErr) {
-          setBanner({
-            visible: true,
-            variant: 'error',
-            message: signUpErr?.errors?.[0]?.longMessage || signUpErr.message,
-          });
-        }
-      } else {
-        setBanner({
-          visible: true,
-          variant: 'error',
-          message: err?.errors?.[0]?.longMessage || err.message,
-        });
-      }
+      setBanner({
+        visible: true, variant: 'error',
+        message: err?.errors?.[0]?.longMessage || err.message || 'Could not send your code. Try again.',
+      });
     } finally {
       setLoading(false);
     }
@@ -135,10 +70,10 @@ export default function ClerkAuthScreen() {
 
   /* ── Step 2: Verify OTP ──────────────────────────────────── */
   async function handleVerifyOTP() {
-    if (!isReady || !otp.trim()) return;
+    if (loading || !isReady || !otp.trim()) return;
     setLoading(true);
     try {
-      if (flow === 'signIn') {
+      if (!isSignUp) {
         const result = await signIn.attemptFirstFactor({
           strategy: 'email_code',
           code: otp,
@@ -158,8 +93,6 @@ export default function ClerkAuthScreen() {
         const result = await signUp.attemptEmailAddressVerification({ code: otp });
         if (result.status === 'complete') {
           await setSignUpActive({ session: result.createdSessionId });
-          // AppStack lands new users on Dashboard. They can complete
-          // PersonalInfo from there until we add an onboarding gate.
         } else {
           setBanner({
             visible: true,
@@ -180,10 +113,10 @@ export default function ClerkAuthScreen() {
   }
 
   /* ── UI ──────────────────────────────────────────────────── */
-  const heroTitle = step === 'email' ? 'Welcome to MWP' : 'Verify your email';
+  const heroTitle = step === 'email' ? (isSignUp ? 'Therapist registration' : 'Therapist sign-in') : 'Verify your email';
   const heroSubtitle =
     step === 'email'
-      ? "Enter your work email and we'll send a 6-digit code to sign you in."
+      ? "Enter your work email to receive a 6-digit verification code."
       : `We sent a 6-digit code to ${email}. Enter it below to continue.`;
 
   const stepContentStyle = {
@@ -258,12 +191,13 @@ export default function ClerkAuthScreen() {
               />
               <Pressable
                 style={styles.changeEmail}
+                disabled={loading}
                 onPress={() => {
                   setStep('email');
                   setOtp('');
                 }}
               >
-                <Text style={styles.changeEmailText}>← Change email</Text>
+                <Text style={styles.changeEmailText}>Change email or request a new code</Text>
               </Pressable>
             </>
           )}

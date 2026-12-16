@@ -114,7 +114,7 @@ describe('video gateJoinCall — socket.io integration (S-followup-1)', () => {
     harness.clearSocketCache();
 
     aliceUser = await User.create({ clerkId: 'clerk_alice', email: 'a@test.local', name: 'Alice', role: 'patient' });
-    bobUser = await User.create({ clerkId: 'clerk_bob', email: 'b@test.local', name: 'Bob', role: 'therapist' });
+    bobUser = await User.create({ clerkId: 'clerk_bob', email: 'b@test.local', name: 'Bob', role: 'therapist', isVerified: true });
     charlieUser = await User.create({ clerkId: 'clerk_charlie', email: 'c@test.local', name: 'Charlie', role: 'patient' });
 
     call = await VideoCall.create({
@@ -129,16 +129,8 @@ describe('video gateJoinCall — socket.io integration (S-followup-1)', () => {
     const { client: bobClient } = await harness.connectAsUser({
       namespace: '/video', clerkId: 'clerk_bob', role: 'therapist',
     });
-    const bobJoinAck = new Promise((resolve, reject) => {
-      const t = setTimeout(() => reject(new Error('bob join timeout')), 5000);
-      bobClient.on('error', (err) => { clearTimeout(t); reject(new Error(`bob got error: ${JSON.stringify(err)}`)); });
-      // No success ack from the server for join — wait briefly for the join
-      // to complete server-side. socket.join is synchronous after gateJoinCall
-      // resolves, so a microtask + small buffer is enough.
-      bobClient.emit('join_call', { callId: String(call._id) });
-      setTimeout(() => { clearTimeout(t); resolve(); }, 200);
-    });
-    await bobJoinAck;
+    const bobJoinAck = await bobClient.timeout(5000).emitWithAck('join_call', { callId: String(call._id) });
+    expect(bobJoinAck).toEqual({ ok: true, peerPresent: false });
 
     const { client: aliceClient } = await harness.connectAsUser({
       namespace: '/video', clerkId: 'clerk_alice', role: 'patient',
@@ -147,10 +139,30 @@ describe('video gateJoinCall — socket.io integration (S-followup-1)', () => {
       const t = setTimeout(() => reject(new Error('user_joined never fired')), 5000);
       bobClient.on('user_joined', (payload) => { clearTimeout(t); resolve(payload); });
     });
-    aliceClient.emit('join_call', { callId: String(call._id) });
+    const callId = String(call._id);
+    const ack = await aliceClient.timeout(5000).emitWithAck('join_call', { callId });
+    expect(ack).toEqual({ ok: true, peerPresent: true });
+    expect(await userJoinedEvent).toMatchObject({ callId, userId: String(aliceUser._id) });
 
-    const payload = await userJoinedEvent;
-    expect(String(payload.userId)).toBe(String(aliceUser._id));
+    const receive = (client, event) => new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('Timed out waiting for ' + event)), 3000);
+      client.once(event, (value) => { clearTimeout(timer); resolve(value); });
+    });
+    for (const [from, to, event, payload] of [
+      [aliceClient, bobClient, 'offer', { offer: { type: 'offer', sdp: 'sample' } }],
+      [bobClient, aliceClient, 'answer', { answer: { type: 'answer', sdp: 'sample' } }],
+      [aliceClient, bobClient, 'ice_candidate', { candidate: { candidate: 'sample' } }],
+    ]) {
+      const received = receive(to, event);
+      from.emit(event, { callId, ...payload });
+      expect(await received).toMatchObject({ callId, ...payload });
+    }
+
+    const ended = receive(bobClient, 'call_ended');
+    aliceClient.emit('end_call', { callId });
+    expect(await ended).toMatchObject({ callId, endedBy: String(aliceUser._id) });
+    const retry = await aliceClient.timeout(5000).emitWithAck('join_call', { callId });
+    expect(retry).toMatchObject({ ok: false, code: 'CALL_NOT_JOINABLE' });
   });
 
   test('cross-tenant attempt: charlie joins alice+bob call, receives error with NOT_PARTICIPANT', async () => {
@@ -166,6 +178,19 @@ describe('video gateJoinCall — socket.io integration (S-followup-1)', () => {
 
     const payload = await errorEvent;
     expect(payload.code).toBe('NOT_PARTICIPANT');
+  });
+
+  test('unverified therapists cannot enter the video namespace', async () => {
+    await User.updateOne({ _id: bobUser._id }, { isVerified: false });
+    const error = await harness.connectExpectingError({ namespace: '/video', auth: { token: bobUser.clerkId } });
+    expect(error.message).toBe('Unauthorized');
+  });
+
+  test('early join fails before the scheduled window', async () => {
+    const { client } = await harness.connectAsUser({ namespace: '/video', clerkId: 'clerk_alice' });
+    await VideoCall.updateOne({ _id: call._id }, { scheduledAt: new Date(Date.now() + 3600000) });
+    const ack = await client.timeout(5000).emitWithAck('join_call', { callId: String(call._id) });
+    expect(ack).toMatchObject({ ok: false, code: 'CALL_NOT_JOINABLE' });
   });
 
   test('unauthenticated handshake: connecting without auth.token is rejected by middleware', async () => {

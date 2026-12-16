@@ -49,7 +49,7 @@ async function handleExpireProposals() {
       const claimed = await BookingProposal.findOneAndUpdate(
         { _id: p._id, status: PROPOSAL_STATUS.PENDING, isDeleted: false },
         { $set: { status: PROPOSAL_STATUS.EXPIRED, respondedAt: now } },
-        { new: true }
+        { returnDocument: 'after' }
       );
       if (!claimed) {
         // Race lost — a patient accept/decline (or therapist cancel)

@@ -174,7 +174,9 @@ export default function BookingDetailScreen({ navigation, route }) {
 
   var name = patientName(booking);
   var isVideo = booking.meetingType === 'video';
-  var canJoin = !!(callMeta && callMeta.canJoin);
+  // The lobby polls server eligibility. Keep it reachable when a booking
+  // was opened before the join window and the user waited on this screen.
+  const hasLobby = booking.status === 'confirmed' && booking.videoCallId;
   var isInstantPending = booking.status === 'instant_pending';
   var isCancellable = ['confirmed', 'pending', 'instant_pending'].indexOf(booking.status) >= 0;
   var assessment = booking.assessmentId;
@@ -259,10 +261,10 @@ export default function BookingDetailScreen({ navigation, route }) {
             </View>
           ) : null}
 
-          {isVideo && canJoin ? (
+          {isVideo && hasLobby ? (
             <TouchableOpacity style={styles.primaryBtn} onPress={handleJoinCall}>
               <Ionicons name="videocam" size={16} color={colors.white} />
-              <Text style={styles.primaryBtnText}>Join Call</Text>
+              <Text style={styles.primaryBtnText}>{callMeta?.canJoin ? 'Join call' : 'Open lobby'}</Text>
             </TouchableOpacity>
           ) : null}
 

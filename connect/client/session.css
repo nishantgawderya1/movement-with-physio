@@ -1,0 +1,50 @@
+/* Some Android WebViews report a zero dynamic viewport height. Use fixed
+   insets for overlays and the measured viewport height for content. */
+:root {
+  --viewport-height: 100vh;
+}
+.shell,
+.signin,
+.loading,
+.auth-side {
+  min-height: var(--viewport-height);
+}
+aside {
+  height: var(--viewport-height);
+}
+aside.shown {
+  bottom: 0;
+  height: auto;
+}
+.messages {
+  height: clamp(140px, calc(var(--viewport-height) * 0.46), 510px);
+}
+dialog[open] {
+  position: fixed;
+  max-height: calc(100% - 24px);
+  overflow-y: auto;
+}
+@media (max-width: 760px) {
+  .primary,
+  .secondary,
+  .icon,
+  .link,
+  aside button {
+    min-height: 44px;
+  }
+  .workspace {
+    padding-bottom: max(20px, env(safe-area-inset-bottom));
+  }
+  .workspace .page-title h1 {
+    overflow-wrap: anywhere;
+  }
+  .mobile .brand {
+    font-size: 0.94rem;
+  }
+}
+.panel[role='status'] {
+  max-width: 36rem;
+}
+.panel[role='status'] .secondary {
+  justify-self: start;
+}

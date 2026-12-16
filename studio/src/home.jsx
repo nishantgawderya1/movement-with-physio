@@ -1,0 +1,303 @@
+import { useEffect, useRef, useState } from 'react'
+import { ArrowRight, ChevronRight, Send } from 'lucide-react'
+import {
+  useStudio,
+  Avatar,
+  Form,
+  Modal,
+  active,
+  Empty,
+  fullDate,
+  BookButton,
+  byPeer,
+} from './common'
+import { Visit } from './appointments'
+import { completed, exercise, PlanList, Week } from './exercises'
+
+function Sweep({ ratio }) {
+  return (
+    <svg className="sweep" viewBox="0 0 240 200" fill="none" aria-hidden>
+      {Array.from({ length: 34 }, (_, i) => (
+        <path
+          key={i}
+          d={
+            'M' +
+            (40 + i * 3) +
+            ' 226 Q' +
+            (45 + i * 4) +
+            ' ' +
+            (36 + i * 3) +
+            ' 252 ' +
+            (4 + i * 4)
+          }
+          stroke={i % 5 === 0 ? '#dcf194' : '#9ed7b8'}
+          strokeWidth={i % 5 === 0 ? 1.75 : 1}
+          opacity={0.9 - i * 0.017}
+        />
+      ))}
+      <circle cx={121 + ratio * 85} cy={42 - ratio * 27} r="11" fill="#f6bd67" />
+    </svg>
+  )
+}
+export function PatientHome() {
+  const { data, open, go } = useStudio()
+  const plans = data.plans.filter((p) => p.active)
+  const remaining = plans.filter((p) => !completed(p, data.results))
+  const next = data.bookings.find((b) => b.status === 'confirmed') || data.bookings.find(active)
+  const count = plans.length - remaining.length
+  return (
+    <div className="dashboard">
+      <section className="focus">
+        <Sweep ratio={plans.length ? count / plans.length : 0} />
+        <h2>Today’s plan</h2>
+        {plans.length ? (
+          <>
+            <p>
+              {count} of {plans.length} exercises complete
+            </p>
+            <button
+              className="bright"
+              onClick={() => (remaining.length ? open('track', remaining[0]) : go('Progress'))}
+            >
+              {remaining.length
+                ? 'Start ' + exercise(remaining[0].exercise).name.toLowerCase()
+                : 'See progress'}
+              <ArrowRight />
+            </button>
+          </>
+        ) : (
+          <>
+            <p>{next ? 'No exercises assigned yet.' : 'Plan your first visit.'}</p>
+            <button className="bright" onClick={() => (next ? go('Appointments') : open('book'))}>
+              {next ? 'See appointments' : 'Choose a time'}
+              <ArrowRight />
+            </button>
+          </>
+        )}
+      </section>
+      <section className="panel next">
+        <div className="bar">
+          <h2>Next appointment</h2>
+          <button
+            className="icon"
+            aria-label="View appointments"
+            onClick={() => go('Appointments')}
+          >
+            <ArrowRight />
+          </button>
+        </div>
+        {next ? (
+          <Visit featured item={next} />
+        ) : (
+          <Empty>
+            No appointments scheduled.
+            <BookButton />
+          </Empty>
+        )}
+      </section>
+      <section className="panel">
+        <div className="bar wrap">
+          <h2>Your exercises</h2>
+          <button className="link" onClick={() => go('Exercises')}>
+            View plan <ArrowRight />
+          </button>
+        </div>
+        <PlanList plans={plans} />
+      </section>
+      <section className="panel">
+        <Week results={data.results} />
+      </section>
+    </div>
+  )
+}
+
+export function TherapistHome() {
+  const { data, go, setPeer } = useStudio()
+  const visits = data.bookings.filter(active)
+  return (
+    <div className="dashboard doctor">
+      <section className="panel">
+        <div className="bar wrap">
+          <h2>Schedule</h2>
+          <button className="link" onClick={() => go('Appointments')}>
+            All visits <ArrowRight />
+          </button>
+        </div>
+        {visits.length ? (
+          visits.slice(0, 4).map((b) => <Visit key={b.id} item={b} />)
+        ) : (
+          <Empty>No open appointments.</Empty>
+        )}
+      </section>
+      <div className="stack">
+        <section className="panel">
+          <div className="bar">
+            <h2>My patients</h2>
+            <button className="icon" aria-label="View patients" onClick={() => go('Patients')}>
+              <ArrowRight />
+            </button>
+          </div>
+          {data.contacts.map((c) => (
+            <button
+              key={c.id}
+              className="person"
+              onClick={() => {
+                setPeer(c.id)
+                go('Patients')
+              }}
+            >
+              <Avatar name={c.name} />
+              <span className="grow">
+                {c.name}
+                <small>
+                  {data.plans.filter((p) => p.active && p.patient === c.id).length} active exercises
+                </small>
+              </span>
+              <ChevronRight />
+            </button>
+          ))}
+          {!data.contacts.length && <Empty>Confirm a visit to add a patient.</Empty>}
+        </section>
+        <section className="panel">
+          <h2>Recent practice</h2>
+          {data.results.slice(0, 4).map((r) => (
+            <button
+              key={r.id}
+              className="recent"
+              onClick={() => {
+                setPeer(r.patient)
+                go('Patients')
+              }}
+            >
+              <b>
+                {data.contacts.find((p) => p.id === r.patient)?.name} · {r.reps} reps
+              </b>
+              <span>{exercise(r.exercise).name}</span>
+              <small>
+                {fullDate(r.at)} ·{' '}
+                {r.source === 'sample'
+                  ? 'Example'
+                  : r.source === 'replay'
+                    ? 'Sample replay'
+                    : r.source}
+              </small>
+            </button>
+          ))}
+          {!data.results.length && <Empty>No results saved yet.</Empty>}
+        </section>
+      </div>
+    </div>
+  )
+}
+
+export function Profile() {
+  const { data, patient, save, close } = useStudio()
+  return (
+    <Modal title="My profile" close={close}>
+      <Form
+        label="Save changes"
+        submit={async (fields) => {
+          await save('profile', fields, 'Profile saved')
+          close()
+        }}
+      >
+        <div className="row">
+          <Avatar name={data.user.name} />
+          <div>
+            {data.user.username || data.user.email}
+            <p>{patient ? 'Patient' : data.user.specialty}</p>
+          </div>
+        </div>
+        <label>
+          Name
+          <input name="name" defaultValue={data.user.name} maxLength="60" required />
+        </label>
+        {patient && (
+          <label>
+            Movement goal
+            <input name="goal" defaultValue={data.user.goal} maxLength="180" />
+          </label>
+        )}
+      </Form>
+    </Modal>
+  )
+}
+
+export function Messages() {
+  const { data, peer, setPeer, save, go } = useStudio()
+  const [text, write] = useState('')
+  const history = useRef()
+  const msgs = data.messages.filter((m) => byPeer(m, peer?.id))
+  useEffect(() => {
+    if (history.current) history.current.scrollTop = history.current.scrollHeight
+  }, [msgs.length, peer?.id])
+  if (
+    !peer ||
+    !data.bookings.some((b) => ['confirmed', 'completed'].includes(b.status) && byPeer(b, peer.id))
+  )
+    return (
+      <section className="panel">
+        <Empty>
+          Messages open after the first appointment is confirmed.
+          <button className="link" onClick={() => go('Appointments')}>
+            View appointments
+          </button>
+        </Empty>
+      </section>
+    )
+  return (
+    <div className="directory">
+      <div className="panel compact">
+        <h2>Conversations</h2>
+        {data.contacts.map((c) => (
+          <button
+            key={c.id}
+            className="person"
+            aria-pressed={peer.id === c.id}
+            onClick={() => {
+              setPeer(c.id)
+              write('')
+            }}
+          >
+            <Avatar name={c.name} />
+            {c.name}
+          </button>
+        ))}
+      </div>
+      <section className="panel conversation">
+        <h2>{peer.name}</h2>
+        <div ref={history} className="messages" role="log">
+          {msgs.length ? (
+            msgs.map((m) => (
+              <article key={m.id} className={m.author === data.user.id ? 'mine' : ''}>
+                <div>{m.body}</div>
+                <small>{fullDate(m.at)}</small>
+              </article>
+            ))
+          ) : (
+            <Empty>Send the first message to {peer.name}.</Empty>
+          )}
+        </div>
+        <Form
+          key={peer.id}
+          className="compose"
+          label="Send"
+          icon={Send}
+          submit={async () => {
+            await save('message', { peer: peer.id, body: text })
+            write('')
+          }}
+        >
+          <input
+            value={text}
+            onChange={(e) => write(e.target.value)}
+            required
+            aria-label="Message"
+            placeholder="Write a message"
+            maxLength="1000"
+          />
+        </Form>
+      </section>
+    </div>
+  )
+}

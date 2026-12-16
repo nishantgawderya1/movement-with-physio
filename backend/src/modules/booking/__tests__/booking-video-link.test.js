@@ -3,6 +3,7 @@
 const { connect, close, clearDb } = require('../../../../tests/setup');
 const mongoose = require('mongoose');
 const Booking = require('../../../models/Booking.model');
+const Availability = require('../../../models/Availability.model');
 const User = require('../../../models/User.model');
 const VideoCall = require('../../../models/VideoCall.model');
 const Assessment = require('../../../models/Assessment.model');
@@ -31,7 +32,7 @@ jest.mock('../../../core/cache/cacheManager', () => ({
 const bookingService = require('../booking.service');
 
 describe('createBooking — video vs in-person', () => {
-  let patient, therapist;
+  let patient, therapist, offered;
 
   beforeAll(async () => { await connect(); });
   afterAll(async () => { await close(); });
@@ -42,6 +43,13 @@ describe('createBooking — video vs in-person', () => {
     therapist = await User.create({
       email: 't@x.com', role: ROLES.THERAPIST, clerkId: 't_' + Date.now(),
       isVerified: true, name: 'Dr Th',
+    });
+    const start = new Date(Date.now() + 2 * 86400000);
+    start.setUTCHours(10, 0, 0, 0);
+    offered = start.toISOString();
+    await Availability.create({
+      therapistId: therapist._id, timezone: 'UTC',
+      windows: [{ dayOfWeek: start.getUTCDay(), startMinute: 600, endMinute: 660 }],
     });
     // Seed both 'general' (fallback) and 'knee' (specific) templates so
     // we can prove that painLocation drives the selection.
@@ -58,7 +66,7 @@ describe('createBooking — video vs in-person', () => {
     const result = await bookingService.createBooking({
       therapistId: therapist._id,
       patientId: patient._id,
-      slotStart: new Date(Date.now() + 24 * 3600 * 1000).toISOString(),
+      slotStart: offered,
       timezone: 'Asia/Kolkata',
     });
     expect(result.booking.meetingType).toBe(MEETING_TYPE.IN_PERSON);
@@ -69,7 +77,7 @@ describe('createBooking — video vs in-person', () => {
   });
 
   test('video creates linked VideoCall + Assessment with snapshotted general questions', async () => {
-    const slotStart = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
+    const slotStart = offered;
     const result = await bookingService.createBooking({
       therapistId: therapist._id,
       patientId: patient._id,
@@ -108,7 +116,7 @@ describe('createBooking — video vs in-person', () => {
     const result = await bookingService.createBooking({
       therapistId: therapist._id,
       patientId: patient._id,
-      slotStart: new Date(Date.now() + 24 * 3600 * 1000).toISOString(),
+      slotStart: offered,
       timezone: 'Asia/Kolkata',
       meetingType: MEETING_TYPE.VIDEO,
     });
@@ -127,7 +135,7 @@ describe('createBooking — video vs in-person', () => {
     const result = await bookingService.createBooking({
       therapistId: therapist._id,
       patientId: patient._id,
-      slotStart: new Date(Date.now() + 24 * 3600 * 1000).toISOString(),
+      slotStart: offered,
       timezone: 'Asia/Kolkata',
       meetingType: MEETING_TYPE.VIDEO,
     });
@@ -141,7 +149,7 @@ describe('createBooking — video vs in-person', () => {
     await bookingService.createBooking({
       therapistId: therapist._id,
       patientId: patient._id,
-      slotStart: new Date(Date.now() + 24 * 3600 * 1000).toISOString(),
+      slotStart: offered,
       timezone: 'Asia/Kolkata',
       meetingType: MEETING_TYPE.VIDEO,
     });

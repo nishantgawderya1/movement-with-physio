@@ -1,12 +1,3 @@
-// src/screens/auth/LoginScreen.jsx
-// ─────────────────────────────────────────────────────────────────────────────
-// FIGMA REFERENCE: Screen 2 — Login/Signup Screen
-// Design: Welcome screen with feature highlights + two CTA buttons
-// "Start My Recovery" navigates to Register (placeholder)
-// "Login" navigates to the actual login form (placeholder — backend connects here)
-// DO NOT modify navigation targets — backend developer will wire these up
-// ─────────────────────────────────────────────────────────────────────────────
-
 import React from 'react';
 import {
   View,
@@ -15,40 +6,24 @@ import {
   StyleSheet,
   SafeAreaView,
   ScrollView,
-  Dimensions,
 } from 'react-native';
 import { colors } from '../../constants/colors';
-import { fonts } from '../../constants/fonts';
+import { Ionicons } from '@expo/vector-icons';
+import { fonts, fontFamilies } from '../../constants/fonts';
 
-const { width } = Dimensions.get('window');
-
-// ── Feature card data ────────────────────────────────────────────────────────
-// Matches the 3 rows shown in Figma exactly
 const FEATURES = [
-  {
-    id: '1',
-    icon: '📍',
-    title: 'Made for India',
-    description: 'Your Digital Physiotherapy Assistant.',
-  },
-  {
-    id: '2',
-    icon: '🧑‍⚕️',
-    title: 'Scale Fast beyond your Clinic',
-    description: 'Monitor More Patients. Maintain Clinical Control.',
-  },
-  {
-    id: '3',
-    icon: '🛡️',
-    title: 'Secure & Encrypted',
-    description: "Only you can access patient's medical information",
-  },
+  { id: 'sessions', icon: 'calendar-outline', title: 'Schedule sessions',
+    description: 'Offer appointments and set your weekly hours.' },
+  { id: 'video', icon: 'videocam-outline', title: 'Meet your patients',
+    description: 'Join consultations and follow up in Messages.' },
+  { id: 'plans', icon: 'list-outline', title: 'Assign exercises',
+    description: 'Choose sets and repetitions, then review completed plans.' },
 ];
 
 // ── Feature Card Component ───────────────────────────────────────────────────
 const FeatureCard = ({ icon, title, description }) => (
   <View style={styles.featureCard}>
-    <Text style={styles.featureIcon}>{icon}</Text>
+    <Ionicons name={icon} size={24} color={colors.primary} />
     <View style={styles.featureText}>
       <Text style={styles.featureTitle}>{title}</Text>
       <Text style={styles.featureDesc}>{description}</Text>
@@ -66,11 +41,11 @@ const LoginScreen = ({ navigation }) => {
       >
 
         {/* ── Heading ──────────────────────────────────────────────── */}
-        <Text style={styles.heading}>Welcome !!</Text>
+        <Text style={styles.heading}>Therapist sign-in</Text>
 
         {/* ── Subtitle ─────────────────────────────────────────────── */}
         <Text style={styles.subtitle}>
-          {"Scale Your Practice Without Compromising\nCare. Extend Your Clinic Beyond Walls"}
+          Use your therapist email. New profiles need administrator approval before you can see patients.
         </Text>
 
         {/* ── Feature Cards ────────────────────────────────────────── */}
@@ -88,22 +63,21 @@ const LoginScreen = ({ navigation }) => {
         {/* ── CTA Buttons ──────────────────────────────────────────── */}
         <View style={styles.buttonsWrapper}>
 
-          {/* Primary: Start My Recovery */}
           <TouchableOpacity
             style={styles.buttonPrimary}
             activeOpacity={0.85}
-            onPress={() => navigation.navigate('ClerkAuth')}
+            onPress={() => navigation.navigate('ClerkAuth', { mode: 'signin' })}
           >
-            <Text style={styles.buttonPrimaryText}>Activate My Clinic</Text>
+            <Text style={styles.buttonPrimaryText}>Sign in as a therapist</Text>
           </TouchableOpacity>
 
           {/* Outline: Login */}
           <TouchableOpacity
             style={styles.buttonOutline}
             activeOpacity={0.85}
-            onPress={() => navigation.navigate('ClerkAuth')}
+            onPress={() => navigation.navigate('ClerkAuth', { mode: 'signup' })}
           >
-            <Text style={styles.buttonOutlineText}>Login</Text>
+            <Text style={styles.buttonOutlineText}>Create a therapist account</Text>
           </TouchableOpacity>
 
         </View>
@@ -129,7 +103,7 @@ const styles = StyleSheet.create({
   // ── Heading ─────────────────────────────────────────────────────────────
   heading: {
     fontSize: fonts.xxxl,                  // Figma: large bold heading
-    fontWeight: fonts.extrabold,
+    fontFamily: fontFamilies.instrumentSerif,
     color: colors.textDark,
     textAlign: 'center',
     marginBottom: 14,
@@ -139,7 +113,7 @@ const styles = StyleSheet.create({
   subtitle: {
     fontSize: fonts.sm,
     fontWeight: fonts.regular,
-    color: colors.textLight,              // Figma: gray subtitle
+    color: colors.textMedium,              // Figma: gray subtitle
     textAlign: 'center',
     lineHeight: 20,
     marginBottom: 32,
@@ -179,7 +153,7 @@ const styles = StyleSheet.create({
   featureDesc: {
     fontSize: fonts.sm,
     fontWeight: fonts.regular,
-    color: colors.textLight,             // Figma: gray description
+    color: colors.textMedium,             // Figma: gray description
     lineHeight: 18,
   },
 

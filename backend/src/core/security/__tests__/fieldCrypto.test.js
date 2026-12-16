@@ -1,10 +1,5 @@
 'use strict';
 
-// Ensure the env key is present before requiring the helper (it reads
-// process.env.FIELD_ENCRYPTION_KEY lazily inside encrypt/decrypt, so this
-// must happen before the first call — not before the require itself).
-require('dotenv').config({ path: '.env.local' });
-
 const { encrypt, decrypt, isEncrypted, CURRENT_VERSION } = require('../fieldCrypto');
 
 describe('fieldCrypto AES-GCM helper', () => {

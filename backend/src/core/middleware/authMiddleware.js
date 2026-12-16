@@ -1,68 +1,43 @@
 'use strict';
 
 const { container } = require('../../container');
-const User = require('../../models/User.model');
-const logger = require('../utils/logger');
+const { resolveSession } = require('../utils/resolveSession');
 const apiResponse = require('../utils/apiResponse');
+const logger = require('../utils/logger');
 
-/**
- * HTTP auth middleware — validates Clerk session tokens, then enriches
- * req.user with the role + Mongo _id from the persisted User doc.
- *
- * Why both lookups:
- *   - Clerk verifies the session JWT (auth identity).
- *   - The Mongo User doc holds the authoritative role (set by /auth/me/init
- *     when the app first signs in). Clerk's publicMetadata.role is never
- *     written by this codebase, so trusting it produces wrong roles.
- *
- * Result on req.user:
- *   { id: clerkId, email, role, mongoId? }
- *
- *   `role` falls back to the value derived from Clerk metadata when no
- *   Mongo doc exists yet — that's fine for /auth/me/init itself (which
- *   only needs authentication, not authorization).
- */
-async function authMiddleware(req, res, next) {
-  const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return apiResponse.error(res, 'Missing or malformed Authorization header', 401, req.correlationId);
+// Provisioning is the one endpoint where an authenticated Clerk identity
+// need not have an active Mongo profile. Never infer a role from the JWT.
+async function requireIdentity(req, res, next) {
+  const bearer = req.headers.authorization;
+  if (!bearer || !bearer.startsWith('Bearer ')) {
+    return apiResponse.error(res, 'Missing Authorization header', 401, req.correlationId);
   }
-
-  const token = authHeader.slice(7);
-
   try {
-    const user = await container.auth.verifyToken(token);
-    req.user = user;
-
-    // Enrich from Mongo. Best-effort: if the lookup fails or no doc exists,
-    // keep the Clerk-derived role so /auth/me/init (which creates the doc)
-    // can still run as an authenticated request.
-    try {
-      const dbUser = await User.findOne({ clerkId: user.id })
-        .select('_id role onboardingCompleted')
-        .lean();
-      if (dbUser) {
-        req.user.role = dbUser.role;
-        req.user.mongoId = String(dbUser._id);
-        req.user.onboardingCompleted = !!dbUser.onboardingCompleted;
-      }
-    } catch (dbErr) {
-      logger.warn({
-        event: 'AUTH_USER_LOOKUP_FAILED',
-        clerkId: user.id,
-        err: dbErr.message,
-      });
-    }
-
-    next();
-  } catch (err) {
-    logger.warn({
-      event: 'AUTH_FAILED',
-      correlationId: req.correlationId,
-      err: err.message,
-    });
+    const { id, email } = await container.auth.verifyToken(bearer.slice(7));
+    if (!id) throw new Error('Missing identity');
+    req.user = { id, email };
+  } catch {
     return apiResponse.error(res, 'Unauthorized', 401, req.correlationId);
   }
+  return next();
 }
 
-module.exports = authMiddleware;
+function requireAccount({ allowPending = false } = {}) {
+  return (req, res, next) => requireIdentity(req, res, async () => {
+    try {
+      const session = await resolveSession(req.user, { allowPending });
+      if (!session) {
+        return apiResponse.error(res, 'An active account is required', 403, req.correlationId);
+      }
+      req.user = session;
+    } catch {
+      logger.warn({ event: 'AUTH_USER_LOOKUP_FAILED', correlationId: req.correlationId });
+      return apiResponse.error(res, 'Account service unavailable', 503, req.correlationId);
+    }
+    return next();
+  });
+}
+
+module.exports = requireAccount();
+module.exports.requireIdentity = requireIdentity;
+module.exports.allowPending = requireAccount({ allowPending: true });

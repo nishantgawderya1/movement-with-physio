@@ -30,7 +30,7 @@ const authLimiter = rateLimit({
     sendCommand: (...args) => getClient(process.env.REDIS_URL).call(...args),
   }),
   message: { success: false, error: 'Too many auth attempts, please try again later.' },
-  keyGenerator: (req) => req.body?.phone || req.ip,
+  keyGenerator: (req) => req.user?.mongoId || req.ip,
 });
 
 module.exports = { defaultLimiter, authLimiter };

@@ -52,11 +52,4 @@ const logger = winston.createLogger({
   ],
 });
 
-/**
- * Create a child logger with persistent context fields.
- * @param {object} meta - e.g. { correlationId, userId }
- * @returns {winston.Logger}
- */
-logger.child = (meta) => logger.child(meta);
-
 module.exports = logger;

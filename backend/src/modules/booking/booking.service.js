@@ -192,7 +192,7 @@ async function listSlots(therapistId, date) {
   let available = await cacheManager.get(cacheKey);
 
   if (!available) {
-    const therapist = await User.findOne({ _id: therapistId, role: 'therapist' }).select('_id').lean();
+    const therapist = await User.findOne({ _id: therapistId, role: 'therapist', isVerified: true }).select('_id').lean();
     if (!therapist) return []; // don't cache — keep TTL pressure off bad input
 
     const avail = await Availability.findOne({ therapistId }).lean();
@@ -211,15 +211,19 @@ async function listSlots(therapistId, date) {
     // Subtract active bookings landing on any generated start.
     const booked = await Booking.find({
       therapistId,
-      slotStart: { $in: rawSlots },
+      slotStart: { $lt: new Date(rawSlots.at(-1).getTime() + SLOT_DURATION_MINUTES * 60000) },
+      $expr: { $gt: [{ $add: ['$slotStart', { $multiply: ['$durationMinutes', 60000] }] }, rawSlots[0]] },
       status: { $in: [BOOKING_STATUS.PENDING, BOOKING_STATUS.CONFIRMED] },
     })
-      .select('slotStart')
+      .select('slotStart durationMinutes')
       .lean();
-    const bookedTimes = new Set(booked.map((b) => new Date(b.slotStart).getTime()));
+    const overlaps = (slot) => booked.some((row) =>
+      row.slotStart.getTime() < slot.getTime() + SLOT_DURATION_MINUTES * 60000 &&
+      row.slotStart.getTime() + row.durationMinutes * 60000 > slot.getTime()
+    );
 
     available = rawSlots
-      .filter((s) => !bookedTimes.has(s.getTime()))
+      .filter((s) => !overlaps(s))
       .map((s) => ({
         utc: s.toISOString(),
         local: format(toZonedTime(s, tz), 'yyyy-MM-dd HH:mm', { timeZone: tz }),
@@ -301,11 +305,39 @@ async function createBooking(data) {
     }
 
     // 3. Verify therapist exists and is verified
-    const therapist = await User.findById(therapistId).select('isVerified name').lean();
+    const therapist = await User.findOne({ _id: therapistId, role: ROLES.THERAPIST }).select('isVerified name').lean();
     if (!therapist || !therapist.isVerified) {
       const err = new Error('Therapist not found or not verified.');
       err.statusCode = 400;
       throw err;
+    }
+
+    // Re-read published hours at confirmation. The slot list may be stale
+    // after an availability edit or an earlier appointment that ran longer.
+    const availability = await Availability.findOne({ therapistId }).lean();
+    const zone = availability?.timezone || 'Asia/Kolkata';
+    const dateStr = format(toZonedTime(utcSlot, zone), 'yyyy-MM-dd', { timeZone: zone });
+    const grid = generateSlotsForDate({
+      windows: availability?.windows || [], timezone: zone, dateStr, now: new Date(),
+    });
+    const offered = new Set(grid.map((slot) => slot.getTime()));
+    for (let minute = 0; minute < durationMinutes; minute += SLOT_DURATION_MINUTES) {
+      if (!offered.has(utcSlot.getTime() + minute * 60000)) {
+        throw Object.assign(new Error('This time is no longer available.'), {
+          statusCode: 409, code: 'BOOKING_SLOT_UNAVAILABLE',
+        });
+      }
+    }
+    const overlaps = await Booking.exists({
+      $or: [{ patientId }, { therapistId }],
+      status: { $in: [BOOKING_STATUS.PENDING, BOOKING_STATUS.CONFIRMED] },
+      slotStart: { $lt: new Date(utcSlot.getTime() + durationMinutes * 60000) },
+      $expr: { $gt: [{ $add: ['$slotStart', { $multiply: ['$durationMinutes', 60000] }] }, utcSlot] },
+    });
+    if (overlaps) {
+      throw Object.assign(new Error('This appointment overlaps another session.'), {
+        statusCode: 409, code: 'BOOKING_SLOT_TAKEN',
+      });
     }
 
     // 4. Create booking
@@ -319,7 +351,7 @@ async function createBooking(data) {
       status: BOOKING_STATUS.CONFIRMED,
       meetingType,
       scheduledMode: SCHEDULED_MODE.SLOT_BOOKING,
-      idempotencyKey: idempotencyKey || null,
+      idempotencyKey: idempotencyKey || undefined,
     });
 
     logger.info({
@@ -331,7 +363,6 @@ async function createBooking(data) {
     });
 
     // 5. Invalidate slots cache for this therapist+date
-    const dateStr = format(toZonedTime(utcSlot, timezone), 'yyyy-MM-dd', { timeZone: timezone });
     await cacheManager.invalidate(`slots:${therapistId}:${dateStr}`);
 
     // 6. Video meetings get a linked VideoCall + therapist-driven Assessment.
@@ -527,6 +558,17 @@ async function cancelBooking(bookingId, actor, reason) {
   booking.cancelledBy = actor.role;
   await booking.save();
 
+  if (booking.videoCallId) {
+    await VideoCall.updateOne(
+      { _id: booking.videoCallId, status: { $ne: VIDEO_CALL_STATUS.ENDED } },
+      { $set: { status: VIDEO_CALL_STATUS.ENDED, endedAt: booking.cancelledAt } }
+    );
+    require('../../container').container.messaging?.emitToRoomOnNamespace?.(
+      '/video', 'call:' + booking.videoCallId, 'call_ended',
+      { callId: String(booking.videoCallId), endedBy: actor.mongoId }
+    );
+  }
+
   // Invalidate slots cache
   const timezone = booking.timezone || 'Asia/Kolkata';
   const dateStr = format(toZonedTime(booking.slotStart, timezone), 'yyyy-MM-dd', { timeZone: timezone });
@@ -613,6 +655,11 @@ async function completeBooking(bookingId, therapistId) {
     });
   }
 
+  if (booking.status !== BOOKING_STATUS.CONFIRMED) {
+    throw Object.assign(new Error('Only a confirmed session can be completed.'), {
+      statusCode: 409, code: 'BOOKING_NOT_CONFIRMED',
+    });
+  }
   booking.status = BOOKING_STATUS.COMPLETED;
   booking.completedAt = new Date();
   await booking.save();
@@ -643,7 +690,7 @@ async function createInstantBooking({
 
   // Idempotency short-circuit
   if (idempotencyKey) {
-    const existing = await Booking.findOne({ idempotencyKey });
+    const existing = await Booking.findOne({ idempotencyKey, patientId, therapistId, scheduledMode: SCHEDULED_MODE.INSTANT });
     if (existing) return { booking: existing, videoCall: null, assessment: null };
   }
 
@@ -661,8 +708,8 @@ async function createInstantBooking({
   }
 
   // Validation 2: therapist availableNow
-  const therapist = await User.findById(therapistId).select('availableNow role name').lean();
-  if (!therapist || therapist.role !== ROLES.THERAPIST || !therapist.availableNow) {
+  const therapist = await User.findById(therapistId).select('availableNow role name isVerified').lean();
+  if (!therapist || therapist.role !== ROLES.THERAPIST || !therapist.isVerified || !therapist.availableNow) {
     const err = new Error('Therapist is not available for instant calls right now.');
     err.statusCode = 409;
     err.code = 'THERAPIST_NOT_AVAILABLE';

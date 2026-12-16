@@ -106,6 +106,7 @@ async function startSocketServer({ plugins = [] } = {}) {
         email: `${clerkId}@test.local`,
         name: clerkId,
         role,
+        isVerified: role === 'therapist',
       });
       mongoUser = created.toObject();
     }

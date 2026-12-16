@@ -1,10 +1,3 @@
-// src/screens/auth/PersonalInfoScreen.jsx
-// ─────────────────────────────────────────────────────────────────────────────
-// FIGMA REFERENCE: Personal Info Screen — "What's Your Name?"
-// Part of therapist onboarding flow after mobile OTP verification.
-// Backend developer: wire up handleContinue to save name via TherapistService
-// ─────────────────────────────────────────────────────────────────────────────
-
 import React, { useState, useRef, useEffect } from 'react';
 import {
   View,
@@ -22,9 +15,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../constants/colors';
 import { fonts, fontFamilies } from '../../constants/fonts';
 import { apiClient } from '../../lib/apiClient';
-import { tokenProvider } from '../../lib/tokenProvider';
+import { accountState } from '../../lib/accountPolicy';
+import { useAuth } from '@clerk/clerk-expo';
 
-const PersonalInfoScreen = ({ navigation }) => {
+const PersonalInfoScreen = ({ onSaved, onSignOut }) => {
+  const { userId } = useAuth();
+  const [saving, setSaving] = useState(false);
 
   // ── Form state ────────────────────────────────────────────────────────────
   const [fullName, setFullName] = useState('');
@@ -49,12 +45,8 @@ const PersonalInfoScreen = ({ navigation }) => {
     ]).start();
   }, []);
 
-  // ─────────────────────────────────────────────────────────────────────────
-  // MOCK HANDLER
-  // Backend developer: replace this function body only.
-  // Import TherapistService and save the name to the user profile.
-  // ─────────────────────────────────────────────────────────────────────────
-  const handleContinue = () => {
+  const handleContinue = async () => {
+    if (saving) return;
     if (!fullName.trim()) {
       setErrorMessage('Please enter your full name.');
       return;
@@ -64,22 +56,16 @@ const PersonalInfoScreen = ({ navigation }) => {
       return;
     }
     setErrorMessage('');
-    const trimmed = fullName.trim();
-    // Backfill the name + mark basic profile complete on the backend User
-    // doc. This stops Bootstrap from sending the therapist back here on
-    // every sign-in. Verification (Professional Credentials → ID → photo)
-    // is a separate flag (isVerified) and unaffected.
-    (async () => {
-      const res = await apiClient.post('/auth/me/init', {
-        role: 'therapist',
-        name: trimmed,
-        onboardingCompleted: true,
-      });
-      if (res.success && res.data && res.data.user) {
-        tokenProvider.setOnboardingCompleted(!!res.data.user.onboardingCompleted);
-      }
-    })();
-    navigation.navigate('ProfessionalCredentials');
+    setSaving(true);
+    const res = await apiClient.post('/auth/me/init', {
+      role: 'therapist', name: fullName.trim(), onboardingCompleted: true,
+    });
+    setSaving(false);
+    if (!['pending', 'ready'].includes(accountState(res, userId))) {
+      setErrorMessage('Could not save your name. Check your connection and try again.');
+      return;
+    }
+    onSaved();
   };
 
   return (
@@ -96,25 +82,14 @@ const PersonalInfoScreen = ({ navigation }) => {
 
           {/* ── Top Bar ─────────────────────────────────────────────── */}
           <View style={styles.topBar}>
-            {/* Back arrow only when there's somewhere to pop to. When
-                Bootstrap navigates here via replace(), PersonalInfo is
-                the only screen in the stack — goBack() would throw
-                "GO_BACK was not handled by any navigator". */}
-            {navigation.canGoBack() ? (
-              <TouchableOpacity
-                onPress={() => navigation.goBack()}
-                style={styles.backBtn}
-              >
-                <Ionicons name="arrow-back" size={22} color={colors.textDark} />
-              </TouchableOpacity>
-            ) : (
-              <View style={styles.backBtn} />
-            )}
+            <TouchableOpacity style={styles.backBtn} onPress={onSignOut} disabled={saving}>
+              <Text style={{ color: colors.primary, paddingVertical: 12 }}>Sign out</Text>
+            </TouchableOpacity>
             <View style={styles.brandRow}>
               <View style={styles.brandIcon}>
                 <Ionicons name="pulse" size={16} color={colors.white} />
               </View>
-              <Text style={styles.brandText}>Join us !</Text>
+              <Text style={styles.brandText}>MWP Therapist</Text>
             </View>
           </View>
 
@@ -144,7 +119,7 @@ const PersonalInfoScreen = ({ navigation }) => {
 
             {/* ── Secondary text ───────────────────────────────────── */}
             <Text style={styles.secondary}>
-              This will be displayed to your clients.
+              An administrator must verify your account before you can see clients.
             </Text>
 
             {/* ── Input Card ───────────────────────────────────────── */}
@@ -159,6 +134,7 @@ const PersonalInfoScreen = ({ navigation }) => {
                 <TextInput
                   style={styles.input}
                   value={fullName}
+                  maxLength={100}
                   onChangeText={val => {
                     setFullName(val);
                     setErrorMessage('');
@@ -193,10 +169,10 @@ const PersonalInfoScreen = ({ navigation }) => {
                 !fullName.trim() && styles.primaryBtnDisabled,
               ]}
               onPress={handleContinue}
-              disabled={!fullName.trim()}
+              disabled={saving || !fullName.trim()}
               activeOpacity={0.85}
             >
-              <Text style={styles.primaryBtnText}>Continue</Text>
+              <Text style={styles.primaryBtnText}>{saving ? 'Saving…' : 'Save my name'}</Text>
             </TouchableOpacity>
 
           </Animated.View>

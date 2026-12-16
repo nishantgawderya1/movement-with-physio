@@ -1,6 +1,7 @@
 'use strict';
 
 const Joi = require('joi');
+const timezone = require('../../core/utils/timezone');
 const { toZonedTime, format } = require('date-fns-tz');
 const {
   MEETING_TYPE,
@@ -10,15 +11,13 @@ const {
   MIN_LEAD_TIME_MINUTES,
 } = require('../../core/utils/constants');
 
-const IANA_TIMEZONE_PATTERN = /^[A-Za-z]+\/[A-Za-z_]+$/;
-
 const listSlotsSchema = Joi.object({
   therapistId: Joi.string().hex().length(24).required(),
   date: Joi.string()
     .pattern(/^\d{4}-\d{2}-\d{2}$/)
     .required()
     .messages({ 'string.pattern.base': 'date must be YYYY-MM-DD' }),
-  timezone: Joi.string().default('Asia/Kolkata'),
+  timezone,
   durationMinutes: Joi.number().integer().optional(), // accepted, silently ignored (30-min fixed)
 }).custom((value, helpers) => {
   // Reject dates beyond the forward booking window (BOOKING_WINDOW_DAYS from
@@ -36,8 +35,8 @@ const listSlotsSchema = Joi.object({
 const createBookingSchema = Joi.object({
   therapistId: Joi.string().hex().length(24).required(),
   slotStart: Joi.string().isoDate().required(),
-  timezone: Joi.string().default('Asia/Kolkata'),
-  durationMinutes: Joi.number().valid(30, 60).default(60),
+  timezone,
+  durationMinutes: Joi.number().valid(30, 60).default(30),
   notes: Joi.string().max(500).allow('', null),
   // Phase 2 — additive. Default preserved server-side as in_person.
   meetingType: Joi.string().valid(...Object.values(MEETING_TYPE)).optional(),
@@ -72,7 +71,7 @@ const cancelBookingSchema = Joi.object({
 });
 
 const requestInstantBookingSchema = Joi.object({
-  therapistId: Joi.string().required(),
+  therapistId: Joi.string().hex().length(24).required(),
   instantDelayMinutes: Joi.number().valid(...INSTANT_DELAY_MINUTES).required(),
 });
 

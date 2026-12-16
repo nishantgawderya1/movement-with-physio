@@ -59,8 +59,8 @@ const options = {
     security: [{ BearerAuth: [] }],
   },
   apis: [
-    './src/modules/**/routes.js',
-    './src/plugins/**/routes.js',
+    './src/modules/**/*.routes.js',
+    './src/plugins/*/index.js',
     './src/app.js',
   ],
 };

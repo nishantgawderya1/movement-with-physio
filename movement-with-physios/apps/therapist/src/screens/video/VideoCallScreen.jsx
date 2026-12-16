@@ -68,7 +68,6 @@ export default function VideoCallScreen({ navigation, route }) {
 
   var { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = useWindowDimensions();
 
-  var [selfUserId, setSelfUserId] = useState(null);
   var [callMeta, setCallMeta] = useState(null);
 
   // ── Panel-height plumbing (parent-owned Animated.Value + listener mirror)
@@ -88,34 +87,13 @@ export default function VideoCallScreen({ navigation, route }) {
       var resp = await getCall(callId);
       if (!cancelled && resp.success) {
         setCallMeta(resp.data);
-        var parts = (resp.data && resp.data.participants) || [];
-        var me = parts.find(function (p) { return p.role === 'therapist'; });
-        if (me) setSelfUserId(me.id);
       }
     }
     loadMeta();
     return function () { cancelled = true; };
   }, [callId]);
 
-  var hook = useVideoCall({
-    callId: callId,
-    selfUserId: selfUserId,
-    otherUserId: otherUserId,
-    role: 'therapist',
-  });
-
-  // ── Trigger join() once selfUserId is resolved. Gated on hasJoinedRef
-  //    so React StrictMode / re-renders can't double-join. Deps are
-  //    [selfUserId] only — hook is a fresh object every render and using
-  //    it as a dep here would re-fire on each render.
-  var hasJoinedRef = useRef(false);
-  useEffect(function () {
-    if (selfUserId && !hasJoinedRef.current) {
-      hasJoinedRef.current = true;
-      hook.join();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selfUserId]);
+  const hook = useVideoCall({ callId, otherUserId });
 
   // ── Elapsed timer
   var [elapsed, setElapsed] = useState(0);
@@ -132,18 +110,11 @@ export default function VideoCallScreen({ navigation, route }) {
     return function () { clearInterval(t); };
   }, [hook.callStatus]);
 
-  // ── End call + navigate
-  async function handleEndCall() {
-    await hook.leave();
-    navigation.replace('SessionEnded', {
-      callId: callId,
-      bookingId: bookingId,
-      assessmentId: assessmentId,
-      durationSeconds: elapsed,
-    });
+  // Only one navigation path when either participant leaves.
+  function handleEndCall() {
+    hook.leave();
   }
 
-  // ── Auto-navigate when peer ends the call
   useEffect(function () {
     if (hook.callStatus === 'ended') {
       navigation.replace('SessionEnded', {
@@ -239,7 +210,7 @@ export default function VideoCallScreen({ navigation, route }) {
       </SafeAreaView>
 
       {/* Error overlay */}
-      {(hook.error === 'PEER_CONNECTION_FAILED' || hook.error === 'OTHER_PARTY_NOT_ANSWERING') ? (
+      {hook.error ? (
         <View style={styles.errorOverlay} pointerEvents="auto">
           <Text style={styles.errorTitle}>
             {hook.error === 'OTHER_PARTY_NOT_ANSWERING' ? 'No answer' : 'Connection failed'}

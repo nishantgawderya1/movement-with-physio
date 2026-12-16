@@ -17,6 +17,7 @@
     },
     "android": {
       "package": "com.mwp.therapist",
+      "versionCode": 1,
       "adaptiveIcon": {
         "backgroundColor": "#1A6B55"
       },
@@ -50,7 +51,7 @@
         "expo-build-properties",
         {
           "ios": { "deploymentTarget": "15.1" },
-          "android": { "minSdkVersion": 24, "compileSdkVersion": 34 }
+          "android": { "minSdkVersion": 24, "compileSdkVersion": 36, "targetSdkVersion": 36 }
         }
       ]
     ]

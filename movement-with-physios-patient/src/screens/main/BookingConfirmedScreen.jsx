@@ -84,7 +84,8 @@ var rowStyles = StyleSheet.create({
  */
 export default function BookingConfirmedScreen({ navigation, route }) {
   var insets = useSafeAreaInsets();
-  var therapist = route.params?.therapist ?? { name: 'Dr. Sarah James', specialization: 'Physiotherapist' };
+  const homeVisit = route.params?.meetingType === 'in_person';
+  var therapist = route.params?.therapist ?? { name: 'Your physiotherapist', specialization: 'Physiotherapist' };
   // No legacy param fallback; SlotSelection sends the canonical shape.
   // No hardcoded default time — a missing slot should surface, not be masked.
   var selectedSlot = route.params?.selectedSlot ?? null;
@@ -185,22 +186,17 @@ export default function BookingConfirmedScreen({ navigation, route }) {
           value="30 Minutes"
         />
         <DetailRow
-          icon="card-outline"
-          label="Fee"
-          value="₹500"
-        />
-        <DetailRow
-          icon="videocam-outline"
+          icon={homeVisit ? 'home-outline' : 'videocam-outline'}
           label="Type"
-          value="Video Consultation"
+          value={homeVisit ? 'Home visit' : 'Video consultation'}
         />
       </Animated.View>
 
       {/* ── JOIN NOTE ── */}
       <Animated.View style={[styles.joinNote, contentAnimStyle]}>
-        <Ionicons name="videocam-outline" size={18} color={colors.primary} />
+        <Ionicons name={homeVisit ? 'home-outline' : 'videocam-outline'} size={18} color={colors.primary} />
         <Text style={styles.joinNoteText}>
-          Open the app at session time to join your video call.
+          {homeVisit ? 'Confirm your location with your therapist in Messages.' : 'Open the app at session time to join your video call.'}
         </Text>
       </Animated.View>
 
@@ -208,14 +204,14 @@ export default function BookingConfirmedScreen({ navigation, route }) {
       <Animated.View style={[styles.footer, contentAnimStyle]}>
         <Pressable
           style={styles.homeBtn}
-          onPress={function () { navigation.navigate(PATIENT_ROUTES.HOME); }}
+          onPress={function () { navigation.popToTop(); navigation.navigate(PATIENT_ROUTES.HOME); }}
         >
           <Text style={styles.homeBtnText}>Back to Home</Text>
         </Pressable>
 
         <Pressable
           style={styles.bookAnotherBtn}
-          onPress={function () { navigation.navigate(PATIENT_ROUTES.BOOK_THERAPIST); }}
+          onPress={function () { navigation.popTo(PATIENT_ROUTES.BOOK_THERAPIST); }}
         >
           <Text style={styles.bookAnotherText}>Book Another Session</Text>
         </Pressable>

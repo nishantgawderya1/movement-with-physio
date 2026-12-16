@@ -1,9 +1,3 @@
-// src/screens/dashboard/AllClientsScreen.jsx
-// ─────────────────────────────────────────────────────────────────────────────
-// All Clients list screen — Figma design.
-// Backend dev: replace MOCK_CLIENTS with real API call.
-// ─────────────────────────────────────────────────────────────────────────────
-
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
   View,
@@ -21,17 +15,6 @@ import { fonts, fontFamilies } from '../../constants/fonts';
 import BottomTabBar from '../../components/BottomTabBar';
 import { ROUTES } from '../../constants/routes';
 import { apiClient } from '../../lib/apiClient';
-
-// Backend exposes only the basics for a client (User doc fields). Stats like
-// adherence, pain reduction, days-since-start, and last-session are not
-// tracked server-side yet — surfacing `—` / 0 here is honest until those
-// metrics ship, instead of fabricating numbers.
-const STATUS_CONFIG = {
-  Excellent:        { bg: '#D1FAE5', text: '#059669' },
-  Good:             { bg: '#DBEAFE', text: '#2563EB' },
-  'Needs Attention':{ bg: '#FEF3C7', text: '#D97706' },
-  Critical:         { bg: '#FEE2E2', text: '#DC2626' },
-};
 
 const AVATAR_PALETTE = ['#FDE68A', '#BFDBFE', '#FCA5A5', '#A7F3D0', '#DDD6FE', '#FBCFE8'];
 
@@ -51,21 +34,13 @@ function normalizeClient(u) {
   return {
     id: String(u._id),
     name: u.name || u.email || 'Patient',
-    age: null,
-    condition: '',
-    status: 'Good',
-    adherence: 0,
-    adherenceUp: true,
-    pain: 0,
-    days: 0,
-    lastSession: '—',
     avatarBg: avatarBgFor(u._id),
   };
 }
 
 // ── Component ─────────────────────────────────────────────────────────────────
-const AllClientsScreen = ({ navigation }) => {
-  const [searchText, setSearchText] = useState('');
+const AllClientsScreen = ({ navigation, route }) => {
+  const [searchText, setSearchText] = useState(route.params?.search || '');
   const [clients, setClients] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -73,12 +48,14 @@ const AllClientsScreen = ({ navigation }) => {
   const fadeAnim  = useRef(new Animated.Value(0)).current;
   const slideAnim = useRef(new Animated.Value(12)).current;
 
-  // Pulls the real client list from /therapists/me/clients. Uses the same
-  // includeAll=true escape hatch the Messages picker uses so therapists
-  // can see all patients during dev (production should drop this flag).
+  const [plans, setPlans] = useState(null);
   const loadClients = useCallback(() => {
     setLoading(true);
-    apiClient.get('/therapists/me/clients', { limit: 50, includeAll: true }).then((res) => {
+    Promise.all([
+      apiClient.get('/therapists/me/clients', { limit: 100 }),
+      apiClient.get('/assignments', { limit: 100 }),
+    ]).then(([res, assignments]) => {
+      setPlans(assignments.success && Array.isArray(assignments.data) ? assignments.data : null);
       if (res.success) {
         const arr = Array.isArray(res.data) ? res.data : [];
         setClients(arr.map(normalizeClient));
@@ -142,22 +119,13 @@ const AllClientsScreen = ({ navigation }) => {
           <Ionicons name="search-outline" size={15} color={colors.placeholder} style={{ marginRight: 8 }} />
           <TextInput
             style={styles.searchInput}
-            placeholder="Search by name or condition..."
+            placeholder="Search by name"
             placeholderTextColor={colors.placeholder}
             value={searchText}
             onChangeText={setSearchText}
           />
         </View>
-        <TouchableOpacity style={styles.filterBtn} activeOpacity={0.8}>
-          <Ionicons name="options-outline" size={16} color={colors.textDark} />
-          <Text style={styles.filterBtnText}>Filter</Text>
-        </TouchableOpacity>
       </View>
-
-      {/* Status filter tabs removed — backend doesn't yet track client
-          health status (Excellent / Needs Attention / etc.). When that
-          field ships, restore the horizontal filter scroller and bind to
-          the real status values. */}
 
       {/* ── Client Cards ────────────────────────────────────────────── */}
       <Animated.ScrollView
@@ -179,32 +147,32 @@ const AllClientsScreen = ({ navigation }) => {
             </Text>
           </View>
         ) : filteredClients.map((client) => {
-          const statusCfg = STATUS_CONFIG[client.status] ?? { bg: '#F3F4F6', text: '#6B7280' };
+          const recent = plans?.filter(plan => String(plan.patientId?._id || plan.patientId) === client.id);
           return (
-            <TouchableOpacity key={client.id} style={styles.clientCard} activeOpacity={0.85}>
-
-              {/* Top row: avatar + name + status badge */}
+            <View key={client.id} style={styles.clientCard}>
               <View style={styles.cardTopRow}>
                 <View style={[styles.avatar, { backgroundColor: client.avatarBg }]}>
                   <Ionicons name="person" size={20} color={colors.white} />
                 </View>
                 <View style={styles.clientInfo}>
                   <Text style={styles.clientName}>{client.name}</Text>
-                  {/* age + condition not yet tracked server-side; hide row
-                      until the patient profile schema includes them. */}
+                  <Text style={styles.emptySubtitle}>
+                    {recent ? recent.length + ' recent plans · ' + recent.filter(plan => plan.completedAt).length + ' completed' : 'Plan history unavailable'}
+                  </Text>
                 </View>
-                {client.status ? (
-                  <View style={[styles.statusBadge, { backgroundColor: statusCfg.bg }]}>
-                    <Text style={[styles.statusBadgeText, { color: statusCfg.text }]}>{client.status}</Text>
-                  </View>
-                ) : null}
               </View>
-
-              {/* Stats row removed — adherence/pain/days have no backing
-                  data yet. Restore once the patient progress endpoint
-                  exists; for now we don't want to display fake numbers. */}
-
-            </TouchableOpacity>
+              {recent?.map(plan => (
+                <View key={plan._id} style={{ marginTop: 14 }}>
+                  <Text style={{ color: colors.textDark, fontFamily: fontFamilies.dmSans.medium }}>
+                    {plan.exercises.map(item => item.name).join(', ')}
+                  </Text>
+                  <Text style={{ marginTop: 4, color: colors.textMedium }}>
+                    {plan.completedAt ? 'Completed ' + new Date(plan.completedAt).toLocaleDateString()
+                      : 'Starts ' + new Date(plan.schedule.startDate).toLocaleDateString() + ' · ' + plan.schedule.frequency}
+                  </Text>
+                </View>
+              ))}
+            </View>
           );
         })}
         <View style={{ height: 16 }} />

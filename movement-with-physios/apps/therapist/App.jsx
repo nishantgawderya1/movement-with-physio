@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect } from 'react';
-import { View } from 'react-native';
+import { Text, View } from 'react-native';
 import {
   useFonts,
   InstrumentSerif_400Regular,
@@ -52,7 +52,7 @@ Notifications.setNotificationHandler({
 });
 
 export default function App() {
-  const [fontsLoaded] = useFonts({
+  const [fontsLoaded, fontError] = useFonts({
     InstrumentSerif_400Regular,
     InstrumentSerif_400Regular_Italic,
     DMSans_400Regular,
@@ -62,10 +62,10 @@ export default function App() {
   });
 
   const onLayoutRootView = useCallback(async () => {
-    if (fontsLoaded) {
+    if (fontsLoaded || fontError) {
       await SplashScreenExpo.hideAsync();
     }
-  }, [fontsLoaded]);
+  }, [fontsLoaded, fontError]);
 
   // Tap-on-banner routing. Therapist app has no iOS action buttons (those
   // live on the patient app's PROPOSAL category in P4.2), so the response
@@ -86,13 +86,23 @@ export default function App() {
     return () => sub.remove();
   }, []);
 
-  if (!fontsLoaded) return null;
+  if (!fontsLoaded && !fontError) return null;
+
+  if (!CLERK_PUBLISHABLE_KEY || !process.env.EXPO_PUBLIC_API_BASE_URL) {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', padding: 28 }} onLayout={onLayoutRootView}>
+        <Text style={{ fontSize: 21, fontWeight: '600', marginBottom: 12 }}>Setup required</Text>
+        <Text style={{ fontSize: 16, lineHeight: 24 }}>
+          Configure the Clerk publishable key and API base URL, then restart the app.
+        </Text>
+      </View>
+    );
+  }
 
   return (
     <ClerkProvider publishableKey={CLERK_PUBLISHABLE_KEY} tokenCache={tokenCache}>
-      <ClerkTokenBridge />
       <View style={{ flex: 1 }} onLayout={onLayoutRootView}>
-        <AppNavigator />
+        <ClerkTokenBridge>{user => <AppNavigator user={user} />}</ClerkTokenBridge>
       </View>
     </ClerkProvider>
   );

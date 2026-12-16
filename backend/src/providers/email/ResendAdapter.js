@@ -7,10 +7,11 @@ const logger = require('../../core/utils/logger');
 const EMAIL_TEMPLATES = require('./emailTemplates');
 
 class ResendAdapter extends EmailProvider {
-  constructor({ apiKey, from }) {
+  constructor({ apiKey, from, fromName }) {
     super();
     this.client = new Resend(apiKey);
     this.from = from;
+    this.fromName = fromName;
   }
 
   /**
@@ -20,16 +21,25 @@ class ResendAdapter extends EmailProvider {
    */
   async sendTransactional(to, { subject, templateId, variables }) {
     try {
-      const html = this._renderTemplate(templateId, variables);
-      await this.client.emails.send({
-        from: this.from,
+      const content = this._renderTemplate(templateId, variables);
+      // Derive the signature and the From header together. Never trust a
+      // display name or contact address supplied in message variables.
+      const { from, fromName } = this;
+      if (!fromName?.trim() || /[\r\n<>,"]/.test(fromName + from)) {
+        throw new ApiError(500, 'Configure the verified sender name and email before delivery');
+      }
+      const signature = [fromName, from].map((line) => line.replaceAll('&', '&amp;')).join('<br>');
+      const html = content + '<p>Regards,<br>' + signature + '</p>';
+      const result = await this.client.emails.send({
+        from: fromName + ' <' + from + '>',
         to,
         subject,
         html,
       });
-      logger.info({ event: 'EMAIL_SENT', to, templateId });
+      if (result?.error) throw new Error('Email provider declined delivery');
+      logger.info({ event: 'EMAIL_SENT', templateId });
     } catch (err) {
-      logger.error({ event: 'EMAIL_FAILED', to, templateId, err: err.message });
+      logger.error({ event: 'EMAIL_FAILED', templateId });
       throw err;
     }
   }
@@ -56,7 +66,7 @@ class ResendAdapter extends EmailProvider {
    */
   _renderTemplate(templateId, variables) {
     const renderer = EMAIL_TEMPLATES[templateId];
-    if (!renderer) {
+    if (!Object.hasOwn(EMAIL_TEMPLATES, templateId) || typeof renderer !== 'function') {
       throw new ApiError(500, `Unknown email templateId: ${templateId}`, {
         code: 'INVALID_TEMPLATE_ID',
         details: { templateId },

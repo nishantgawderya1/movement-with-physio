@@ -17,7 +17,7 @@ const getMessages = Joi.object({
 });
 
 const sendMessage = Joi.object({
-  text: Joi.string().trim().min(1).required(),
+  text: Joi.string().trim().min(1).max(5000).required(),
 });
 
 module.exports = {

@@ -1,0 +1,86 @@
+import { check, getSession, initialState, mac, revoke, signIn } from './auth.mjs'
+import { handleCare } from './care.mjs'
+
+const minute = 60_000
+const direct = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }]
+async function getIce(env) {
+  if (!env.TURN_KEY_ID || !env.TURN_KEY_API_TOKEN) return { iceServers: direct }
+  // If configured, only a temporary relay grant crosses the API boundary.
+  try {
+    const response = await fetch(
+      'https://rtc.live.cloudflare.com/v1/turn/keys/' +
+        encodeURIComponent(env.TURN_KEY_ID) +
+        '/credentials/generate-ice-servers',
+      {
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer ' + env.TURN_KEY_API_TOKEN,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ ttl: 3600 }),
+        signal: AbortSignal.timeout(4500),
+      },
+    )
+    if (response.ok) {
+      const { iceServers } = await response.json()
+      if (Array.isArray(iceServers) && iceServers.length) return { iceServers }
+    }
+  } catch {
+    /* preserve direct calls during a relay outage */
+  }
+  return { iceServers: direct }
+}
+
+export async function execute({ store, secret, expires, env }, action, body, token, ip) {
+  const auth = action === 'activate' || action === 'login'
+  check(body && !Array.isArray(body) && typeof body === 'object', 400, 'Send a JSON object.')
+  if (auth) {
+    const key = mac(secret, 'limit:' + ip).toString('hex')
+    check(
+      await store.limit(key, 24, 10 * minute),
+      429,
+      'Too many attempts. Please try again in 10 minutes.',
+    )
+  } else {
+    check(typeof token === 'string' && /^[\w-]{43}$/.test(token), 401, 'Sign in to continue.')
+  }
+  const result = await store.transact(initialState, async (db) => {
+    if (auth) return { value: await signIn(db, action, body, secret, expires), changed: true }
+    const { key, user } = getSession(db, token)
+    if (action === 'logout') {
+      revoke(db, key)
+      return { value: {}, changed: true }
+    }
+    if (action === 'ice') {
+      check(
+        db.auth.length === 2 &&
+          db.bookings.some(
+            (b) => b[user.role] === user.id && b.kind === 'video' && b.status === 'confirmed',
+          ),
+        403,
+        'Confirm a video visit first.',
+      )
+      return { changed: false, value: null }
+    }
+    check(
+      action === 'state' || action === 'profile' || db.auth.length === 2,
+      409,
+      'Both invitations must be activated first.',
+    )
+    const rooms = db.rooms
+    const value = handleCare(db, user, action, body, key)
+    if (value.user) {
+      value.paired = db.auth.length === 2
+      value.user.username = db.auth.find((a) => a.id === user.id).username
+      if (!value.paired) value.contacts = []
+    }
+    return { value, changed: action === 'room' ? db.rooms !== rooms : action !== 'state' }
+  })
+  if (action !== 'ice') return result
+  check(
+    await store.limit(mac(secret, 'ice:' + token).toString('hex'), 20, 10 * minute),
+    429,
+    'Wait before rejoining the video visit.',
+  )
+  return getIce(env)
+}

@@ -14,7 +14,7 @@ jest.mock('../../../core/jobs/jobQueue', () => ({
 // Build a fake messaging provider — endCall calls this.messaging.emitToRoom.
 const emitted = [];
 const mockMessaging = {
-  emitToRoom: (room, event, payload) => emitted.push({ room, event, payload }),
+  emitToRoomOnNamespace: (namespace, room, event, payload) => emitted.push({ namespace, room, event, payload }),
 };
 
 // videoService is a factory: require('./video.service')(container).
@@ -63,7 +63,7 @@ describe('Video call lifecycle reconciliation', () => {
     expect(therapistEntry.joinedAt).toBeInstanceOf(Date); // preserved
     // Broadcast happened once
     expect(emitted).toEqual([
-      { room: `call:${call._id}`, event: 'call_ended', payload: { callId: call._id, endedBy: therapistId } },
+      { namespace: '/video', room: `call:${call._id}`, event: 'call_ended', payload: { callId: call._id, endedBy: therapistId } },
     ]);
   });
 

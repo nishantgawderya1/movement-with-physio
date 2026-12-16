@@ -22,7 +22,7 @@ const router = Router();
  *     security:
  *       - BearerAuth: []
  */
-router.get('/me/profile', authMiddleware, rbac('therapist'), controller.getProfile);
+router.get('/me/profile', authMiddleware.allowPending, rbac('therapist'), controller.getProfile);
 
 /**
  * @openapi
@@ -35,7 +35,7 @@ router.get('/me/profile', authMiddleware, rbac('therapist'), controller.getProfi
  */
 router.patch(
   '/me/profile',
-  authMiddleware,
+  authMiddleware.allowPending,
   rbac('therapist'),
   validate(updateProfile),
   auditLog('UPDATE_THERAPIST_PROFILE', 'therapist'),
@@ -125,7 +125,7 @@ router.get('/me/dashboard', authMiddleware, rbac('therapist'), controller.getDas
  */
 router.delete(
   '/me/account',
-  authMiddleware,
+  authMiddleware.allowPending,
   rbac('therapist'),
   auditLog('DELETE_THERAPIST_ACCOUNT', 'therapist'),
   controller.deleteTherapistAccount
@@ -159,7 +159,7 @@ router.get('/', defaultLimiter, validate(listTherapists, { source: 'query' }), c
  *     tags: [Therapist]
  *     summary: Search therapists by specialty, rating, verified status
  */
-router.get('/search', defaultLimiter, controller.searchTherapists);
+router.get('/search', defaultLimiter, validate(listTherapists, { source: 'query' }), controller.searchTherapists);
 
 /**
  * @openapi

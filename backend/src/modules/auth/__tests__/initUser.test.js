@@ -22,8 +22,9 @@ const { initUser } = require('../auth.service');
 function fakeAuth(emailByClerkId) {
   return {
     getUser: async (clerkId) => ({
+      primaryEmailAddressId: 'primary',
       emailAddresses: emailByClerkId[clerkId]
-        ? [{ emailAddress: emailByClerkId[clerkId] }]
+        ? [{ id: 'primary', verification: { status: 'verified' }, emailAddress: emailByClerkId[clerkId] }]
         : [],
       firstName: '',
       lastName: '',

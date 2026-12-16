@@ -40,6 +40,7 @@ const _socketUserIdCache = new LRUCache({ max: MAX_ENTRIES, ttl: TTL_MS });
  * @throws {Error} if no matching Mongo User exists
  */
 async function resolveMongoUserIdForSocket(socket) {
+  if (socket.data.user.mongoId) return socket.data.user.mongoId;
   const clerkId = socket.data.user.id;
   let mongoId = _socketUserIdCache.get(clerkId);
   if (mongoId) return mongoId;

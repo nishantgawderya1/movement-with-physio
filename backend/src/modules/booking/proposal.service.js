@@ -369,7 +369,7 @@ async function acceptProposal(actor, proposalId) {
     claimed = await BookingProposal.findOneAndUpdate(
       { _id: proposalId, status: PROPOSAL_STATUS.PENDING, isDeleted: false },
       { $set: { status: PROPOSAL_STATUS.ACCEPTED, respondedAt: new Date() } },
-      { new: true }
+      { returnDocument: 'after' }
     );
     if (!claimed) {
       throw Object.assign(new Error('Proposal is no longer pending'), {
@@ -537,7 +537,7 @@ async function declineProposal(actor, proposalId, body) {
   const claimed = await BookingProposal.findOneAndUpdate(
     { _id: proposalId, status: PROPOSAL_STATUS.PENDING, isDeleted: false },
     { $set: { status: PROPOSAL_STATUS.DECLINED, respondedAt: new Date(), declineReason } },
-    { new: true }
+    { returnDocument: 'after' }
   );
   if (!claimed) {
     throw Object.assign(new Error('Proposal is no longer pending'), {
@@ -695,7 +695,7 @@ async function deleteProposal(actor, proposalId) {
   const claimed = await BookingProposal.findOneAndUpdate(
     { _id: proposalId, status: PROPOSAL_STATUS.PENDING, isDeleted: false },
     { $set: { status: PROPOSAL_STATUS.CANCELLED_BY_THERAPIST, respondedAt: new Date() } },
-    { new: true }
+    { returnDocument: 'after' }
   );
   if (!claimed) {
     throw Object.assign(new Error('Proposal is no longer pending'), {

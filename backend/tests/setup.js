@@ -1,15 +1,13 @@
 'use strict';
 
 /**
- * Shared Jest setup. Loads .env.local for env-validated requires, then
- * boots an in-memory MongoDB instance per test process. Each test file
- * that needs the DB connection uses `beforeAll(connect)` / `afterAll(close)`
+ * Shared Jest setup. Each test file that needs persistence
+ * boots a disposable MongoDB instance via `beforeAll(connect)` / `afterAll(close)`
  * from this module.
  */
 
-require('dotenv').config({ path: '.env.local' });
-
 const mongoose = require('mongoose');
+const { waitForIndexes } = require('../src/config/database');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 
 let mongod = null;
@@ -17,7 +15,13 @@ let mongod = null;
 async function connect() {
   if (mongoose.connection.readyState === 1) return;
   mongod = await MongoMemoryServer.create();
-  await mongoose.connect(mongod.getUri());
+  // Driver 7 loads node:os via dynamic import. Jest's CommonJS VM lacks that
+  // loader, so supply the same Node adapter explicitly for the handshake.
+  await mongoose.connect(mongod.getUri(), {
+    runtimeAdapters: { os: require('node:os') },
+    serverSelectionTimeoutMS: 5000,
+  });
+  await waitForIndexes();
 }
 
 async function close() {

@@ -12,23 +12,17 @@ const sendOTPSchema = Joi.object({
 });
 
 const verifyOTPSchema = Joi.object({
-  phone: Joi.string().required(),
+  phone: sendOTPSchema.extract('phone'),
   code: Joi.string().length(6).pattern(/^\d+$/).required().messages({
     'string.length': 'OTP must be exactly 6 digits',
     'string.pattern.base': 'OTP must be numeric',
   }),
-  clerkId: Joi.string().required(),
 });
 
 const initMeSchema = Joi.object({
   role: Joi.string().valid('patient', 'therapist').required(),
   name: Joi.string().trim().max(120).allow('', null),
   onboardingCompleted: Joi.boolean(),
-});
+}).required();
 
-const emailStatusSchema = Joi.object({
-  email: Joi.string().email().lowercase().required(),
-  expectedRole: Joi.string().valid('patient', 'therapist').required(),
-});
-
-module.exports = { sendOTPSchema, verifyOTPSchema, initMeSchema, emailStatusSchema };
+module.exports = { sendOTPSchema, verifyOTPSchema, initMeSchema };

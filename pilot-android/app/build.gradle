@@ -1,0 +1,114 @@
+plugins {
+    id "com.android.application"
+}
+
+def connect = providers.gradleProperty("connect").orNull == "true"
+def origin = ""
+if (connect) {
+    // Never include credentials, paths or query strings in the trusted origin.
+    def configured = System.getenv("CONNECT_ORIGIN") ?: ""
+    URI parsed
+    try {
+        parsed = new URI(configured)
+    } catch (URISyntaxException ignored) {
+        throw new GradleException("CONNECT_ORIGIN must be a valid HTTPS origin")
+    }
+    if (parsed.scheme != "https" || !parsed.host || !parsed.host.contains(".") ||
+            !(parsed.host ==~ /[A-Za-z0-9.-]+/) || parsed.host.endsWith(".") ||
+            parsed.rawUserInfo != null || parsed.rawQuery != null || parsed.rawFragment != null ||
+            !(parsed.rawPath in ["", "/"]) || parsed.rawAuthority.endsWith(":") ||
+            parsed.port == 0 || parsed.port > 65535) {
+        throw new GradleException("Set CONNECT_ORIGIN to the deployed HTTPS origin only")
+    }
+    origin = "https://" + parsed.host.toLowerCase(Locale.ROOT)
+    if (parsed.port != -1 && parsed.port != 443) origin += ":" + parsed.port
+    layout.buildDirectory.set(layout.projectDirectory.dir("build/connect"))
+}
+
+def entry = connect ? "connect.js" : "index.js"
+def bundleDir = layout.buildDirectory.dir("generated/metro/assets")
+def signFile = System.getenv(connect ? "CONNECT_KEYSTORE" : "PILOT_KEYSTORE")
+def signPassword = System.getenv(connect ? "CONNECT_KEYSTORE_PASSWORD" : "PILOT_KEYSTORE_PASSWORD")
+
+android {
+    namespace = connect ? "com.mwp.connect" : "com.mwp.pilot"
+    buildFeatures { buildConfig = connect }
+    compileSdk 36
+    buildToolsVersion "36.0.0"
+
+    defaultConfig {
+        applicationId = connect ? "com.mwp.connect" : "com.mwp.pilot"
+        if (connect) buildConfigField "String", "CONNECT_ORIGIN", '"' + origin + '"'
+        minSdk 24
+        targetSdk 36
+        versionCode 1
+        versionName = connect ? "1.0.0-connect" : "1.0.0-pilot"
+        ndk { abiFilters "arm64-v8a", "armeabi-v7a", "x86_64" }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    signingConfigs {
+        pilot {
+            if (signFile && signPassword) {
+                storeFile file(signFile)
+                storePassword signPassword
+                keyAlias = connect ? "movement-connect" : "movement-pilot"
+                keyPassword signPassword
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            debuggable false
+            minifyEnabled false
+            if (signFile && signPassword) signingConfig signingConfigs.pilot
+        }
+    }
+
+    if (connect) {
+        // Replace both source roots. No offline manager, local worker or demonstration data.
+        sourceSets.main.java.setSrcDirs(["src/connect/java"])
+        sourceSets.main.assets.setSrcDirs([bundleDir])
+        sourceSets.release.res.srcDir("src/connect/res")
+        sourceSets.debug.res.srcDir("src/connect/res")
+    } else {
+        sourceSets.main.assets.srcDir(bundleDir)
+    }
+    androidResources { noCompress "bundle", "task" }
+
+    // RN 0.81 and FBJNI both publish these shared libraries for the bridge runtime.
+    packaging {
+        jniLibs.pickFirsts += ["**/libfbjni.so", "**/libc++_shared.so"]
+    }
+}
+
+def bundlePilot = tasks.register("bundlePilot", Exec) {
+    workingDir rootDir
+    commandLine "node", "scripts/bundle.cjs", bundleDir.get().asFile.absolutePath, entry
+    inputs.files(rootProject.files(entry, "babel.config.js", "scripts/bundle.cjs", "package-lock.json"))
+    outputs.file(bundleDir.map { it.file("index.android.bundle") })
+}
+def verifyPortal = tasks.register("verifyPortal") {
+    doLast {
+        ["pilot.html", "index.html", "offline-worker.js", "portal.js", "app.js", "sql-wasm.wasm",
+         "motion/vendor/pose_landmarker_lite.task", "motion/vendor/vision_wasm_internal.wasm"].each { path ->
+            if (!file("src/main/assets/portal/$path").isFile()) {
+                throw new GradleException("Missing $path. Stage the offline app with node scripts/portal.mjs")
+            }
+        }
+    }
+}
+tasks.named("preBuild").configure {
+    dependsOn(bundlePilot)
+    if (!connect) dependsOn(verifyPortal)
+}
+
+dependencies {
+    implementation("com.facebook.react:react-android:0.81.5")
+    implementation("com.facebook.react:hermes-android:0.81.5")
+}

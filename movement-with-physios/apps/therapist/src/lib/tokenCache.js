@@ -34,10 +34,10 @@ async function saveToken(key, value) {
 }
 
 async function clearToken(key) {
+  memoryStore.delete(key);
   try {
     if (SecureStore) { await SecureStore.deleteItemAsync(key); return; }
   } catch {}
-  memoryStore.delete(key);
 }
 
 export const tokenCache = { getToken, saveToken, clearToken };

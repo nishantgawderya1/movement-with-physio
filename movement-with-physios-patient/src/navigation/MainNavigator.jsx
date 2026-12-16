@@ -42,6 +42,7 @@ const Tab = createBottomTabNavigator();
  */
 var HIDE_TAB_BAR_ON = new Set([
   PATIENT_ROUTES.CHAT_ROOM,
+  PATIENT_ROUTES.SESSION,
   PATIENT_ROUTES.PRE_CALL_LOBBY,
   PATIENT_ROUTES.VIDEO_CALL,
   PATIENT_ROUTES.SESSION_ENDED,
@@ -76,21 +77,8 @@ export default function MainNavigator() {
     <Animated.View style={{ flex: 1, opacity: fadeIn }}>
       <Tab.Navigator
         tabBar={function (props) {
-          // Suppress the entire tab bar (including CenterTabButton) when
-          // the focused route in either the Messages stack (ChatRoom) or
-          // the Home stack (video call surfaces) is a full-screen takeover.
-          var messagesRoute = props.state.routes.find(
-            function (r) { return r.name === PATIENT_ROUTES.MESSAGES; }
-          );
-          var homeRoute = props.state.routes.find(
-            function (r) { return r.name === PATIENT_ROUTES.HOME; }
-          );
-          if (
-            (messagesRoute && isTabBarHidden(messagesRoute)) ||
-            (homeRoute && isTabBarHidden(homeRoute))
-          ) {
-            return null;
-          }
+          // Ignore stale nested routes in inactive tabs.
+          if (isTabBarHidden(props.state.routes[props.state.index])) return null;
           return <AnimatedTabBar {...props} />;
         }}
         screenOptions={{ headerShown: false, lazy: false }}

@@ -27,7 +27,9 @@ function auditLog(action, resource) {
             resource,
             resourceId: body?.data?._id || body?.data?.id || null,
             userId: req.user?.id || null,
-            changes: req.method !== 'GET' ? req.body : null,
+            // Log mutation metadata only. Never duplicate intake answers, phone
+            // numbers, signed URLs or clinical notes into a plaintext audit log.
+            changes: null,
             statusCode: res.statusCode,
             correlationId: req.correlationId,
           });
