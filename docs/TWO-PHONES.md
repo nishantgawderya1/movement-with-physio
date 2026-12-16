@@ -18,6 +18,14 @@ Use fictional identities and notes. Anyone holding an unused code can claim that
 - Tap **Leave** before practicing. A call ending does not mark the appointment complete. You can rejoin a confirmed visit.
 - To rehearse scheduling, have the patient request another available time and the therapist confirm it. Times are shown in India Standard Time. Use a fictional address for any home-visit test.
 
+## Check different networks
+
+Keep the first phone on Wi-Fi and turn Wi-Fi off on the second phone. Check that the second phone has mobile data and is not using the first phone's hotspot. Join the same confirmed visit, exchange a spoken phrase in both directions, and check for moving video. Check mute, camera off/on and hangup. Repeat with the networks exchanged if possible.
+
+Look next to **Connected**. **Via relay** means the selected WebRTC path uses TURN. **Direct** means the participants connected without the relay. Either can work across networks. The label can change when the route changes. Browsers that do not expose the selected path show only the call status.
+
+If the call fails, record the device models, app or browser versions, network types, time to connect and error text. Avoid screenshots with faces, private details, addresses or credentials. A same-Wi-Fi retest helps distinguish a routing problem from a camera or account issue.
+
 ## Assign and review
 
 1. On the therapist phone, open **Patients**, choose the patient, then **Assign exercise**. Select a movement, enter a fictional target and a short test note, then tap **Send to patient**.

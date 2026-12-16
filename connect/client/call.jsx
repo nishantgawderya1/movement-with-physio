@@ -6,6 +6,7 @@ import './call.css'
 
 const initial = {
   status: 'Allow camera and microphone access…',
+  path: '',
   audio: true,
   video: true,
   speaker: true,
@@ -106,6 +107,7 @@ export function Call({ item }) {
           </div>
           <div className="bar wrap">
             <b role="status">{call.status}</b>
+            {call.status === 'Connected' && call.path && <small>{call.path}</small>}
             {call.ready && <small>{call.audio ? 'Mic on' : 'Mic muted'}</small>}
           </div>
           {call.playbackBlocked && (

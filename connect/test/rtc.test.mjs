@@ -239,3 +239,76 @@ test('a failed poll retries without discarding the room', async (t) => {
   assert.equal(patient.state.error, undefined)
   patient.session.stop()
 })
+
+function selectedStats(local, remote) {
+  return new Map([
+    ['transport', { type: 'transport', selectedCandidatePairId: 'active' }],
+    ['other', { type: 'candidate-pair', nominated: true, localCandidateId: 'unused' }],
+    ['unused', { candidateType: 'relay' }],
+    [
+      'active',
+      {
+        type: 'candidate-pair',
+        state: 'succeeded',
+        localCandidateId: 'left',
+        remoteCandidateId: 'right',
+      },
+    ],
+    ['left', { candidateType: local }],
+    ['right', { candidateType: remote }],
+  ])
+}
+
+test('the active pair reports either relay side, hides unknown paths and stops polling on hangup', async (t) => {
+  const { join, peers, tick } = environment(t)
+  const patient = join()
+  await flush()
+  const peer = peers[0]
+  const samples = [
+    selectedStats('host', 'srflx'),
+    selectedStats('host', 'relay'),
+    selectedStats('relay', 'host'),
+    selectedStats('host', undefined),
+    new Map([['unselected', { type: 'candidate-pair', nominated: true }]]),
+  ]
+  let reads = 0
+  peer.getStats = async () => samples[reads++]
+  peer.change('connected')
+  await flush()
+  assert.equal(patient.state.status, 'Connected')
+  assert.equal(patient.state.path, 'Direct')
+  for (const expected of ['Via relay', 'Via relay', '', '']) {
+    await tick(5000)
+    assert.equal(patient.state.path, expected)
+  }
+  patient.session.stop()
+  await tick(10000)
+  assert.equal(reads, 5)
+})
+
+test('old stats cannot override a reconnect or report after the call closes', async (t) => {
+  const { join, peers, tick } = environment(t)
+  const patient = join()
+  await flush()
+  const peer = peers[0]
+  let finish
+  peer.getStats = () =>
+    new Promise((resolve) => {
+      finish = resolve
+    })
+  peer.change('connected')
+  const stale = finish
+  peer.change('disconnected')
+  peer.change('connected')
+  stale(selectedStats('host', 'relay'))
+  await flush()
+  assert.equal(patient.state.path, '')
+  finish(selectedStats('host', 'host'))
+  await flush()
+  assert.equal(patient.state.path, 'Direct')
+  await tick(5000)
+  patient.session.stop()
+  finish(selectedStats('relay', 'host'))
+  await flush()
+  assert.equal(patient.state.path, 'Direct')
+})

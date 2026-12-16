@@ -15,7 +15,22 @@ const { chromium } = createRequire(new URL('../../studio/package.json', import.m
   'playwright',
 )
 const hosted = process.env.CONNECT_QA_URL
+const relayOnly = process.env.CONNECT_TEST_TURN === '1'
+if (relayOnly && hosted)
+  throw Error('Relay checks require the local fixture. Unset CONNECT_QA_URL.')
+const relayEnv = {}
+if (relayOnly) {
+  for (const name of ['TURN_KEY_ID', 'TURN_KEY_API_TOKEN']) {
+    if (!process.env[name]) throw Error('Missing server-only relay configuration.')
+    relayEnv[name] = process.env[name]
+  }
+}
+// Keep provider secrets out of Chrome even when the parent shell has configured them.
+delete process.env.TURN_KEY_ID
+delete process.env.TURN_KEY_API_TOKEN
+delete process.env.CONNECT_MASTER
 const secret = hosted ? Buffer.from(process.env.CONNECT_QA_SECRET || '', 'hex') : randomBytes(32)
+delete process.env.CONNECT_QA_SECRET
 if (secret.length !== 32) throw Error('Missing disposable test secret')
 const roles = ['patient', 'therapist']
 let db, server
@@ -35,7 +50,7 @@ async function fixture() {
   const runtime = {
     secret,
     expires: Date.now() + 600000,
-    env: {},
+    env: relayEnv,
     store: createStore({ secret, client: db, space: 'ff' }),
   }
   server = createServer(async (req, res) => {
@@ -53,7 +68,7 @@ async function fixture() {
           '127.0.0.1',
         )
         // The two local peers share a host. Avoid external STUN lookups in the fixture.
-        if (path === '/api/ice') result.iceServers = []
+        if (path === '/api/ice' && !relayOnly) result.iceServers = []
         res.setHeader('Content-Type', 'application/json')
         res.end(JSON.stringify(result))
       } else {
@@ -151,12 +166,12 @@ try {
         console.log('HTTP', r.status(), new URL(r.url()).pathname)
     })
     await page.addInitScript(
-      ({ site, chromeDevices, role }) => {
+      ({ site, chromeDevices, role, relayOnly }) => {
         if (location.origin !== site) return
         const Peer = window.RTCPeerConnection
         window.RTCPeerConnection = class extends Peer {
-          constructor(...args) {
-            super(...args)
+          constructor(options) {
+            super(relayOnly ? { ...options, iceTransportPolicy: 'relay' } : options)
             window.testPeer = this
           }
         }
@@ -202,7 +217,7 @@ try {
           return stream
         }
       },
-      { site: new URL(origin).origin, chromeDevices, role },
+      { site: new URL(origin).origin, chromeDevices, role, relayOnly },
     )
     await page.goto(origin)
     await btn(page, 'Activate invitation').waitFor()
@@ -233,6 +248,7 @@ try {
   await click(t, 'Use camera and microphone')
   for (const page of pages) {
     await page.getByText('Connected', { exact: true }).waitFor({ timeout: 42000 })
+    if (!hosted) await page.getByText(relayOnly ? 'Via relay' : 'Direct', { exact: true }).waitFor()
     await page.waitForFunction(async () => {
       const stats = Array.from((await window.testPeer.getStats()).values()).filter(
         (r) => r.type === 'inbound-rtp',

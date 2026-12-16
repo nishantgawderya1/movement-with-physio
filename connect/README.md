@@ -19,6 +19,12 @@ node test/browser.mjs
 
 The browser test uses two isolated sessions, a temporary in-memory libSQL database, generated camera frames and synthetic microphone input. Its local fixture bypasses the hosting adapter. Keep CONNECT_QA_URL unset for local checks. The build outputs a self-contained deployment directory under dist. Use `node build.mjs <fresh-absolute-output-directory>` to prepare a separate staging folder. Deploy only that folder.
 
+## Test the TURN relay
+
+For an operator-only check, use a clean shell with CONNECT_QA_URL unset. Supply TURN_KEY_ID and TURN_KEY_API_TOKEN privately in the process environment and set CONNECT_TEST_TURN=1. Run `node test/browser.mjs` from connect after building. Both browser peers must connect with a relay-only policy, show **Via relay** and receive video and audio. This uses real Cloudflare traffic and disposable in-memory accounts. The server issues temporary credentials to the test clients. Clear the variables afterwards.
+
+The normal test checks the direct path without using the provider. The deployed app allows either path and displays the selected route when available. Existing accounts and invitations survive a relay update if the deployment keeps the current CONNECT_MASTER, CONNECT_INVITE_UNTIL and database connection. Change only the two TURN variables and deploy the generated site to the existing project.
+
 ## Service configuration
 
 Create an isolated Vercel project and attach a Turso database for production. Enable only the intended deployment. Verify the signed-in owner and billing plan. Keep secrets out of the client, source control, APK, CI logs and public artifacts. Use a secret manager that can supply the same master to a local invitation process.

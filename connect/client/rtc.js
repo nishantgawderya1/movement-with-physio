@@ -12,6 +12,33 @@ function mediaFailure(error) {
   return mediaIssue
 }
 
+// Only the selected pair describes the active path. Other successful checks can coexist.
+function networkPath(stats) {
+  const selected = []
+  for (const row of stats.values()) {
+    if (row.type === 'transport' && row.selectedCandidatePairId)
+      selected.push(stats.get(row.selectedCandidatePairId))
+  }
+  // Some browsers expose selection on the pair itself.
+  if (!selected.length)
+    for (const row of stats.values())
+      if (row.type === 'candidate-pair' && row.selected === true) selected.push(row)
+
+  let direct = selected.length > 0
+  for (const pair of selected) {
+    if (pair?.type !== 'candidate-pair' || (pair.state && pair.state !== 'succeeded')) {
+      direct = false
+      continue
+    }
+    for (const id of [pair.localCandidateId, pair.remoteCandidateId]) {
+      const type = stats.get(id)?.candidateType
+      if (type === 'relay') return 'Via relay'
+      if (!['host', 'srflx', 'prflx'].includes(type)) direct = false
+    }
+  }
+  return direct ? 'Direct' : ''
+}
+
 // One peer and one authenticated signalling session per visit. The patient
 // always initiates offers, including ICE restarts after a network change.
 export function connect({ id, role, ticket, api, local, remote, report, failed }) {
@@ -19,7 +46,8 @@ export function connect({ id, role, ticket, api, local, remote, report, failed }
     key,
     stream,
     pc
-  let pollTimer, restartTimer, deadline
+  let pollTimer, restartTimer, deadline, pathTimer
+  let pathGeneration = 0
   let ack = 0,
     retries = 0,
     offered = false,
@@ -42,6 +70,7 @@ export function connect({ id, role, ticket, api, local, remote, report, failed }
     window.removeEventListener('pagehide', background)
     document.removeEventListener('visibilitychange', visibility)
     clearTimeout(pollTimer)
+    clearTimeout(pathTimer)
     clearTimeout(restartTimer)
     clearTimeout(deadline)
     stream?.getTracks().forEach((track) => track.stop())
@@ -121,17 +150,33 @@ export function connect({ id, role, ticket, api, local, remote, report, failed }
       fail('The devices could not connect. Try another network and rejoin the visit.')
     }, 30000)
   }
+  async function checkPath(generation, previous = '') {
+    let path = ''
+    try {
+      path = networkPath(await pc.getStats())
+    } catch {
+      // Optional diagnostics must never interrupt a visit.
+    }
+    if (closed || generation !== pathGeneration || pc.connectionState !== 'connected') return
+    if (path !== previous) report({ path })
+    // ICE can switch pairs without changing connectionState. Never overlap stats requests.
+    pathTimer = setTimeout(() => checkPath(generation, path), 5000)
+  }
+
   function connectionChanged() {
     if (closed) return
     const state = pc.connectionState
+    clearTimeout(pathTimer)
+    pathGeneration++
     if (state === 'connected') {
       clearTimeout(restartTimer)
       clearTimeout(deadline)
       restartTimer = deadline = undefined
       restart = restarting = false
-      status('Connected')
+      report({ status: 'Connected', path: '' })
+      if (pc.getStats) checkPath(pathGeneration)
     } else if (state === 'failed' || state === 'disconnected') {
-      status('Reconnecting…')
+      report({ status: 'Reconnecting…', path: '' })
       limitConnectionTime()
       if (initiator && !restartTimer && !restarting)
         restartTimer = setTimeout(
