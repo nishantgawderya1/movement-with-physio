@@ -1,0 +1,447 @@
+import { useState, useEffect, useRef } from 'react'
+import {
+  Play,
+  Check,
+  Camera,
+  ScanLine,
+  PenLine,
+  RotateCcw,
+  ChevronRight,
+  PersonStanding,
+  BicepsFlexed,
+  Armchair,
+  Plus,
+  Archive,
+  MessageCircle,
+} from 'lucide-react'
+import { exercises, startMotion } from '/motion/index.js'
+import { Avatar, dayStart, dayKey, Empty, Form, fullDate, Modal, today, useStudio, when } from './common'
+
+const icons = { curl: BicepsFlexed, raise: PersonStanding, knee: Armchair }
+export const exercise = (id) => exercises.find((item) => item.id === id)
+export const completed = (plan, results) =>
+  results.some((r) => r.plan === plan.id && today(r.at) && r.reps >= plan.reps && r.source !== 'replay')
+export function PlanList({ plans }) {
+  const { open, patient, data } = useStudio()
+  return (
+    <div>
+      {plans.length ? (
+        plans.map((p) => {
+          const Icon = icons[p.exercise],
+            done = completed(p, data.results)
+          return (
+            <article key={p.id} className="plan row">
+              <div className={'type-icon ' + p.exercise}>
+                <Icon />
+              </div>
+              <div className="grow">
+                <h3>{exercise(p.exercise).name}</h3>
+                <p>
+                  {p.reps} {p.reps === 1 ? 'rep' : 'reps'} daily{done ? ' · Completed today' : ''}
+                </p>
+                {p.instructions && <p className="note">{p.instructions}</p>}
+              </div>
+              {patient ? (
+                <button className="secondary small" onClick={() => open('track', p)}>
+                  {done ? 'Repeat' : 'Start'}
+                  <ChevronRight />
+                </button>
+              ) : (
+                <button
+                  className="icon"
+                  aria-label={'Retire ' + exercise(p.exercise).name}
+                  onClick={() => open('retire', p)}
+                >
+                  <Archive />
+                </button>
+              )}
+            </article>
+          )
+        })
+      ) : (
+        <Empty>
+          {patient
+            ? 'Your exercises will appear here when your therapist assigns a plan.'
+            : 'No active exercises for this patient.'}
+        </Empty>
+      )}
+    </div>
+  )
+}
+
+export function Assignment({ peer }) {
+  const { close, save } = useStudio()
+  const [move, pick] = useState('curl')
+  return (
+    <Modal title="Assign exercise" close={close}>
+      <Form
+        label="Send to patient"
+        submit={async (fields) => {
+          await save(
+            'assign',
+            { ...fields, exercise: move, patient: peer.id, reps: +fields.reps },
+            'Exercise assigned to ' + peer.name,
+          )
+          close()
+        }}
+      >
+        <div className="row">
+          <Avatar name={peer.name} />
+          <b>{peer.name}</b>
+        </div>
+        <label>
+          Movement
+          <select value={move} onChange={(e) => pick(e.target.value)}>
+            {exercises.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Daily repetitions
+          <input name="reps" type="number" min="1" max="30" required defaultValue="4" />
+        </label>
+        <label>
+          Instructions <small>(optional)</small>
+          <textarea
+            name="instructions"
+            maxLength="300"
+            placeholder="What should the patient focus on?"
+          />
+        </label>
+        <p className="muted">
+          Assigning the same exercise again replaces its target. Previous results stay in the history.
+        </p>
+      </Form>
+    </Modal>
+  )
+}
+export function Retire({ plan }) {
+  const { save, close } = useStudio()
+  return (
+    <Modal title="Retire exercise" close={close}>
+      <Form
+        label="Remove from plan"
+        submit={async () => {
+          await save('retire', { id: plan.id }, 'Plan updated')
+          close()
+        }}
+      >
+        <p>
+          Remove {exercise(plan.exercise).name.toLowerCase()} from the daily plan? Previous results will
+          stay in the history.
+        </p>
+      </Form>
+    </Modal>
+  )
+}
+
+export function Tracker({ plan }) {
+  const { close, save } = useStudio()
+  const item = exercise(plan.exercise)
+  const [mode, setMode] = useState(''),
+    [stats, report] = useState({}),
+    [error, fail] = useState(''),
+    [review, finish] = useState(false)
+  const video = useRef(),
+    canvas = useRef()
+  function reset(next) {
+    setMode(next)
+    report({})
+    fail('')
+    finish(next === 'manual')
+  }
+  useEffect(() => {
+    if (!mode || review || error) return
+    let active = true
+    const tracker = startMotion({
+      exercise: item.id,
+      target: mode === 'inference' ? 1 : plan.reps,
+      video: video.current,
+      canvas: canvas.current,
+      mode,
+      onFrame: (s) => {
+        if (active) {
+          report(s)
+          if (s.done) finish(true)
+        }
+      },
+      onError: (m) => {
+        if (active) fail(m)
+      },
+    })
+    const stop = () => {
+      active = false
+      tracker.stop()
+    }
+    window.addEventListener('pagehide', stop)
+    return () => {
+      stop()
+      window.removeEventListener('pagehide', stop)
+    }
+  }, [mode, review, error, plan.id, item.id])
+  const modelSample = mode === 'inference'
+  const replay = mode === 'replay' || modelSample
+  return (
+    <Modal
+      title={
+        modelSample && !error
+          ? item.name + ' · Sample analysis'
+          : item.name + ' · ' + plan.reps + (plan.reps === 1 ? ' rep' : ' reps')
+      }
+      close={close}
+      wide={!!mode && !review && !error}
+    >
+      {!mode || error ? (
+        <div className="stack">
+          {error && <p role="alert">{error}</p>}
+          {plan.instructions && (
+            <p>
+              <b>Therapist note</b> · {plan.instructions}
+            </p>
+          )}
+          <p>{item.setup}</p>
+          <p className="muted">
+            The camera estimates movement on this device. No video is saved. This prototype cannot assess
+            safety or diagnose injuries.
+          </p>
+          <button className="primary" onClick={() => reset('camera')}>
+            <Camera />
+            Start camera
+          </button>
+          <button className="secondary" onClick={() => reset('replay')}>
+            <Play />
+            Try sample replay
+          </button>
+          {item.id === 'raise' && (
+            <button className="secondary" onClick={() => reset('inference')}>
+              <ScanLine />
+              Run pose model on one sample rep
+            </button>
+          )}
+          <button className="link" onClick={() => reset('manual')}>
+            <PenLine />
+            Log by hand
+          </button>
+        </div>
+      ) : review ? (
+        <Form
+          label={replay ? 'Save as replay' : 'Save result'}
+          icon={Check}
+          submit={async (f) => {
+            await save(
+              'record',
+              {
+                plan: plan.id,
+                reps: stats.reps || +f.reps,
+                tempo: stats.tempo,
+                range: stats.range,
+                source: replay ? 'replay' : mode,
+                pain: f.pain ? +f.pain : null,
+                note: f.note,
+              },
+              replay ? 'Replay saved separately' : 'Practice saved',
+            )
+            close()
+          }}
+        >
+          {replay && (
+            <p className="notice">
+              {modelSample ? 'Model estimate from animation' : 'Sample replay'} · Excluded from daily
+              completion and personal results.
+            </p>
+          )}
+          {mode === 'manual' ? (
+            <label>
+              Repetitions completed
+              <input
+                type="number"
+                name="reps"
+                min="1"
+                max={plan.reps}
+                defaultValue={plan.reps}
+                required
+              />
+            </label>
+          ) : (
+            <Readings stats={stats} />
+          )}
+          {!replay && (
+            <label>
+              Pain after practice <small>(optional, 0 to 10)</small>
+              <input type="number" name="pain" min="0" max="10" />
+            </label>
+          )}
+          <label>
+            Note for your therapist <small>(optional)</small>
+            <textarea name="note" maxLength="300" />
+          </label>
+          <button type="button" className="link" onClick={() => reset('')}>
+            <RotateCcw />
+            Start over
+          </button>
+        </Form>
+      ) : (
+        <div className="stack">
+          <div className="tracking">
+            <video ref={video} muted playsInline hidden />
+            <canvas
+              ref={canvas}
+              width="960"
+              height="540"
+              aria-label={
+                (replay ? 'Sample motion replay' : 'Live movement tracking') +
+                (stats.angle == null ? '' : ', angle ' + stats.angle + ' degrees')
+              }
+            />
+          </div>
+          <div className="bar wrap">
+            <b>{stats.cue || 'Preparing the tracker…'}</b>
+            <small>
+              {modelSample ? 'Pose model · Sample animation' : replay ? 'Sample replay' : 'Live camera'}
+            </small>
+          </div>
+          <Readings stats={stats} live />
+          <div className="row wrap">
+            <button className="secondary" onClick={() => reset('')}>
+              Stop
+            </button>
+            <button className="primary" disabled={!stats.reps} onClick={() => finish(true)}>
+              Review result
+            </button>
+          </div>
+        </div>
+      )}
+    </Modal>
+  )
+}
+
+function Readings({ stats, live }) {
+  return (
+    <div className="readings">
+      {[
+        [stats.reps || 0, 'Reps'],
+        ...(live ? [[stats.side ? (stats.side === 'left' ? 'Left' : 'Right') : '—', 'Side']] : []),
+        [degrees(stats.range), 'Range'],
+        [seconds(stats.tempo), 'Sec / rep'],
+      ].map(([value, label]) => (
+        <div key={label}>
+          <strong>{value}</strong>
+          <small>{label}</small>
+        </div>
+      ))}
+    </div>
+  )
+}
+const degrees = (v) => (v == null ? '—' : Math.round(v) + '°')
+const seconds = (v) => (v == null ? '—' : Number(v).toFixed(1))
+
+export function Week({ results }) {
+  const days = Array.from({ length: 7 }, (_, i) => dayStart() - (6 - i) * 86400000)
+  const totals = days.map((day) =>
+    results
+      .filter((r) => r.source !== 'replay' && dayKey(day) === dayKey(r.at))
+      .reduce((sum, r) => sum + r.reps, 0),
+  )
+  const peak = Math.max(...totals, 1)
+  return (
+    <div className="week">
+      <h2>Weekly activity</h2>
+      <p>Repetitions over the last seven days</p>
+      <div className="plot" aria-label="Repetitions by day">
+        {days.map((d, i) => (
+          <div key={d} className={i === 6 ? 'current' : ''}>
+            <b>{totals[i]}</b>
+            <div className="column" style={{ height: Math.max(3, (totals[i] / peak) * 94) }} />
+            <small>{when(d, { weekday: 'short' })}</small>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+export function History({ results }) {
+  return (
+    <div className="history">
+      <h2>Practice history</h2>
+      {!results.length ? (
+        <Empty>Saved practice sessions will appear here.</Empty>
+      ) : (
+        results.map((r) => (
+          <article key={r.id}>
+            <div className="bar wrap">
+              <h3>{exercise(r.exercise).name}</h3>
+              <small>
+                {fullDate(r.at)} ·{' '}
+                {r.source === 'replay'
+                  ? 'Sample replay'
+                  : r.source === 'sample'
+                    ? 'Example'
+                    : r.source === 'camera'
+                      ? 'Camera'
+                      : 'Manual'}
+              </small>
+            </div>
+            <p>
+              {r.reps} of {r.target} {r.target === 1 ? 'rep' : 'reps'}
+              {r.range != null && ' · ' + degrees(r.range) + ' range'}
+              {r.tempo != null && ' · ' + seconds(r.tempo) + ' s/rep'}
+              {r.pain != null && ' · Pain ' + r.pain + '/10'}
+            </p>
+            {r.note && <p className="note">{r.note}</p>}
+          </article>
+        ))
+      )}
+    </div>
+  )
+}
+export function Patients() {
+  const { data, peer, setPeer, open, go } = useStudio()
+  if (!peer) return <Empty>Confirm a patient’s first appointment to start their care plan.</Empty>
+  const plans = data.plans.filter((p) => p.patient === peer.id && p.active)
+  const results = data.results.filter((r) => r.patient === peer.id)
+  return (
+    <div className="directory">
+      <div className="panel compact">
+        <h2>Patients</h2>
+        {data.contacts.map((c) => (
+          <button
+            key={c.id}
+            className="person"
+            aria-pressed={peer.id === c.id}
+            onClick={() => setPeer(c.id)}
+          >
+            <Avatar name={c.name} />
+            {c.name}
+          </button>
+        ))}
+      </div>
+      <div className="stack">
+        <section className="panel">
+          <div className="bar wrap">
+            <h2>{peer.name}</h2>
+            <button className="link" onClick={() => go('Messages')}>
+              <MessageCircle />
+              Message
+            </button>
+          </div>
+          {peer.goal && <p>Goal · {peer.goal}</p>}
+          <div className="bar wrap divided">
+            <h3>Current plan</h3>
+            <button className="primary small" onClick={() => open('assign', peer)}>
+              <Plus />
+              Assign exercise
+            </button>
+          </div>
+          <PlanList plans={plans} />
+        </section>
+        <section className="panel">
+          <History results={results} />
+        </section>
+      </div>
+    </div>
+  )
+}

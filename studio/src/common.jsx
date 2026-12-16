@@ -1,0 +1,145 @@
+import { createContext, useContext, useEffect, useRef, useState } from 'react'
+import { X, CalendarDays, Video, House, Hospital, ArrowRight } from 'lucide-react'
+export const Studio = createContext(null)
+export function useStudio() {
+  return useContext(Studio)
+}
+
+export async function api(action, payload = {}, token = sessionStorage.getItem('ticket')) {
+  let res
+  try {
+    res = await fetch('/api/' + action, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: 'Bearer ' + token } : {}),
+      },
+      body: JSON.stringify(payload),
+      keepalive: payload.op === 'leave',
+      signal: AbortSignal.timeout(12000),
+    })
+  } catch {
+    throw new Error('Cannot reach the local server. Check that it is running, then retry.')
+  }
+  const data = await res.json()
+  if (!res.ok) throw Object.assign(new Error(data.error), { status: res.status })
+  return data
+}
+
+export function Brand() {
+  return (
+    <div className="brand">
+      <img src="/mark.svg" alt="" width="42" height="42" />
+      <span>
+        Movement
+        <br />
+        With Physios
+      </span>
+    </div>
+  )
+}
+export function Avatar({ name }) {
+  return (
+    <span className="avatar" aria-hidden>
+      {name
+        .replace(/^Dr /, '')
+        .trim()
+        .split(/\s+/)
+        .slice(0, 2)
+        .map((n) => n[0])
+        .join('')
+        .toUpperCase()}
+    </span>
+  )
+}
+export function Modal({ title, children, close, wide }) {
+  const ref = useRef()
+  useEffect(() => {
+    const el = ref.current
+    el.showModal()
+    return () => el.close()
+  }, [])
+  return (
+    <dialog
+      aria-labelledby="dialog-heading"
+      className={wide ? 'wide' : ''}
+      ref={ref}
+      onCancel={(e) => {
+        e.preventDefault()
+        close()
+      }}
+    >
+      <header className="bar">
+        <h2 id="dialog-heading">{title}</h2>
+        <button type="button" className="icon" aria-label="Close" onClick={close}>
+          <X />
+        </button>
+      </header>
+      {children}
+    </dialog>
+  )
+}
+export function Form({ submit, children, label, icon: Icon = ArrowRight, className = '' }) {
+  const [error, setError] = useState(''),
+    [busy, setBusy] = useState(false)
+  const sending = useRef(false)
+  async function handle(event) {
+    event.preventDefault()
+    if (sending.current) return
+    sending.current = true
+    setBusy(true)
+    setError('')
+    try {
+      await submit(Object.fromEntries(new FormData(event.currentTarget)))
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      sending.current = false
+      setBusy(false)
+    }
+  }
+  return (
+    <form className={'stack ' + className} onSubmit={handle}>
+      {children}
+      {error && <p role="alert">{error}</p>}
+      {label && (
+        <button disabled={busy} type="submit" className="primary">
+          {busy ? 'One moment…' : label}
+          <Icon size={18} />
+        </button>
+      )}
+    </form>
+  )
+}
+export const types = {
+  video: ['Video consultation', Video],
+  home: ['Home visit', House],
+  clinic: ['Clinic visit', Hospital],
+}
+export const zone = 'Asia/Kolkata'
+export const when = (t, opts = { day: 'numeric', month: 'short' }) =>
+  new Date(t).toLocaleString('en-IN', { timeZone: zone, ...opts })
+export const dayKey = (t) => new Date(t + 19800000).toISOString().slice(0, 10)
+export const dayStart = (t = Date.now()) => Math.floor((t + 19800000) / 86400000) * 86400000 - 19800000
+export const time = (t) => when(t, { hour: 'numeric', minute: '2-digit', hour12: true })
+export const longDate = (t) => when(t, { day: 'numeric', weekday: 'long', month: 'long' })
+export const fullDate = (t) =>
+  when(t, { day: 'numeric', weekday: 'short', month: 'short' }) + ' · ' + time(t)
+export const today = (t) => dayKey(t) === dayKey(Date.now())
+export const byPeer = (item, id) => item.patient === id || item.therapist === id
+export const active = (b) => ['requested', 'confirmed'].includes(b.status)
+export function Empty({ children }) {
+  return <div className="empty">{children}</div>
+}
+export function BookButton({ compact = false }) {
+  const { open } = useStudio()
+  return (
+    <button className="primary" onClick={() => open('book')}>
+      <CalendarDays />
+      {compact ? 'Book' : 'Book appointment'}
+    </button>
+  )
+}
+export function Status({ value }) {
+  return <span className={'status ' + value}>{value[0].toUpperCase() + value.slice(1)}</span>
+}
