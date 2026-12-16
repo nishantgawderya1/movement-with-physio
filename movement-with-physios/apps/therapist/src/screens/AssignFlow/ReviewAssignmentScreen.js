@@ -11,11 +11,14 @@ import {
   TouchableOpacity,
   Modal,
   Animated,
+  Alert,
+  TextInput,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../constants/colors';
 import { fonts, fontFamilies } from '../../constants/fonts';
 import StepProgressBar from '../../components/assign/StepProgressBar';
+import { apiClient } from '../../lib/apiClient';
 import { ROUTES } from '../../constants/routes';
 
 const MONTHS = [
@@ -82,7 +85,7 @@ const SuccessModal = ({ visible, clientName, onDone }) => {
   }, [visible]);
 
   return (
-    <Modal visible={visible} transparent animationType="none">
+    <Modal visible={visible} onRequestClose={onDone} transparent animationType="none">
       <Animated.View style={[successStyles.overlay, { opacity: fadeAnim }]}>
         <Animated.View style={[successStyles.card, { transform: [{ scale: scaleAnim }] }]}>
 
@@ -174,20 +177,43 @@ const ReviewAssignmentScreen = ({ navigation, route }) => {
   const { selectedExercises = [], selectedClient, scheduleConfig = {} } = route.params ?? {};
   const [showSuccess, setShowSuccess] = useState(false);
 
-  const handleAssign = () => {
-    // ── MOCK — Backend developer: replace this block only ────────────────────
-    // TODO: call AssignmentService.assignExercises({ exercises: selectedExercises, clientId: selectedClient.id, schedule: scheduleConfig })
-    // TODO: backend exercise plugin was deleted in Phase A Item 5 cleanup
-    // (run `git log -- backend/src/plugins/exercise/` to find the deletion);
-    // re-wire to a new assignment endpoint when product spec is ready.
-    // ─────────────────────────────────────────────────────────────────────────
+  const [sending, setSending] = useState(false);
+  const [plan, setPlan] = useState(() => selectedExercises.map(item => ({
+    name: item.name, sets: String(item.sets), reps: String(item.reps), instructions: '',
+  })));
+
+  function update(index, field, value) {
+    setPlan(items => items.map((item, i) => i === index ? { ...item, [field]: value } : item));
+  }
+
+  const handleAssign = async () => {
+    if (sending || showSuccess) return;
+    const exercises = plan.map(({ name, sets, reps, instructions }) => ({
+      name, sets: Number(sets), reps: Number(reps),
+      ...(instructions.trim() ? { instructions: instructions.trim() } : {}),
+    }));
+    if (exercises.some(({ sets, reps }) =>
+      !Number.isInteger(sets) || sets < 1 || sets > 20 || !Number.isInteger(reps) || reps < 1 || reps > 100
+    )) {
+      Alert.alert('Check your plan', 'Please enter 1–20 sets and 1–100 repetitions for each exercise.');
+      return;
+    }
+    setSending(true);
+    const result = await apiClient.post('/assignments', {
+      patientId: selectedClient.id, exercises, schedule: scheduleConfig,
+    });
+    setSending(false);
+    if (!result.success || !result.data?._id) {
+      Alert.alert('Could not assign exercises', result.error || 'Check your connection and try again.');
+      return;
+    }
     setShowSuccess(true);
   };
 
   const handleDone = () => {
     setShowSuccess(false);
     // Navigate all the way back to ExerciseLibrary and clear selection
-    navigation.navigate(ROUTES.EXERCISES, { clearSelection: true });
+    navigation.getParent().popTo(ROUTES.EXERCISES, { clearSelection: true });
   };
 
   return (
@@ -195,7 +221,7 @@ const ReviewAssignmentScreen = ({ navigation, route }) => {
 
       {/* ── Header ──────────────────────────────────────────────────── */}
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()} activeOpacity={0.7}>
+        <TouchableOpacity style={styles.backBtn} disabled={sending} onPress={() => navigation.goBack()} activeOpacity={0.7}>
           <Ionicons name="arrow-back" size={22} color={colors.textDark} />
         </TouchableOpacity>
         <View style={styles.headerText}>
@@ -259,25 +285,50 @@ const ReviewAssignmentScreen = ({ navigation, route }) => {
           </View>
         </View>
 
-        {/* ── Exercise Count Note ──────────────────────────────────── */}
-        <View style={styles.noteRow}>
-          <Ionicons name="barbell-outline" size={16} color={colors.primary} />
-          <Text style={styles.noteText}>
-            {selectedExercises.length} exercise{selectedExercises.length !== 1 ? 's' : ''} will be included in this program
-          </Text>
-        </View>
+        <Text style={styles.cardLabel}>Exercises</Text>
+        {plan.map((item, i) => (
+          <View key={item.name} style={styles.prescription}>
+            <Text style={styles.clientName}>{item.name}</Text>
+            <View style={styles.dose}>
+              {['sets', 'reps'].map(field => (
+                <View key={field} style={{ flex: 1 }}>
+                  <Text style={styles.clientCondition}>{field === 'sets' ? 'Sets' : 'Repetitions'}</Text>
+                  <TextInput
+                    style={styles.entry}
+                    value={item[field]}
+                    keyboardType="number-pad"
+                    maxLength={3}
+                    editable={!sending}
+                    accessibilityLabel={item.name + ' ' + field}
+                    onChangeText={value => update(i, field, value.replace(/\D/g, ''))}
+                  />
+                </View>
+              ))}
+            </View>
+            <TextInput
+              style={styles.entry}
+              placeholder="Instructions for your patient (optional)"
+              accessibilityLabel={item.name + ' instructions'}
+              maxLength={500}
+              multiline
+              editable={!sending}
+              value={item.instructions}
+              onChangeText={value => update(i, 'instructions', value)}
+            />
+          </View>
+        ))}
 
         <View style={{ height: 100 }} />
       </ScrollView>
 
       {/* ── Bottom Actions ──────────────────────────────────────────── */}
       <View style={styles.bottomBar}>
-        <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()} activeOpacity={0.75}>
+        <TouchableOpacity style={styles.backButton} disabled={sending} onPress={() => navigation.goBack()} activeOpacity={0.75}>
           <Text style={styles.backButtonText}>Back</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.assignButton} onPress={handleAssign} activeOpacity={0.85}>
+        <TouchableOpacity style={styles.assignButton} onPress={handleAssign} disabled={sending || showSuccess} activeOpacity={0.85}>
           <Ionicons name="checkmark-circle-outline" size={18} color={colors.white} style={{ marginRight: 6 }} />
-          <Text style={styles.assignButtonText}>Assign Exercises</Text>
+          <Text style={styles.assignButtonText}>{sending ? 'Sending…' : 'Assign exercises'}</Text>
         </TouchableOpacity>
       </View>
 
@@ -293,6 +344,10 @@ const ReviewAssignmentScreen = ({ navigation, route }) => {
 };
 
 const styles = StyleSheet.create({
+  prescription: { marginBottom: 22, gap: 10 },
+  dose: { flexDirection: 'row', gap: 14 },
+  entry: { minHeight: 46, padding: 12, borderWidth: 1, borderColor: colors.cardBorder,
+    backgroundColor: colors.white, color: colors.textDark, borderRadius: 10, marginTop: 4 },
   safe: { flex: 1, backgroundColor: colors.background },
 
   header: {

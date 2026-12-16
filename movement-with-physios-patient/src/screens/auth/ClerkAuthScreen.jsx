@@ -4,28 +4,13 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSignIn, useSignUp } from '@clerk/clerk-expo';
 import { colors } from '../../constants/colors';
 import { fonts } from '../../constants/fonts';
-import { PATIENT_ROUTES } from '../../constants/routes';
-import { apiClient } from '../../lib/apiClient';
 import ScreenContainer from '../../components/common/ScreenContainer';
 import TextField from '../../components/ui/TextField';
 import AuthPillButton from '../../components/auth/AuthPillButton';
 import InlineBanner from '../../components/common/InlineBanner';
 
-/**
- * Email OTP screen — handles two distinct modes:
- *
- *  mode = 'signup'  (Start My Recovery button)
- *    → Creates a new account via Clerk OTP
- *    → On success, stores pending session and navigates to PersonalInfo onboarding
- *    → OnboardingCompleteScreen activates the Clerk session at the end
- *
- *  mode = 'signin'  (Login button)
- *    → Signs in an existing account via Clerk OTP
- *    → On success, calls setActive → RootNavigator detects isSignedIn=true
- *      and auto-switches to MainNavigator (no manual navigation needed)
- *    → If account not found → shows error asking user to Start My Recovery
- */
-export default function ClerkAuthScreen({ navigation, route }) {
+/** Clerk email OTP. The session gate chooses onboarding or home after verification. */
+export default function ClerkAuthScreen({ route }) {
   const mode = route?.params?.mode ?? 'signin'; // 'signup' | 'signin'
 
   const { signIn, setActive: setSignInActive, isLoaded: signInLoaded } = useSignIn();
@@ -63,28 +48,9 @@ export default function ClerkAuthScreen({ navigation, route }) {
 
   /* ── Step 1: Send email OTP ──────────────────────────── */
   async function handleSendOTP() {
-    if (!isReady || !email.trim()) return;
+    if (loading || !isReady || !email.trim()) return;
     setLoading(true);
     try {
-      // Pre-flight: reject emails registered as therapists BEFORE engaging
-      // the Clerk OTP flow. Avoids the bad UX where the user enters a code,
-      // briefly signs in, and is immediately bounced by /me/init's 409.
-      const trimmed = email.trim().toLowerCase();
-      const status = await apiClient.post('/auth/email-status', {
-        email: trimmed,
-        expectedRole: 'patient',
-      });
-      if (status.success && status.data && status.data.ok === false) {
-        setBanner({
-          visible: true,
-          variant: 'error',
-          message:
-            `This email is registered as a ${status.data.conflictRole}. ` +
-            'Use the therapist app to sign in, or use a different email here.',
-        });
-        setLoading(false);
-        return;
-      }
       if (isSignUp) {
         // ── New user — create account ─────────────────────────
         await signUp.create({ emailAddress: email.trim() });
@@ -92,8 +58,8 @@ export default function ClerkAuthScreen({ navigation, route }) {
         setStep('otp');
       } else {
         // ── Existing user — sign in ───────────────────────────
-        await signIn.create({ identifier: email.trim() });
-        const factor = signIn.supportedFirstFactors?.find(
+        const attempt = await signIn.create({ identifier: email.trim() });
+        const factor = attempt.supportedFirstFactors?.find(
           (f) => f.strategy === 'email_code'
         );
         if (!factor) throw new Error('Email code auth not enabled for this account.');
@@ -110,14 +76,14 @@ export default function ClerkAuthScreen({ navigation, route }) {
           visible: true,
           variant: 'error',
           message:
-            'An account with this email already exists.\nPlease use the "Login" button instead.',
+            'An account with this email already exists.\nGo back and choose "Sign in as a patient".',
         });
       } else if (!isSignUp && code === 'form_identifier_not_found') {
         setBanner({
           visible: true,
           variant: 'error',
           message:
-            'No account found for this email.\nPlease tap "Start My Recovery" to create one.',
+            'No account found for this email.\nGo back and choose "Create a patient account".',
         });
       } else {
         setBanner({
@@ -133,31 +99,19 @@ export default function ClerkAuthScreen({ navigation, route }) {
 
   /* ── Step 2: Verify OTP ──────────────────────────────── */
   async function handleVerifyOTP() {
-    if (!isReady || !otp.trim()) return;
+    if (loading || !isReady || !otp.trim()) return;
     setLoading(true);
     try {
       if (isSignUp) {
         // ── Sign-up: verify → onboarding → MainNavigator ──────
-        let result = await signUp.attemptEmailAddressVerification({ code: otp });
-
-        // Handle case where Clerk still reports missing fields
-        if (result.status === 'missing_requirements') {
-          await signUp.update({ firstName: 'New', lastName: 'User' });
-          result = await signUp.attemptEmailAddressVerification({ code: otp });
-        }
-
+        const result = await signUp.attemptEmailAddressVerification({ code: otp });
         if (result.status === 'complete') {
-          // Store session; OnboardingCompleteScreen activates it after onboarding
-          global.__pendingClerkSession = {
-            setActive: setSignUpActive,
-            sessionId: result.createdSessionId,
-          };
-          navigation.navigate(PATIENT_ROUTES.PERSONAL_INFO);
+          await setSignUpActive({ session: result.createdSessionId });
         } else {
           setBanner({
             visible: true,
             variant: 'error',
-            message: `Could not complete sign-up. Status: ${result.status}. Missing: ${result.missingFields?.join(', ') ?? 'none'}`,
+            message: 'Sign-up requires additional details. Please contact support.',
           });
         }
       } else {
@@ -171,7 +125,7 @@ export default function ClerkAuthScreen({ navigation, route }) {
           // Activate session. RootNavigator watches isSignedIn and will
           // automatically unmount AuthNavigator and mount MainNavigator.
           // Do NOT call navigation.navigate() — it conflicts with the re-render.
-          setSignInActive({ session: result.createdSessionId }).catch(() => {});
+          await setSignInActive({ session: result.createdSessionId });
         } else {
           setBanner({
             visible: true,
@@ -194,7 +148,7 @@ export default function ClerkAuthScreen({ navigation, route }) {
   /* ── UI ──────────────────────────────────────────────── */
   const heroTitle =
     step === 'email'
-      ? (isSignUp ? "Let's get started" : 'Welcome back')
+      ? (isSignUp ? 'Create a patient account' : 'Patient sign-in')
       : 'Check your email';
 
   const heroSubtitle =
@@ -276,12 +230,13 @@ export default function ClerkAuthScreen({ navigation, route }) {
               />
               <Pressable
                 style={styles.changeEmail}
+                disabled={loading}
                 onPress={() => {
                   setStep('email');
                   setOtp('');
                 }}
               >
-                <Text style={styles.changeEmailText}>← Change email</Text>
+                <Text style={styles.changeEmailText}>Change email or request a new code</Text>
               </Pressable>
             </>
           )}

@@ -90,6 +90,7 @@ function formatLocalTime(localStr) {
 export default function SlotSelectionScreen({ navigation, route }) {
   var therapist = route.params.therapist;
 
+  const [meetingType, setMeetingType] = useState('video');
   var [selectedDateOffset, setSelectedDateOffset] = useState(0);
   var [slots, setSlots] = useState([]);
   var [loading, setLoading] = useState(true);
@@ -139,7 +140,8 @@ export default function SlotSelectionScreen({ navigation, route }) {
       slotStart: selectedSlot.utc,
       timezone: 'Asia/Kolkata',
       durationMinutes: 30,
-      meetingType: 'video',
+      meetingType,
+      notes: meetingType === 'in_person' ? 'Home visit requested. Confirm location with the patient before travelling.' : undefined,
     });
 
     if (!resp.success) {
@@ -161,6 +163,7 @@ export default function SlotSelectionScreen({ navigation, route }) {
     setSaving(false);
     navigation.navigate(PATIENT_ROUTES.BOOKING_CONFIRMED, {
       therapist: therapist,
+      meetingType,
       selectedSlot: selectedSlot, // object {utc, local, available}
       dateLabel: buildDateLabel(selectedDateOffset),
     });
@@ -192,7 +195,7 @@ export default function SlotSelectionScreen({ navigation, route }) {
         <View style={styles.therapistRow}>
           <View style={styles.avatar}>
             <Text style={styles.avatarInitials}>
-              {therapist.name.split(' ').slice(1).map(function (w) { return w[0]; }).join('')}
+              {therapist.name.split(' ').slice(0, 2).map(function (w) { return w[0]; }).join('')}
             </Text>
           </View>
           <View>
@@ -200,6 +203,29 @@ export default function SlotSelectionScreen({ navigation, route }) {
             <Text style={styles.therapistSpec}>{therapist.spec}</Text>
           </View>
         </View>
+
+        <Text style={styles.sectionLabel}>Session type</Text>
+        <View style={styles.slotGrid}>
+          {['video', 'in_person'].map(type => (
+            <Pressable
+              key={type}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: type === meetingType }}
+              disabled={saving}
+              onPress={() => setMeetingType(type)}
+              style={[styles.slotChip, { flex: 1 }, type === meetingType && { backgroundColor: colors.primaryDark }]}
+            >
+              <Text style={[styles.slotText, type === meetingType && styles.slotTextSelected]}>
+                {type === 'video' ? 'Video call' : 'Home visit'}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+        {meetingType === 'in_person' && (
+          <Text style={styles.therapistSpec}>
+            Confirm the location and travel arrangements with your therapist in Messages.
+          </Text>
+        )}
 
         {/* Date row — shows the currently-selected date */}
         <View style={styles.dateRow}>
@@ -236,6 +262,7 @@ export default function SlotSelectionScreen({ navigation, route }) {
             return (
               <Pressable
                 key={offset}
+                disabled={saving}
                 style={chipStyle}
                 onPress={function () { setSelectedDateOffset(offset); }}
               >
@@ -246,7 +273,7 @@ export default function SlotSelectionScreen({ navigation, route }) {
         </ScrollView>
 
         {/* Slot section */}
-        <Text style={styles.sectionLabel}>Available Times</Text>
+        <Text style={styles.sectionLabel}>Available times (IST)</Text>
         {loading ? (
           <View style={styles.slotStateWrap}>
             <ActivityIndicator size="small" color={colors.primary} />
@@ -267,6 +294,7 @@ export default function SlotSelectionScreen({ navigation, route }) {
               return (
                 <Pressable
                   key={slot.utc}
+                  disabled={saving || slot.available === false}
                   style={[styles.slotChip, isSelected && styles.slotChipSelected]}
                   onPress={function () { setSelectedSlot(slot); }}
                 >
@@ -282,6 +310,7 @@ export default function SlotSelectionScreen({ navigation, route }) {
         {/* Booking summary card */}
         <Text style={styles.sectionLabel}>Booking Summary</Text>
         <View style={styles.summaryCard}>
+          <SummaryRow icon={meetingType === 'video' ? 'videocam-outline' : 'home-outline'} label="Session" value={meetingType === 'video' ? 'Video call' : 'Home visit'} />
           <SummaryRow icon="person-outline" label="Therapist" value={therapist.name} />
           <SummaryRow
             icon="calendar-outline"
@@ -294,7 +323,6 @@ export default function SlotSelectionScreen({ navigation, route }) {
             value={selectedSlot ? formatLocalTime(selectedSlot.local) : '—'}
           />
           <SummaryRow icon="hourglass-outline" label="Duration" value="30 mins" />
-          <SummaryRow icon="cash-outline" label="Fee" value="₹500" highlight />
         </View>
 
         {/* Confirm button */}

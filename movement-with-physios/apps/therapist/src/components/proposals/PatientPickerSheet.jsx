@@ -1,11 +1,3 @@
-// src/components/proposals/PatientPickerSheet.jsx
-// Bottom-sheet patient picker for ProposeSessionScreen. Mirrors the
-// new-chat modal in MessagesScreen.jsx:197-230 (same Modal + handle +
-// FlatList layout). Calls chatService.listMyClients({ includeAll: false })
-// so the picker respects the S2 relationship gate the backend enforces
-// on POST /proposals (NO_PRIOR_RELATIONSHIP). Without { includeAll: false }
-// the list would show patients the create would 403 on.
-
 import React, { useEffect, useState } from 'react';
 import {
   View,
@@ -38,7 +30,7 @@ export default function PatientPickerSheet({ isOpen, onClose, onSelect }) {
     var cancelled = false;
     setLoading(true);
     setError(null);
-    chatService.listMyClients({ includeAll: false }).then(function (res) {
+    chatService.listMyClients().then(function (res) {
       if (cancelled) return;
       if (res.success) {
         setClients(res.data || []);

@@ -6,7 +6,6 @@ import OnboardingShell from '../../components/auth/OnboardingShell';
 import { colors } from '../../constants/colors';
 import { fonts } from '../../constants/fonts';
 import { PATIENT_ROUTES } from '../../constants/routes';
-import { apiClient } from '../../lib/apiClient';
 import { hardSignOut } from '../../lib/sessionReset';
 
 /**
@@ -31,15 +30,12 @@ export default function PersonalInfoScreen({ navigation }) {
   function handleContinue() {
     var trimmedName = name.trim();
     updateOnboardingData({ name: trimmedName, age: ageNum });
-    // Backfill the name onto the backend User doc. /me/init is idempotent —
-    // it created the doc on sign-in; this call updates the name if missing.
-    // Fire-and-forget: we don't block onboarding on this.
-    apiClient.post('/auth/me/init', { role: 'patient', name: trimmedName }).catch(function () {});
     navigation.navigate(PATIENT_ROUTES.PAIN_LOCATION);
   }
 
   function handleBack() {
-    navigation.goBack();
+    if (navigation.canGoBack()) navigation.goBack();
+    else handleStartOver();
   }
 
   // Escape hatch for the gate trap: a signed-in-but-not-onboarded identity is
@@ -86,6 +82,7 @@ export default function PersonalInfoScreen({ navigation }) {
       <View style={styles.fieldGroup}>
         <TextInput
           style={styles.input}
+          maxLength={100}
           placeholder="Full name"
           placeholderTextColor={colors.textLight}
           value={name}

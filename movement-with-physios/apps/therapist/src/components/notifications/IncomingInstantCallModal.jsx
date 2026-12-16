@@ -1,26 +1,3 @@
-/**
- * IncomingInstantCallModal
- *
- * Mounted at the AppStack level (above all screens). Listens on the
- * existing videoSocket for `video_call_requested` events targeted at the
- * authenticated therapist.
- *
- * Wire status: the backend's `bookingService.createInstantBooking` currently
- * enqueues an FCM push notification (NOTIFICATION_TYPES.VIDEO_CALL_REQUESTED)
- * via JOB_NAMES.SEND_NOTIFICATION — it does NOT yet emit a socket event on
- * the `/video` namespace. So this modal's subscription is the in-app
- * pipeline ready for when the backend adds a `socket.to('user:<id>').emit(
- * 'video_call_requested', payload)` call alongside the FCM push. Until then
- * it stays dormant. Adding the backend emit is a one-line follow-up.
- *
- * Payload shape expected (matches what the backend's instant flow already
- * passes in the FCM `data` object):
- *   { bookingId: string, patientId: string, patientName?: string,
- *     patientPhoto?: string, bodyPart?: string, delayMinutes: '15'|'30' }
- *
- * Three actions: Accept | Decline | Snooze (re-fires the modal 2 min later).
- */
-
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Modal,
@@ -52,28 +29,24 @@ export default function IncomingInstantCallModal({ navigation }) {
   var snoozedRef = useRef(new Map()); // bookingId -> timeoutHandle
 
   useEffect(function () {
-    // Make sure the socket is connected so we receive emits — chat and video
-    // both reuse the singleton, so multiple connect() calls are no-ops.
-    videoSocket.connect();
-
-    var unsub = videoSocket.on('video_call_requested', function (incoming) {
-      // Ignore if we already have a different request modal open (most
-      // therapists will only see one at a time anyway).
-      if (payload && payload.bookingId !== (incoming && incoming.bookingId)) {
-        return;
-      }
-      if (incoming && incoming.bookingId) {
-        setPayload(incoming);
-      }
-    });
-
-    return function () {
-      unsub();
-      // Clear any pending snooze timers on unmount.
-      snoozedRef.current.forEach(function (h) { clearTimeout(h); });
+    let active = true;
+    let socket;
+    const receive = incoming => {
+      if (!incoming?.bookingId || snoozedRef.current.has(incoming.bookingId)) return;
+      setPayload(previous => previous || incoming);
+    };
+    videoSocket.connect().then(connected => {
+      if (!active) return;
+      socket = connected;
+      socket.on('video_call_requested', receive);
+    }).catch(() => { /* Scheduled bookings still load over HTTP. */ });
+    return () => {
+      active = false;
+      socket?.off('video_call_requested', receive);
+      snoozedRef.current.forEach(handle => clearTimeout(handle));
       snoozedRef.current.clear();
     };
-  }, [payload]);
+  }, []);
 
   function dismiss() {
     setPayload(null);

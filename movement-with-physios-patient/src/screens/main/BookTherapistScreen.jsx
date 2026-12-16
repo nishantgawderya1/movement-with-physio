@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, FlatList, StyleSheet, ActivityIndicator } from 'react-native';
+import { View, Text, FlatList, StyleSheet, ActivityIndicator, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../constants/colors';
@@ -9,25 +9,11 @@ import TherapistCard from '../../components/booking/TherapistCard';
 import TabScreenWrapper from '../../components/navigation/TabScreenWrapper';
 import { apiClient } from '../../lib/apiClient';
 
-/**
- * Map a backend User (therapist) document into the shape TherapistCard
- * expects. Fields the backend doesn't yet expose (years of experience,
- * review counts, next slot, languages) get safe defaults so the card
- * always renders without crashing.
- *
- * @param {object} u - backend therapist user doc
- * @returns {object}
- */
 function normalizeTherapist(u) {
   return {
     id: String(u._id),
     name: u.name || u.email || 'Therapist',
     spec: u.specialty || 'Physiotherapist',
-    exp: '',
-    rating: typeof u.rating === 'number' ? u.rating : 0,
-    reviews: 0,
-    langs: ['English'],
-    slot: 'Available',
   };
 }
 
@@ -86,7 +72,7 @@ export default function BookTherapistScreen({ navigation }) {
           {error ? 'Could not load therapists' : 'No therapists available yet'}
         </Text>
         <Text style={styles.emptySubtitle}>
-          {error || 'Check back soon — new therapists join regularly.'}
+          {error || 'Pull down to refresh.'}
         </Text>
       </View>
     );
@@ -95,11 +81,18 @@ export default function BookTherapistScreen({ navigation }) {
   return (
     <TabScreenWrapper tabIndex={1}>
       <SafeAreaView style={styles.safe}>
-        {/* Header — title only, no back button on a tab root screen */}
-        <Text style={styles.headerTitle}>Book Therapist</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <Pressable accessibilityLabel="Back to appointments" accessibilityRole="button"
+            style={{ padding: 14 }} onPress={() => navigation.canGoBack() ? navigation.goBack() : navigation.navigate(PATIENT_ROUTES.APPOINTMENTS)}>
+            <Ionicons name="arrow-back" color={colors.primaryDark} size={22} />
+          </Pressable>
+          <Text style={styles.headerTitle}>Choose a therapist</Text>
+        </View>
 
         <FlatList
           data={therapists}
+          refreshing={loading}
+          onRefresh={loadTherapists}
           keyExtractor={function (item) { return String(item.id); }}
           renderItem={renderItem}
           contentContainerStyle={styles.listContent}
@@ -110,9 +103,9 @@ export default function BookTherapistScreen({ navigation }) {
             <View style={styles.featuredBanner}>
               <View style={styles.featuredAccent} />
               <View style={styles.featuredBody}>
-                <Text style={styles.featuredTitle}>30-Minute Video Consultation</Text>
+                <Text style={styles.featuredTitle}>30-minute sessions</Text>
                 <Text style={styles.featuredSub}>
-                  Get personalized guidance from licensed physiotherapists via secure video call
+                  Select a therapist to see available times and request a video call or home visit.
                 </Text>
               </View>
               <Ionicons name="videocam" size={28} color={colors.primary} />

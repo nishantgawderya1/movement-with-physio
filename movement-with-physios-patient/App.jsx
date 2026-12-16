@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { StyleSheet } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import * as Notifications from 'expo-notifications';
@@ -48,7 +48,7 @@ Notifications.setNotificationHandler({
     const data = notification?.request?.content?.data || {};
     const type = data.type;
     const currentRoute = navigationRef.current?.getCurrentRoute?.()?.name;
-    const inVideo = currentRoute === 'VideoCall' || currentRoute === 'PreCallLobby';
+    const inVideo = currentRoute === PATIENT_ROUTES.VIDEO_CALL || currentRoute === PATIENT_ROUTES.PRE_CALL_LOBBY;
 
     if (type === 'proposal_received') {
       return {
@@ -137,12 +137,22 @@ export default function App() {
     return null;
   }
 
+  if (!CLERK_PUBLISHABLE_KEY || !process.env.EXPO_PUBLIC_API_BASE_URL) {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', padding: 28 }}>
+        <Text style={{ fontSize: 21, fontWeight: '600', marginBottom: 12 }}>Setup required</Text>
+        <Text style={{ fontSize: 16, lineHeight: 24 }}>
+          Configure the Clerk publishable key and API base URL, then restart the app.
+        </Text>
+      </View>
+    );
+  }
+
   return (
     <ClerkProvider publishableKey={CLERK_PUBLISHABLE_KEY} tokenCache={tokenCache}>
-      <ClerkTokenBridge />
       <GestureHandlerRootView style={styles.container}>
         <SafeAreaProvider>
-          <AppNavigator />
+          <ClerkTokenBridge>{user => <AppNavigator user={user} />}</ClerkTokenBridge>
           <StatusBar style="auto" />
         </SafeAreaProvider>
       </GestureHandlerRootView>

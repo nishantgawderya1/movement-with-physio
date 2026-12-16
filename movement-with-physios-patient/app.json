@@ -25,6 +25,7 @@
         "backgroundColor": "#ffffff"
       },
       "package": "com.mwp.patient",
+      "versionCode": 1,
       "permissions": [
         "CAMERA",
         "RECORD_AUDIO",
@@ -53,7 +54,7 @@
         "expo-build-properties",
         {
           "ios": { "deploymentTarget": "15.1" },
-          "android": { "minSdkVersion": 24, "compileSdkVersion": 34 }
+          "android": { "minSdkVersion": 24, "compileSdkVersion": 36, "targetSdkVersion": 36 }
         }
       ]
     ]

@@ -1,7 +1,7 @@
 // src/screens/AssignFlow/SelectClientScreen.js
 // Step 1 of the Assign Exercises flow — choose a client to assign exercises to.
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   View,
   Text,
@@ -18,15 +18,7 @@ import StepProgressBar from '../../components/assign/StepProgressBar';
 import ClientCard from '../../components/assign/ClientCard';
 import { ROUTES } from '../../constants/routes';
 
-// ── Mock clients — Backend developer: replace with API call ─────────────────
-const MOCK_CLIENTS = [
-  { id: '1', name: 'Priya Sharma',  condition: 'Lower Back Pain',       initials: 'PS', avatarColor: '#6366F1' },
-  { id: '2', name: 'Rahul Patel',   condition: 'Neck Pain',              initials: 'RP', avatarColor: '#F59E0B' },
-  { id: '3', name: 'Anjali Mehta',  condition: 'Shoulder Impingement',   initials: 'AM', avatarColor: '#10B981' },
-  { id: '4', name: 'Vikram Singh',  condition: 'Knee Rehabilitation',    initials: 'VS', avatarColor: '#EF4444' },
-  { id: '5', name: 'Neha Gupta',    condition: 'Posture Correction',     initials: 'NG', avatarColor: '#8B5CF6' },
-  { id: '6', name: 'Arjun Kapoor',  condition: 'Hip Flexor Tightness',   initials: 'AK', avatarColor: '#0EA5E9' },
-];
+import { chatService } from '../../services/chatService';
 
 const SelectClientScreen = ({ navigation, route }) => {
   const { selectedExercises = [] } = route.params ?? {};
@@ -34,15 +26,39 @@ const SelectClientScreen = ({ navigation, route }) => {
   const [searchText,      setSearchText]      = useState('');
   const [selectedClient,  setSelectedClient]  = useState(null);
 
+  const [clients, setClients] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError('');
+    chatService.listMyClients().then(result => {
+      if (!active) return;
+      if (!result.success) setError('Could not load your patients.');
+      else setClients(result.data.map(client => ({
+        id: client.id,
+        name: client.name,
+        initials: client.name.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase(),
+        avatarColor: colors.primary,
+        condition: 'Patient ID ending ' + client.id.slice(-6),
+      })));
+      setLoading(false);
+    });
+    return () => { active = false; };
+  }, [attempt]);
+
   const filteredClients = useMemo(() => {
     const q = searchText.trim().toLowerCase();
-    if (!q) return MOCK_CLIENTS;
-    return MOCK_CLIENTS.filter(
+    if (!q) return clients;
+    return clients.filter(
       (c) =>
         c.name.toLowerCase().includes(q) ||
         c.condition.toLowerCase().includes(q),
     );
-  }, [searchText]);
+  }, [searchText, clients]);
 
   const handleNext = () => {
     if (!selectedClient) return;
@@ -118,7 +134,14 @@ const SelectClientScreen = ({ navigation, route }) => {
         ) : (
           <View style={styles.emptyState}>
             <Ionicons name="people-outline" size={40} color={colors.placeholder} />
-            <Text style={styles.emptyText}>No clients found</Text>
+            <Text style={styles.emptyText}>
+              {loading ? 'Loading patients…' : error || (searchText ? 'No matching patients' : 'Patients appear after a confirmed booking.')}
+            </Text>
+            {!!error && (
+              <TouchableOpacity onPress={() => setAttempt(n => n + 1)}>
+                <Text style={{ color: colors.primary, padding: 14 }}>Try again</Text>
+              </TouchableOpacity>
+            )}
           </View>
         )}
 
@@ -138,6 +161,7 @@ const SelectClientScreen = ({ navigation, route }) => {
         <TouchableOpacity
           style={[styles.nextButton, !selectedClient && styles.nextButtonDisabled]}
           onPress={handleNext}
+          disabled={!selectedClient}
           activeOpacity={selectedClient ? 0.85 : 1}
         >
           <Text style={styles.nextButtonText}>Next</Text>

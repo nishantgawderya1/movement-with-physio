@@ -66,7 +66,8 @@ async function request(method, path, opts) {
   if (options.idempotencyKey) headers['Idempotency-Key'] = options.idempotencyKey;
 
   var token = await tokenProvider.getToken();
-  if (token) headers.Authorization = 'Bearer ' + token;
+  if (!token) return { success: false, status: 401, error: 'Sign in again to continue.' };
+  headers.Authorization = 'Bearer ' + token;
 
   var init = {
     method: method,
@@ -90,7 +91,7 @@ async function request(method, path, opts) {
 
     // Backend envelope: { success: true, data: ... }
     if (json && typeof json === 'object' && 'success' in json) {
-      if (json.success) return { success: true, data: json.data, status: status };
+      if (json.success) return { success: true, data: json.data, pagination: json.pagination, status: status };
       return { success: false, error: json.error || 'Unknown error', code: json.code, status: status };
     }
 

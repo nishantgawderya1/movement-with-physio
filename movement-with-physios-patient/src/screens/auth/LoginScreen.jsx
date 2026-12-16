@@ -13,30 +13,14 @@ import { fonts } from '../../constants/fonts';
 import { PATIENT_ROUTES } from '../../constants/routes';
 
 const FEATURES = [
-  {
-    icon: 'location-outline',
-    title: 'Made for India',
-    subtitle: 'Designed for Indian healthcare needs',
-  },
-  {
-    icon: 'people-outline',
-    title: 'Therapist Supervised',
-    subtitle: 'Licensed professionals monitor your progress',
-  },
-  {
-    icon: 'lock-closed-outline',
-    title: 'Secure & Encrypted',
-    subtitle: 'Only you can access your medical information',
-  },
+  { icon: 'calendar-outline', title: 'Find a time that works',
+    subtitle: 'Book a video call or request a home visit.' },
+  { icon: 'chatbubbles-outline', title: 'Talk to your therapist',
+    subtitle: 'Send questions between appointments.' },
+  { icon: 'list-outline', title: 'Follow your exercise plan',
+    subtitle: 'Review your sets and record completed plans.' },
 ];
 
-/**
- * Login / welcome screen.
- * CTA "Start My Recovery" → PersonalInfo onboarding.
- * CTA "Login" → ClerkAuth stub.
- *
- * @param {{ navigation: object }} props
- */
 export default function LoginScreen({ navigation }) {
   function handleStartRecovery() {
     // New user → sign up via Clerk, then onboarding flow
@@ -56,10 +40,9 @@ export default function LoginScreen({ navigation }) {
       >
         {/* Hero heading */}
         <View style={styles.heroSection}>
-          <Text style={styles.heading}>Welcome !!</Text>
+          <Text style={styles.heading}>Patient sign-in</Text>
           <Text style={styles.subtitle}>
-            Your personal physiotherapy companion.{'\n'}
-            Start healing, one step at a time.
+            Use the email you registered as a patient.
           </Text>
         </View>
 
@@ -83,11 +66,11 @@ export default function LoginScreen({ navigation }) {
 
       {/* CTAs — pinned outside scroll */}
       <View style={styles.ctaSection}>
-        <Pressable onPress={handleStartRecovery} style={styles.primaryBtn}>
-          <Text style={styles.primaryBtnText}>Start My Recovery</Text>
+        <Pressable onPress={handleLogin} style={styles.primaryBtn}>
+          <Text style={styles.primaryBtnText}>Sign in as a patient</Text>
         </Pressable>
-        <Pressable onPress={handleLogin} style={styles.outlineBtn}>
-          <Text style={styles.outlineBtnText}>Login</Text>
+        <Pressable onPress={handleStartRecovery} style={styles.outlineBtn}>
+          <Text style={styles.outlineBtnText}>Create a patient account</Text>
         </Pressable>
       </View>
     </SafeAreaView>
@@ -118,7 +101,7 @@ const styles = StyleSheet.create({
   },
   subtitle: {
     fontSize: fonts.sm,
-    color: colors.textLight,
+    color: colors.textMedium,
     textAlign: 'center',
     lineHeight: fonts.sm * 1.6,
   },
@@ -150,7 +133,7 @@ const styles = StyleSheet.create({
   },
   featureSubtitle: {
     fontSize: fonts.sm,
-    color: colors.textLight,
+    color: colors.textMedium,
     lineHeight: fonts.sm * 1.5,
   },
   ctaSection: {
@@ -159,7 +142,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
   },
   primaryBtn: {
-    backgroundColor: colors.primary,
+    backgroundColor: colors.primaryDark,
     borderRadius: 12,
     height: 52,
     justifyContent: 'center',
@@ -178,10 +161,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 1.5,
-    borderColor: colors.primary,
+    borderColor: colors.primaryDark,
   },
   outlineBtnText: {
-    color: colors.primary,
+    color: colors.primaryDark,
     fontSize: fonts.md,
     fontWeight: fonts.semibold,
   },

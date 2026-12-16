@@ -82,23 +82,7 @@ export default function VideoCallScreen({ navigation, route }) {
     return function () { cancelled = true; };
   }, [callId]);
 
-  var hook = useVideoCall({
-    callId: callId,
-    otherUserId: otherUserId,
-    role: 'patient',
-  });
-
-  // ── Trigger join() once on mount. Gated on hasJoinedRef so React
-  //    StrictMode / re-renders can't double-join. The hook also has
-  //    its own internal hasJoinedRef guard.
-  var hasJoinedRef = useRef(false);
-  useEffect(function () {
-    if (!hasJoinedRef.current) {
-      hasJoinedRef.current = true;
-      hook.join();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const hook = useVideoCall({ callId, otherUserId });
 
   // ── Elapsed timer
   var [elapsed, setElapsed] = useState(0);
@@ -115,17 +99,11 @@ export default function VideoCallScreen({ navigation, route }) {
     return function () { clearInterval(t); };
   }, [hook.callStatus]);
 
-  // ── End call + navigate
-  async function handleEndCall() {
-    await hook.leave();
-    navigation.replace(PATIENT_ROUTES.SESSION_ENDED, {
-      callId: callId,
-      bookingId: bookingId,
-      durationSeconds: elapsed,
-    });
+  // Only one navigation path when either participant leaves.
+  function handleEndCall() {
+    hook.leave();
   }
 
-  // ── Auto-navigate when peer ends the call
   useEffect(function () {
     if (hook.callStatus === 'ended') {
       navigation.replace(PATIENT_ROUTES.SESSION_ENDED, {
@@ -211,7 +189,7 @@ export default function VideoCallScreen({ navigation, route }) {
       </SafeAreaView>
 
       {/* Error overlay */}
-      {(hook.error === 'PEER_CONNECTION_FAILED' || hook.error === 'OTHER_PARTY_NOT_ANSWERING') ? (
+      {hook.error ? (
         <View style={styles.errorOverlay} pointerEvents="auto">
           <Text style={styles.errorTitle}>
             {hook.error === 'OTHER_PARTY_NOT_ANSWERING' ? 'No answer' : 'Connection failed'}

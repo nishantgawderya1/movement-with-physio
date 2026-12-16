@@ -7,3 +7,26 @@ graphify-out/.graphify_python
 
 # Expo local state (device list, prebuild caches, build logs)
 .expo/
+
+# Client environment overrides are never committed.
+.env
+.env.*
+!.env.example
+
+# Generated Android projects and local signing or service credentials
+/android/
+/.expo/
+/dist/
+*.apk
+*.aab
+*.jks
+*.keystore
+*.p12
+*.p8
+*.pem
+*.key
+credentials.json
+google-services.json
+GoogleService-Info.plist
+*service-account*.json
+*firebase-adminsdk*.json

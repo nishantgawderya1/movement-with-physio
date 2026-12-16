@@ -57,7 +57,7 @@ export async function requestPermissions() {
  *
  * @returns {Promise<{ success: boolean, data?: { token: string, updated: boolean }, error?: string }>}
  */
-export async function registerPushToken() {
+export async function registerPushToken(isActive = () => true) {
   if (!Device.isDevice) {
     return { success: false, error: 'Cannot register push token on simulator' };
   }
@@ -73,6 +73,7 @@ export async function registerPushToken() {
     return { success: false, error: 'Failed to fetch push token: ' + msg };
   }
 
+  if (!isActive()) return { success: false, error: 'Session changed' };
   var resp = await apiClient.patch('/users/me/fcm-token', { fcmToken: token });
   if (!resp.success) {
     return { success: false, error: 'Failed to register token with backend: ' + (resp.error || 'unknown error') };

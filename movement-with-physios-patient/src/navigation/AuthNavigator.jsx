@@ -35,21 +35,7 @@ const SPRING_TRANSITION = {
   },
 };
 
-// ClerkAuthScreen is now the real phone OTP screen — imported above
-
-/**
- * Auth + onboarding navigator.
- * Uses @react-navigation/stack (not native-stack) for TransitionPresets support.
- * Wraps the full stack in OnboardingProvider so all screens share onboarding state.
- *
- * Flow: Splash → Login → PersonalInfo → PainLocation → PainSeverity →
- *        PainDuration → TreatmentHistory → RecoveryGoals → Availability → OnboardingComplete
- *
- * @param {{ initialRouteName?: string }} props - When omitted, defaults to
- *   the first registered screen (Splash). RootNavigator passes
- *   PATIENT_ROUTES.PERSONAL_INFO to drop a signed-in-but-not-onboarded user
- *   into the form directly (Bug 1 onboarding gate).
- */
+// The signed-out stack cannot navigate to intake before Clerk and API approval.
 export default function AuthNavigator({ initialRouteName }) {
   return (
     <OnboardingProvider>
@@ -66,17 +52,24 @@ export default function AuthNavigator({ initialRouteName }) {
           },
         }}
       >
-        <Stack.Screen name={PATIENT_ROUTES.SPLASH} component={SplashScreen} />
-        <Stack.Screen name={PATIENT_ROUTES.LOGIN} component={LoginScreen} />
-        <Stack.Screen name={PATIENT_ROUTES.CLERK_AUTH} component={ClerkAuthScreen} />
-        <Stack.Screen name={PATIENT_ROUTES.PERSONAL_INFO} component={PersonalInfoScreen} />
-        <Stack.Screen name={PATIENT_ROUTES.PAIN_LOCATION} component={PainLocationScreen} />
-        <Stack.Screen name={PATIENT_ROUTES.PAIN_SEVERITY} component={PainSeverityScreen} />
-        <Stack.Screen name={PATIENT_ROUTES.PAIN_DURATION} component={PainDurationScreen} />
-        <Stack.Screen name={PATIENT_ROUTES.TREATMENT_HISTORY} component={TreatmentHistoryScreen} />
-        <Stack.Screen name={PATIENT_ROUTES.RECOVERY_GOALS} component={RecoveryGoalsScreen} />
-        <Stack.Screen name={PATIENT_ROUTES.AVAILABILITY} component={AvailabilityScreen} />
-        <Stack.Screen name={PATIENT_ROUTES.ONBOARDING_COMPLETE} component={OnboardingCompleteScreen} />
+        {!initialRouteName ? (
+          <>
+            <Stack.Screen name={PATIENT_ROUTES.SPLASH} component={SplashScreen} />
+            <Stack.Screen name={PATIENT_ROUTES.LOGIN} component={LoginScreen} />
+            <Stack.Screen name={PATIENT_ROUTES.CLERK_AUTH} component={ClerkAuthScreen} />
+          </>
+        ) : (
+          <>
+            <Stack.Screen name={PATIENT_ROUTES.PERSONAL_INFO} component={PersonalInfoScreen} />
+            <Stack.Screen name={PATIENT_ROUTES.PAIN_LOCATION} component={PainLocationScreen} />
+            <Stack.Screen name={PATIENT_ROUTES.PAIN_SEVERITY} component={PainSeverityScreen} />
+            <Stack.Screen name={PATIENT_ROUTES.PAIN_DURATION} component={PainDurationScreen} />
+            <Stack.Screen name={PATIENT_ROUTES.TREATMENT_HISTORY} component={TreatmentHistoryScreen} />
+            <Stack.Screen name={PATIENT_ROUTES.RECOVERY_GOALS} component={RecoveryGoalsScreen} />
+            <Stack.Screen name={PATIENT_ROUTES.AVAILABILITY} component={AvailabilityScreen} />
+            <Stack.Screen name={PATIENT_ROUTES.ONBOARDING_COMPLETE} component={OnboardingCompleteScreen} />
+          </>
+        )}
       </Stack.Navigator>
     </OnboardingProvider>
   );

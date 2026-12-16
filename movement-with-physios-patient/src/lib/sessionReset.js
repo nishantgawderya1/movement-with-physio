@@ -8,7 +8,7 @@
  * signed-in client on the next launch. We clear it explicitly.
  *
  * ⚠️ VERSION-PINNED KEY — FRAGILE, RE-VERIFY ON EVERY clerk-expo BUMP ⚠️
- * "__clerk_client_jwt" is a PRIVATE internal of @clerk/clerk-expo 2.19.31 —
+ * "__clerk_client_jwt" is a PRIVATE internal of @clerk/clerk-expo 2.19.36 —
  * it is NOT an exported/public constant. If a clerk-expo upgrade renames it,
  * clearClerkSessionCache() will silently no-op (it deletes a key that no
  * longer exists): NO error, NO test failure — and the sign-out re-hydration
@@ -19,7 +19,7 @@
  */
 import { tokenCache } from './tokenCache';
 
-// Confirmed key(s) used by @clerk/clerk-expo 2.19.31's tokenCache integration.
+// Confirmed key(s) used by @clerk/clerk-expo 2.19.36's tokenCache integration.
 // See the version-pin warning above before changing.
 var CLERK_TOKEN_CACHE_KEYS = ['__clerk_client_jwt'];
 

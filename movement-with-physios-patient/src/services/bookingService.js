@@ -114,7 +114,7 @@ export async function getSlots(args) {
  * server; we mint a fresh UUID per call so a transport-layer retry cannot
  * double-book.
  *
- * Patient flow always books video — patient app does not expose in_person.
+ * Home visits use in_person and a request note.
  * Duration defaults to 30 minutes to match the slot grid.
  *
  * Backend returns either { booking, videoCall, assessment } for video

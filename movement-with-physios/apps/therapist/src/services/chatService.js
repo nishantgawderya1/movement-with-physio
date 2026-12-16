@@ -176,24 +176,9 @@ async function createRoomWithPatient(patientUserId) {
   return { success: true, data: normalizeRoom(res.data, myId) };
 }
 
-/**
- * List patients this therapist can chat with / propose sessions to.
- * Falls back to an empty array on error so the UI can still render.
- *
- * `options.includeAll` controls the backend relationship gate:
- *  - undefined (default) → true → bypass the "must have a prior booking"
- *    filter. Preserves the existing new-chat-sheet behavior on MessagesScreen
- *    (chat with any patient while booking flow is still in development).
- *  - false → respect the gate. Used by PatientPickerSheet for the propose-
- *    session form (P3.4) so the picker doesn't show patients the
- *    POST /proposals would 403 on with NO_PRIOR_RELATIONSHIP.
- *
- * @param {{ includeAll?: boolean }} [options]
- */
-async function listMyClients(options) {
-  const opts = options || {};
-  const includeAll = opts.includeAll === undefined ? true : !!opts.includeAll;
-  const res = await apiClient.get('/therapists/me/clients', { limit: 50, includeAll: includeAll });
+/** Only patients with a qualifying booking appear in this roster. */
+async function listMyClients() {
+  const res = await apiClient.get('/therapists/me/clients', { limit: 100 });
   if (!res.success) return { success: false, error: res.error };
   const arr = Array.isArray(res.data) ? res.data : [];
   return {

@@ -1,11 +1,3 @@
-// src/screens/dashboard/DashboardScreen.jsx
-// ─────────────────────────────────────────────────────────────────────────────
-// Full verified therapist dashboard.
-// Matches Figma: stats grid, today's appointments, recent activity, bottom tabs.
-//
-// Backend dev: replace MOCK_* constants with real API calls.
-// ─────────────────────────────────────────────────────────────────────────────
-
 import React, { useState, useRef, useEffect } from 'react';
 import {
   View,
@@ -17,8 +9,10 @@ import {
   TextInput,
   Animated,
   Switch,
+  Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { hardSignOut } from '../../lib/sessionReset';
 import { useClerk } from '@clerk/clerk-expo';
 import { colors } from '../../constants/colors';
 import { fonts, fontFamilies } from '../../constants/fonts';
@@ -53,8 +47,8 @@ function normalizeBooking(b) {
   return {
     id: String(b._id),
     name: (b.patientId && b.patientId.name) || 'Patient',
-    type: b.meetingType || 'Session',
-    time: formatSlotTime(b.slotStart),
+    type: b.meetingType === 'video' ? 'Video consultation' : 'In person',
+    time: new Date(b.slotStart).toLocaleDateString() + ' · ' + formatSlotTime(b.slotStart),
     status: b.status === 'confirmed' ? 'Upcoming' : (b.status || 'Pending'),
   };
 }
@@ -109,12 +103,12 @@ const DashboardScreen = ({ navigation }) => {
       // failure must not block sign-out. The patch fires immediately so
       // it lands while the JWT is still valid.
       clearPushToken().catch(() => {});
-      await signOut();
+      await hardSignOut(signOut);
       // AppNavigator's useAuth() will flip isSignedIn to false and swap
       // back to AuthNavigator automatically.
     } catch (err) {
       // eslint-disable-next-line no-console
-      console.warn('[Dashboard] sign-out failed:', err);
+      Alert.alert('Could not sign out', 'Check your connection and try again.');
     }
   };
 
@@ -172,11 +166,6 @@ const DashboardScreen = ({ navigation }) => {
             <Text style={styles.welcomeSub}>Here's your practice overview</Text>
           </View>
           <View style={styles.headerActions}>
-            <TouchableOpacity style={styles.headerIconBtn} activeOpacity={0.75}>
-              <Ionicons name="notifications-outline" size={20} color={colors.textDark} />
-              {/* Notification dot */}
-              <View style={styles.notifDot} />
-            </TouchableOpacity>
             <TouchableOpacity style={styles.logoutBtn} activeOpacity={0.75}
               onPress={handleLogout}
               accessibilityLabel="Sign out"
@@ -195,6 +184,11 @@ const DashboardScreen = ({ navigation }) => {
             placeholderTextColor={colors.placeholder}
             value={searchText}
             onChangeText={setSearchText}
+            returnKeyType="search"
+            onSubmitEditing={() => {
+              navigation.navigate(ROUTES.CLIENTS, { search: searchText.trim() });
+              setSearchText('');
+            }}
           />
         </View>
 
@@ -242,24 +236,10 @@ const DashboardScreen = ({ navigation }) => {
                 icon: 'people-outline',
               },
               {
-                id: 'adherence',
-                label: 'Avg Adherence',
-                value: '—',
-                icon: 'trending-up-outline',
-              },
-              {
                 id: 'sessions',
                 label: 'Completed Sessions',
                 value: dashboard ? String(dashboard.completedSessions || 0) : '—',
                 icon: 'calendar-outline',
-              },
-              {
-                id: 'rating',
-                label: 'Your Rating',
-                value: dashboard && typeof dashboard.rating === 'number'
-                  ? dashboard.rating.toFixed(1)
-                  : '—',
-                icon: 'star-outline',
               },
             ].map((stat) => (
               <View key={stat.id} style={styles.statCard}>
@@ -274,10 +254,10 @@ const DashboardScreen = ({ navigation }) => {
             ))}
           </View>
 
-          {/* ── Today's Appointments ─────────────────────────────── */}
+          {/* ── Upcoming sessions ─────────────────────────────── */}
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Today's Appointments</Text>
-            <TouchableOpacity activeOpacity={0.7}>
+            <Text style={styles.sectionTitle}>Upcoming sessions</Text>
+            <TouchableOpacity activeOpacity={0.7} onPress={() => navigation.navigate(ROUTES.BOOKINGS)}>
               <Text style={styles.viewAll}>View All</Text>
             </TouchableOpacity>
           </View>
@@ -303,7 +283,8 @@ const DashboardScreen = ({ navigation }) => {
               }
               return bookings.map((appt, idx) => (
                 <View key={appt.id}>
-                  <View style={styles.apptRow}>
+                  <TouchableOpacity style={styles.apptRow}
+                    onPress={() => navigation.navigate(ROUTES.BOOKING_DETAIL, { bookingId: appt.id })}>
                     <View style={styles.apptInfo}>
                       <Text style={styles.apptName}>{appt.name}</Text>
                       <Text style={styles.apptType}>{appt.type}</Text>
@@ -314,7 +295,7 @@ const DashboardScreen = ({ navigation }) => {
                         <Text style={styles.statusPillText}>{appt.status}</Text>
                       </View>
                     </View>
-                  </View>
+                  </TouchableOpacity>
                   {idx < bookings.length - 1 && <View style={styles.divider} />}
                 </View>
               ));
@@ -322,26 +303,10 @@ const DashboardScreen = ({ navigation }) => {
           </View>
 
           {/* ── Add New Appointment ─────────────────────────────── */}
-          <TouchableOpacity style={styles.addApptBtn} activeOpacity={0.8}>
+          <TouchableOpacity style={styles.addApptBtn} activeOpacity={0.8} onPress={() => navigation.navigate(ROUTES.PROPOSE_SESSION)}>
             <Ionicons name="add-circle-outline" size={18} color={colors.primary} />
-            <Text style={styles.addApptText}>Add New Appointment</Text>
+            <Text style={styles.addApptText}>Propose a session</Text>
           </TouchableOpacity>
-
-          {/* ── Recent Activity ──────────────────────────────────── */}
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Recent Activity</Text>
-            <TouchableOpacity activeOpacity={0.7}>
-              <Text style={styles.viewAll}>View All</Text>
-            </TouchableOpacity>
-          </View>
-
-          <View style={styles.card}>
-            {/* Backend does not yet expose an activity feed — empty state
-                until a /therapists/me/activity endpoint exists. */}
-            <View style={styles.emptyRow}>
-              <Text style={styles.emptyRowText}>No recent activity yet</Text>
-            </View>
-          </View>
 
           {/* Bottom spacing for tab bar */}
           <View style={{ height: 16 }} />

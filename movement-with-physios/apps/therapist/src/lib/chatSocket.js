@@ -24,7 +24,7 @@ async function connect() {
   _connecting = true;
 
   const token = await tokenProvider.getToken();
-  if (!token) {
+  if (!token || !tokenProvider.getMyUserId()) {
     _connecting = false;
     return null;
   }
@@ -48,7 +48,7 @@ async function connect() {
 
     _socket.io.on('reconnect_attempt', async () => {
       const fresh = await tokenProvider.getToken();
-      if (fresh) _socket.auth = { token: fresh };
+      if (fresh && _socket) _socket.auth = { token: fresh };
     });
 
     _listeners.forEach((callbacks, event) => {
@@ -64,6 +64,7 @@ async function connect() {
 }
 
 function disconnect() {
+  _connecting = false;
   if (_socket) {
     _socket.removeAllListeners();
     _socket.disconnect();
