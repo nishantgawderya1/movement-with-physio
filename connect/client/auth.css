@@ -1,0 +1,45 @@
+.connect-auth .auth-side {
+  min-width: 0;
+  gap: clamp(22px, 4vh, 44px);
+  padding-block: clamp(18px, 3.2vh, 38px) 14px;
+}
+.connect-auth .auth-form h1 {
+  font-size: clamp(1.7rem, 5.8vw, 2.25rem);
+}
+.connect-auth .auth-form > p {
+  margin: 10px 0 16px;
+  font-size: 1rem;
+}
+.connect-auth .auth-form form {
+  gap: 13px;
+  margin: 0 0 6px;
+}
+.connect-auth .auth-form .center {
+  margin-top: 6px;
+}
+.connect-auth .link,
+.connect-auth .password button {
+  min-height: 44px;
+}
+.connect-auth .password {
+  margin-top: 6px;
+}
+.connect-auth .password button {
+  top: 2px;
+  width: 44px;
+  right: 3px;
+}
+.connect-auth input {
+  min-height: 48px;
+}
+.connect-auth .invite-code {
+  text-transform: uppercase;
+  letter-spacing: 0.035em;
+}
+.connect-auth input[name='username'] {
+  text-transform: lowercase;
+}
+.connect-auth form small {
+  display: block;
+  margin-top: 4px;
+}

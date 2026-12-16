@@ -1,0 +1,430 @@
+// Each request runs against one authenticated JSON snapshot. The storage
+// layer must retry this whole operation on a revision conflict before replying.
+const slot = 30 * 60_000
+const day = 24 * 60 * 60_000
+const historyLimit = 475_000
+const roomLimit = 128_000
+const encoder = new TextEncoder()
+const size = (value) => encoder.encode(JSON.stringify(value)).byteLength
+const record = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
+const within = (v, min, max) => Number.isFinite(v) && v >= min && v <= max
+const integer = (v, min, max) => Number.isInteger(v) && within(v, min, max)
+const validId = (v) => integer(v, 1, 1_000_000_000)
+const active = (b) => b.status === 'requested' || b.status === 'confirmed'
+const linked = (b) => b.status === 'confirmed' || b.status === 'completed'
+const assigned = (p) => p.active === 1 || p.active === true
+const pair = (item, patient, therapist) => item.patient === patient && item.therapist === therapist
+
+function requireThat(value, message = 'Check the request fields.', status = 400) {
+  if (!value) throw Object.assign(new Error(message), { status })
+}
+
+function text(value, max, optional = false) {
+  if (optional && value === undefined) return ''
+  requireThat(
+    typeof value === 'string' &&
+      value.length <= max &&
+      !value.includes('\0') &&
+      (optional || value.trim()),
+    'Check the required fields and their length.',
+  )
+  return value.trim()
+}
+
+function nextId(rows) {
+  const id = rows.reduce((max, row) => Math.max(max, row.id), 0) + 1
+  requireThat(validId(id), 'No more records can be created.', 409)
+  return id
+}
+
+function related(db, patient, therapist) {
+  return (
+    validId(patient) &&
+    validId(therapist) &&
+    db.users.some((u) => u.id === patient && u.role === 'patient') &&
+    db.users.some((u) => u.id === therapist && u.role === 'therapist') &&
+    db.bookings.some((b) => pair(b, patient, therapist) && linked(b))
+  )
+}
+
+// Never serialize a whole storage row into a response. User records can contain
+// private enrollment and verification material. Even room queues are projected.
+function fields(row, keys) {
+  const result = {}
+  for (const key of keys.split(' ')) {
+    const v = row[key]
+    if (v === null || ['string', 'number', 'boolean'].includes(typeof v)) result[key] = v
+  }
+  return result
+}
+
+function snapshot(db, user, now) {
+  const patient = user.role === 'patient'
+  const peer = patient ? 'therapist' : 'patient'
+  const mine = (row) => row[user.role] === user.id
+  const contacts = db.users
+    .filter((u) => u.role === peer && (patient || related(db, u.id, user.id)))
+    .map((u) => fields(u, patient ? 'id role name specialty' : 'id role name specialty goal'))
+  const bookings = db.bookings
+    .filter(mine)
+    .map((b) => ({
+      ...fields(b, 'id patient therapist start kind status reason address summary'),
+      partner:
+        fields(db.users.find((u) => u.id === b[peer] && u.role === peer) ?? {}, 'name').name ?? '',
+    }))
+    .sort((a, b) => a.start - b.start || a.id - b.id)
+  const plans = db.plans
+    .filter(mine)
+    .map((p) => fields(p, 'id patient therapist exercise reps instructions created active'))
+    .sort((a, b) => b.created - a.created || a.id - b.id)
+  const byPlan = new Map(plans.map((p) => [p.id, p]))
+  const results = db.results
+    .filter((r) => byPlan.has(r.plan))
+    .map((r) => {
+      const plan = byPlan.get(r.plan)
+      return {
+        ...fields(r, 'id plan at source reps range tempo pain note'),
+        ...fields(plan, 'patient therapist exercise'),
+        target: plan.reps,
+      }
+    })
+    .sort((a, b) => b.at - a.at || b.id - a.id)
+  const messages = db.messages
+    .filter(mine)
+    .map((m) => fields(m, 'id patient therapist author body at'))
+    .sort((a, b) => a.id - b.id)
+  const busy = patient
+    ? db.bookings
+        .filter((b) => active(b) && b.start > now - slot)
+        .map((b) => fields(b, 'therapist start'))
+    : []
+  return {
+    user: fields(user, 'id name role specialty email goal'),
+    contacts,
+    bookings,
+    plans,
+    results,
+    messages,
+    busy,
+  }
+}
+
+// Check the exact encoded size before touching any array. A full pilot must
+// never silently evict a message, appointment or completed exercise.
+function commit(db, changes) {
+  const { users, bookings, plans, results, messages } = { ...db, ...changes }
+  const bytes = size({ users, bookings, plans, results, messages })
+  requireThat(
+    bytes <= historyLimit,
+    'Pilot history is full. Contact the organizer before adding more records.',
+    409,
+  )
+  Object.assign(db, changes)
+}
+
+function book(db, user, body, now) {
+  const { kind, therapist, instant = false } = body
+  requireThat(
+    validId(therapist) && db.users.some((u) => u.role === 'therapist' && u.id === therapist),
+    'Select a therapist.',
+  )
+  requireThat(['home', 'clinic', 'video'].includes(kind), 'Select a session type.')
+  requireThat(typeof instant === 'boolean' && (!instant || kind === 'video'))
+  const start = instant ? now : body.start
+  if (!instant) {
+    requireThat(
+      integer(start, now + 1, now + 15 * day),
+      'Choose a future slot in the next two weeks.',
+    )
+    const hour = new Date(start + 19_800_000).getUTCHours()
+    requireThat(hour >= 9 && hour < 18 && start % slot === 0, 'Choose an available 30-minute slot.')
+  }
+  requireThat(
+    !db.bookings.some(
+      (b) =>
+        active(b) &&
+        Math.abs(b.start - start) < slot &&
+        (b.patient === user.id || b.therapist === therapist),
+    ),
+    'This time is already booked.',
+    409,
+  )
+  const visit = {
+    id: nextId(db.bookings),
+    patient: user.id,
+    therapist,
+    start,
+    kind,
+    status: 'requested',
+    reason: text(body.reason, 180),
+    address: kind === 'home' ? text(body.address, 180) : '',
+    summary: '',
+  }
+  commit(db, { bookings: [...db.bookings, visit] })
+}
+
+function assign(db, therapist, body, now) {
+  const { patient, exercise, reps } = body
+  requireThat(related(db, patient, therapist), 'A confirmed appointment is required.', 403)
+  requireThat(
+    ['curl', 'raise', 'knee'].includes(exercise) && integer(reps, 1, 30),
+    'Choose an exercise and 1 to 30 repetitions.',
+  )
+  const plan = {
+    id: nextId(db.plans),
+    patient,
+    therapist,
+    exercise,
+    reps,
+    active: 1,
+    created: now,
+    instructions: text(body.instructions, 300, true),
+  }
+  const plans = db.plans.map((p) =>
+    pair(p, patient, therapist) && p.exercise === exercise && assigned(p) ? { ...p, active: 0 } : p,
+  )
+  commit(db, { plans: [...plans, plan] })
+}
+
+function saveResult(db, patient, body, now) {
+  const { source, reps, tempo = null, range = null, pain = null } = body
+  const plan =
+    validId(body.plan) &&
+    db.plans.find((p) => p.id === body.plan && p.patient === patient && assigned(p))
+  requireThat(
+    plan && related(db, patient, plan.therapist),
+    'This assignment is no longer active.',
+    409,
+  )
+  requireThat(
+    ['camera', 'manual', 'replay'].includes(source) && integer(reps, 1, plan.reps),
+    'Check your repetition count.',
+  )
+  requireThat(tempo === null || within(tempo, 0, 3600))
+  requireThat(range === null || integer(range, 0, 180))
+  requireThat(pain === null || integer(pain, 0, 10))
+  const result = {
+    id: nextId(db.results),
+    plan: plan.id,
+    at: now,
+    source,
+    reps,
+    note: text(body.note, 300, true),
+    tempo: source === 'manual' ? null : tempo,
+    range: source === 'manual' ? null : range,
+    pain: source === 'replay' ? null : pain,
+  }
+  commit(db, { results: [...db.results, result] })
+}
+
+function sessionValid(key) {
+  return typeof key === 'string' && /^[a-f0-9]{64}$/i.test(key)
+}
+
+function removeRoom(db, id) {
+  if (!Object.hasOwn(db.rooms, id)) return
+  const rooms = { ...db.rooms }
+  delete rooms[id]
+  db.rooms = rooms
+}
+
+export function leaveRooms(db, sessionKey) {
+  requireThat(sessionValid(sessionKey), 'Please sign in again.', 401)
+  for (const [id, room] of Object.entries(db.rooms)) {
+    if (Object.values(room.members).some((m) => m.sessionKey === sessionKey)) removeRoom(db, id)
+  }
+}
+
+function signalPayload(signal, sender) {
+  requireThat(
+    record(signal) && record(signal.description) !== record(signal.candidate),
+    'Invalid call signal.',
+  )
+  if (record(signal.description)) {
+    const { type, sdp } = signal.description
+    requireThat(
+      type === (sender === 'patient' ? 'offer' : 'answer') &&
+        typeof sdp === 'string' &&
+        sdp.trim() &&
+        sdp.length <= 48_000 &&
+        !sdp.includes('\0'),
+      'Invalid session description.',
+    )
+    return { description: { type, sdp } }
+  }
+  const { candidate, sdpMid, sdpMLineIndex, usernameFragment } = signal.candidate
+  requireThat(
+    typeof candidate === 'string' && candidate.length <= 2048 && !/[\0\r\n]/.test(candidate),
+  )
+  requireThat(sdpMLineIndex == null || integer(sdpMLineIndex, 0, 65535))
+  for (const value of [sdpMid, usernameFragment]) {
+    requireThat(
+      value == null ||
+        (typeof value === 'string' && value.length <= 256 && !/[\0\r\n]/.test(value)),
+    )
+  }
+  return { candidate: fields(signal.candidate, 'candidate sdpMid sdpMLineIndex usernameFragment') }
+}
+
+// Store only transient signaling data. A poll without an acknowledgement or
+// due heartbeat keeps db.rooms referentially unchanged for read-only storage.
+function roomAction(db, user, sessionKey, body, now) {
+  const { id, op, key, ack } = body
+  const role = user.role
+  const peer = role === 'patient' ? 'therapist' : 'patient'
+  requireThat(sessionValid(sessionKey), 'Please sign in again.', 401)
+  requireThat(['join', 'poll', 'send', 'leave'].includes(op), 'Invalid room action.')
+  let rooms = db.rooms
+  for (const [roomId, value] of Object.entries(rooms)) {
+    if (Object.values(value.members).some((m) => now - m.at >= 45_000)) {
+      if (rooms === db.rooms) rooms = { ...rooms }
+      delete rooms[roomId]
+    }
+  }
+  const current = rooms[id]
+  const member = current?.members[role]
+  const other = current?.members[peer]
+  if (op === 'join') {
+    requireThat(
+      !member,
+      'This role is already in the room. Leave the other device or retry in 45 seconds.',
+      409,
+    )
+    const room = current ?? { key: crypto.randomUUID(), sequence: 0, members: {} }
+    const participant = { id: user.id, sessionKey, at: now, queue: [] }
+    const next = { ...room, members: { ...room.members, [role]: participant } }
+    rooms = { ...rooms, [id]: next }
+    requireThat(size(rooms) <= roomLimit, 'The call service is busy. Try again later.', 409)
+    db.rooms = rooms
+    return { key: room.key }
+  }
+  if (!member || member.id !== user.id || member.sessionKey !== sessionKey || current.key !== key) {
+    if (rooms !== db.rooms) db.rooms = rooms
+    return { ended: true }
+  }
+  if (op === 'leave') {
+    db.rooms = rooms
+    removeRoom(db, id)
+    return { ended: true }
+  }
+
+  requireThat(
+    ack === undefined || integer(ack, 0, current.sequence),
+    'Invalid signal acknowledgement.',
+  )
+  const queue = ack ? member.queue.filter((m) => m.id > ack) : member.queue
+  const members = { ...current.members }
+  let sequence = current.sequence
+  if (op === 'send') {
+    requireThat(other, 'The other participant has not joined yet.', 409)
+    const signal = signalPayload(body.signal, role)
+    requireThat(other.queue.length < 128, 'Connection interrupted. Rejoin the room.', 409)
+    members[peer] = { ...other, queue: [...other.queue, { id: ++sequence, signal }] }
+  }
+  if (op === 'send' || now - member.at >= 10_000 || queue.length !== member.queue.length) {
+    members[role] = { ...member, at: now, queue }
+    rooms = { ...rooms, [id]: { ...current, members, sequence } }
+    requireThat(size(rooms) <= roomLimit, 'Connection interrupted. Rejoin the room.', 409)
+  }
+  const messages = queue.map((m) => ({ id: m.id, signal: signalPayload(m.signal, peer) }))
+  if (rooms !== db.rooms) db.rooms = rooms
+  return { ready: Boolean(other), messages }
+}
+
+export function handleCare(db, user, action, body = {}, sessionKey) {
+  const actor = validId(user?.id) && db.users.find((u) => u.id === user.id && u.role === user.role)
+  requireThat(actor && ['patient', 'therapist'].includes(actor.role), 'Please sign in again.', 401)
+  requireThat(record(body))
+  const now = Date.now()
+  const patient = actor.role === 'patient'
+  const only = (role) =>
+    requireThat(actor.role === role, 'This action belongs to the other portal.', 403)
+  const visit = () => {
+    const item =
+      validId(body.id) && db.bookings.find((b) => b.id === body.id && b[actor.role] === actor.id)
+    requireThat(item, 'Appointment unavailable.', 404)
+    return item
+  }
+
+  switch (action) {
+    case 'state':
+      break
+    case 'profile': {
+      const name = text(body.name, 60)
+      const goal = patient ? text(body.goal, 180, true) : ''
+      const users = db.users.map((u) => (u === actor ? { ...u, name, goal } : u))
+      commit(db, { users })
+      break
+    }
+    case 'book':
+      only('patient')
+      book(db, actor, body, now)
+      break
+    case 'status': {
+      const item = visit()
+      const { status } = body
+      if (status !== 'cancelled') only('therapist')
+      const allowed = {
+        requested: ['confirmed', 'cancelled'],
+        confirmed: ['cancelled', 'completed'],
+      }
+      requireThat(
+        allowed[item.status]?.includes(status),
+        'This appointment has already changed.',
+        409,
+      )
+      const summary = status === 'completed' ? text(body.summary, 800) : ''
+      commit(db, { bookings: db.bookings.map((b) => (b === item ? { ...b, status, summary } : b)) })
+      removeRoom(db, item.id)
+      break
+    }
+    case 'assign':
+      only('therapist')
+      assign(db, actor.id, body, now)
+      break
+    case 'retire': {
+      only('therapist')
+      const plan =
+        validId(body.id) &&
+        db.plans.find((p) => p.id === body.id && p.therapist === actor.id && assigned(p))
+      requireThat(plan, 'Exercise unavailable.', 404)
+      commit(db, { plans: db.plans.map((p) => (p === plan ? { ...p, active: 0 } : p)) })
+      break
+    }
+    case 'record':
+      only('patient')
+      saveResult(db, actor.id, body, now)
+      break
+    case 'message': {
+      const p = patient ? actor.id : body.peer
+      const t = patient ? body.peer : actor.id
+      requireThat(related(db, p, t), 'A confirmed appointment is required.', 403)
+      const message = {
+        id: nextId(db.messages),
+        patient: p,
+        therapist: t,
+        author: actor.id,
+        body: text(body.body, 1000),
+        at: now,
+      }
+      commit(db, { messages: [...db.messages, message] })
+      break
+    }
+    case 'room': {
+      const item = visit()
+      requireThat(
+        item.kind === 'video' && item.status === 'confirmed',
+        'Only confirmed video visits can be joined.',
+        403,
+      )
+      return roomAction(db, actor, sessionKey, body, now)
+    }
+    default:
+      requireThat(false, 'No such action.', 404)
+  }
+  return snapshot(
+    db,
+    db.users.find((u) => u.id === actor.id),
+    now,
+  )
+}

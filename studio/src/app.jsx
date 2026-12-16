@@ -102,6 +102,10 @@ function App() {
     let done = false,
       refresh
     const poll = async () => {
+      if (document.hidden) {
+        refresh = setTimeout(poll, 2500)
+        return
+      }
       const current = version.current
       try {
         const next = await api('state', {}, token)
@@ -112,7 +116,7 @@ function App() {
       } catch (e) {
         if (done || current !== version.current) return
         if (e.status === 401) clear(e.message)
-        else warn('Sync paused. Retrying the local server…')
+        else warn('Sync paused. Trying to reconnect…')
       }
       if (!done) refresh = setTimeout(poll, 2200)
     }
@@ -173,7 +177,10 @@ function App() {
     track: <Tracker plan={item} />,
     call: <Call item={item} />,
   }
-  const otherPortal = (
+  const linked = typeof data.paired === 'boolean'
+  const otherPortal = linked ? (
+    <strong>{patient ? 'Patient' : 'Therapist'} workspace</strong>
+  ) : (
     <a className="other" href={'/?portal=' + other} target="_blank" rel="noopener noreferrer">
       Open {other} portal <ExternalLink />
     </a>
@@ -183,7 +190,12 @@ function App() {
       <div className="shell">
         <header className="mobile bar">
           <Brand />
-          <button className="icon" aria-label="Menu" aria-expanded={menu} onClick={() => expand(!menu)}>
+          <button
+            className="icon"
+            aria-label="Menu"
+            aria-expanded={menu}
+            onClick={() => expand(!menu)}
+          >
             {menu ? <X /> : <Menu />}
           </button>
         </header>
@@ -198,7 +210,11 @@ function App() {
           </button>
           <nav aria-label="Main">
             {Object.entries(tabs).map(([id, Icon]) => (
-              <button key={id} aria-current={id === page ? 'page' : undefined} onClick={() => go(id)}>
+              <button
+                key={id}
+                aria-current={id === page ? 'page' : undefined}
+                onClick={() => go(id)}
+              >
                 <Icon />
                 {id}
               </button>
@@ -211,26 +227,50 @@ function App() {
             </button>
             <div>
               {otherPortal}
-              <small>Local demo · Fictional data</small>
+              <small>
+                {linked ? 'Private test · Use fictional data' : 'Local demo · Fictional data'}
+              </small>
             </div>
           </div>
         </aside>
-        {menu && <button className="backdrop" aria-label="Close menu" onClick={() => expand(false)} />}
+        {menu && (
+          <button className="backdrop" aria-label="Close menu" onClick={() => expand(false)} />
+        )}
         <main className="workspace">
           <header className="bar wrap page-title">
             <div>
               <h1>
-                {page === 'Home' ? 'Hello, ' + (patient ? user.name.split(' ')[0] : user.name) : page}
+                {page === 'Home'
+                  ? 'Hello, ' + (patient ? user.name.split(' ')[0] : user.name)
+                  : page}
               </h1>
               <p>{longDate(Date.now())} · IST</p>
             </div>
-            {patient && <BookButton />}
+            {patient && data.paired !== false && <BookButton />}
           </header>
           {offline && <p role="alert">{offline}</p>}
-          {screens[page]}
+          {data.paired === false ? (
+            <section className="panel stack" role="status">
+              <h2>Waiting for your {patient ? 'therapist' : 'patient'}</h2>
+              <p>
+                You’re signed in as the {user.role}. When the other person activates their own
+                invitation, your shared video visit will appear here automatically.
+              </p>
+              <p>
+                Keep your username <b>{user.username}</b> for the next time you sign in.
+              </p>
+              <button className="secondary" onClick={logout}>
+                Sign out
+              </button>
+            </section>
+          ) : (
+            screens[page]
+          )}
           <footer>
             {otherPortal}
-            <small>Local demo · Fictional data</small>
+            <small>
+              {linked ? 'Private test · Use fictional data' : 'Local demo · Fictional data'}
+            </small>
           </footer>
         </main>
       </div>

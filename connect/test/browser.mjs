@@ -1,0 +1,312 @@
+// Two independent Chromium contexts. No hardware capture. The default site uses an
+// isolated database. Hosted tests are opt-in and consume two test invitations.
+import { createRequire } from 'node:module'
+import { readFile } from 'node:fs/promises'
+import { createServer } from 'node:http'
+import { extname } from 'node:path'
+import { strict as assert } from 'node:assert'
+import { randomBytes } from 'node:crypto'
+import { createClient } from '@libsql/client'
+import { createStore } from '../server/store.mjs'
+import { execute } from '../server/service.mjs'
+import { invitation } from '../server/auth.mjs'
+
+const { chromium } = createRequire(new URL('../../studio/package.json', import.meta.url))(
+  'playwright',
+)
+const hosted = process.env.CONNECT_QA_URL
+const secret = hosted ? Buffer.from(process.env.CONNECT_QA_SECRET || '', 'hex') : randomBytes(32)
+if (secret.length !== 32) throw Error('Missing disposable test secret')
+const roles = ['patient', 'therapist']
+let db, server
+async function fixture() {
+  const types = {
+    '.js': 'text/javascript',
+    '.mjs': 'text/javascript',
+    '.css': 'text/css',
+    '.woff2': 'font/woff2',
+    '.svg': 'image/svg+xml',
+    '.png': 'image/png',
+    '.html': 'text/html',
+    '.task': 'application/octet-stream',
+    '.wasm': 'application/wasm',
+  }
+  db = createClient({ url: 'file::memory:' })
+  const runtime = {
+    secret,
+    expires: Date.now() + 600000,
+    env: {},
+    store: createStore({ secret, client: db, space: 'ff' }),
+  }
+  server = createServer(async (req, res) => {
+    try {
+      const path = new URL(req.url, 'http://localhost').pathname
+      if (path.startsWith('/api/')) {
+        const parts = []
+        for await (const chunk of req) parts.push(chunk)
+        const token = req.headers.authorization?.slice(7)
+        const result = await execute(
+          runtime,
+          path.slice(5),
+          JSON.parse(Buffer.concat(parts)),
+          token,
+          '127.0.0.1',
+        )
+        // The two local peers share a host. Avoid external STUN lookups in the fixture.
+        if (path === '/api/ice') result.iceServers = []
+        res.setHeader('Content-Type', 'application/json')
+        res.end(JSON.stringify(result))
+      } else {
+        const file = path === '/' ? 'index.html' : path.slice(1)
+        if (!types[extname(file)] || file.includes('..') || file.includes('%'))
+          throw Error('unknown')
+        res.setHeader('Content-Type', types[extname(file)])
+        res.end(await readFile(new URL('../dist/public/' + file, import.meta.url)))
+      }
+    } catch (err) {
+      res.writeHead(err.status || 500, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify({ error: err.status ? err.message : 'Fixture error' }))
+    }
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  return 'http://127.0.0.1:' + server.address().port
+}
+
+const origin = hosted || (await fixture())
+const chromeDevices = process.env.CHROME_FAKE_MEDIA === '1'
+const browser = await chromium.launch({
+  channel: 'chrome',
+  headless: true,
+  args: [
+    ...(chromeDevices
+      ? ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream']
+      : ['--deny-permission-prompts']),
+    '--disable-background-timer-throttling',
+    '--disable-renderer-backgrounding',
+    '--autoplay-policy=no-user-gesture-required',
+  ],
+})
+const pages = []
+const btn = (page, name) => page.getByRole('button', { name, exact: true }).first()
+const click = (page, name) => btn(page, name).click()
+const menus = async (page, name) => {
+  await click(page, 'Menu')
+  await click(page, name)
+}
+const identifier = (role) => 'test_' + role
+const password = (role) => 'private-test-' + invitation(secret, role).slice(0, 9)
+async function bookVisit(patient, therapist) {
+  // A hosted rerun can contain the seed call and unfinished visits from prior attempts.
+  const reason = 'Video check ' + randomBytes(8).toString('hex')
+  await click(patient, 'Book appointment')
+  const form = patient.getByRole('dialog', { name: 'Book an appointment' })
+  await form.getByRole('button', { name: 'Video', exact: true }).click()
+  await form.getByLabel('Reason for visit').fill(reason)
+  const day = form.getByLabel('Date', { exact: true })
+  const slots = form.locator('.times button:enabled')
+  const days = await day.locator('option').count()
+  for (let index = 1; index < days; index++) {
+    await day.selectOption({ index })
+    if (await slots.count()) break
+  }
+  assert.ok(await slots.count(), 'Expected an available future slot for the test visit')
+  await slots.first().click()
+  await click(form, 'Request appointment')
+  await menus(therapist, 'Appointments')
+  const visits = [patient, therapist].map((page) =>
+    page.locator('article.visit').filter({ hasText: reason }),
+  )
+  for (const visit of visits) {
+    await visit.getByText(/^requested$/i).waitFor()
+    assert.equal(await visit.getByRole('button', { name: 'Join call' }).count(), 0)
+  }
+  await click(visits[1], 'Confirm')
+  const confirmation = therapist.getByRole('dialog', { name: 'Confirm appointment' })
+  await confirmation.getByText(reason, { exact: false }).waitFor()
+  await click(confirmation, 'Confirm appointment')
+  for (const visit of visits) {
+    await visit.getByText(/^confirmed$/i).waitFor()
+    await btn(visit, 'Join call').waitFor()
+  }
+  console.log('PASS patient video request, therapist confirmation and synchronized call access')
+  return visits
+}
+const snapshot = async (page, name) => {
+  if (process.env.CONNECT_QA_SHOTS)
+    await page.screenshot({ path: process.env.CONNECT_QA_SHOTS + '/' + name + '.png' })
+}
+const errors = []
+try {
+  for (const role of roles) {
+    const context = await browser.newContext({
+      viewport: { width: 393, height: 852 },
+      isMobile: true,
+    })
+    const page = await context.newPage()
+    pages.push(page)
+    page.setDefaultTimeout(23000)
+    page.on('pageerror', (e) => errors.push(e.name))
+    page.on('response', (r) => {
+      if (r.status() >= 400 && r.url().includes('/api/'))
+        console.log('HTTP', r.status(), new URL(r.url()).pathname)
+    })
+    await page.addInitScript(
+      ({ site, chromeDevices, role }) => {
+        if (location.origin !== site) return
+        const Peer = window.RTCPeerConnection
+        window.RTCPeerConnection = class extends Peer {
+          constructor(...args) {
+            super(...args)
+            window.testPeer = this
+          }
+        }
+        if (chromeDevices) return
+        // Only the input devices are synthetic. Signaling, RTP and decoding stay real.
+        navigator.mediaDevices.getUserMedia = async ({ audio }) => {
+          const canvas = document.createElement('canvas')
+          canvas.width = 480
+          canvas.height = 270
+          const ctx = canvas.getContext('2d')
+          const stream = canvas.captureStream(15)
+          const camera = stream.getVideoTracks()[0]
+          const tick = setInterval(() => {
+            if (camera.readyState === 'ended') {
+              clearInterval(tick)
+              return
+            }
+            ctx.fillStyle = role === 'patient' ? '#145648' : '#163e55'
+            ctx.fillRect(0, 0, 480, 270)
+            ctx.fillStyle = 'white'
+            ctx.font = '24px sans-serif'
+            ctx.fillText('Simulated ' + role + ' · ' + performance.now().toFixed(0), 50, 135)
+          }, 65)
+          if (audio) {
+            const sound = new AudioContext()
+            const tone = sound.createOscillator()
+            const gain = sound.createGain()
+            gain.gain.value = 0.03
+            tone.frequency.value = role === 'patient' ? 440 : 660
+            const destination = sound.createMediaStreamDestination()
+            tone.connect(gain).connect(destination)
+            tone.start()
+            const mic = destination.stream.getAudioTracks()[0]
+            stream.addTrack(mic)
+            const cleanup = setInterval(() => {
+              if (mic.readyState === 'ended') {
+                clearInterval(cleanup)
+                tone.stop()
+                sound.close()
+              }
+            }, 100)
+          }
+          return stream
+        }
+      },
+      { site: new URL(origin).origin, chromeDevices, role },
+    )
+    await page.goto(origin)
+    await btn(page, 'Activate invitation').waitFor()
+    await snapshot(page, 'activation')
+    if (process.env.CONNECT_QA_RETURNING) {
+      await click(page, 'Sign in instead')
+    } else {
+      await page.locator('[name=code]').fill(invitation(secret, role).match(/.{4}/g).join('-'))
+      await page.locator('[name=name]').fill(role === 'patient' ? 'Priya' : 'Mira')
+    }
+    await page.locator('[name=username]').fill(identifier(role))
+    await page.locator('[name=password]').fill(password(role))
+    await click(page, process.env.CONNECT_QA_RETURNING ? 'Sign in' : 'Activate invitation')
+    await page
+      .getByText(role === 'patient' ? 'Hello, Priya' : 'Hello, Mira', { exact: true })
+      .waitFor()
+    console.log('PASS account', role)
+  }
+  const [p, t] = pages
+  await btn(p, 'Book appointment').waitFor()
+  for (const [i, page] of pages.entries()) await snapshot(page, roles[i])
+  const visits = await bookVisit(p, t)
+  for (const visit of visits) await click(visit, 'Join call')
+  // In optional Chrome device mode the two contexts share one fake camera.
+  await click(p, 'Use camera and microphone')
+  await p.getByText('Waiting for the other person…', { exact: true }).waitFor()
+  await p.waitForFunction(() => document.querySelector('video.self')?.currentTime > 0.2)
+  await click(t, 'Use camera and microphone')
+  for (const page of pages) {
+    await page.getByText('Connected', { exact: true }).waitFor({ timeout: 42000 })
+    await page.waitForFunction(async () => {
+      const stats = Array.from((await window.testPeer.getStats()).values()).filter(
+        (r) => r.type === 'inbound-rtp',
+      )
+      return (
+        stats.some((r) => r.kind === 'video' && r.framesDecoded > 4) &&
+        stats.some((r) => r.kind === 'audio' && r.totalAudioEnergy > 0)
+      )
+    })
+  }
+  console.log('PASS WebRTC, remote video frames and inbound audio energy on both peers')
+  await snapshot(p, 'call')
+  await click(p, 'Mute')
+  await click(p, 'Stop video')
+  await click(p, 'Start video')
+  await click(p, 'Leave')
+  await t.locator('dialog [role=alert]').waitFor()
+  await click(t, 'Close')
+  // Finish only this run's visit and check that it reaches patient history.
+  await click(visits[1], 'Complete visit')
+  const summary = t.getByRole('dialog', { name: 'Complete visit' })
+  await summary.getByLabel('Notes shared with the patient').fill('Video check finished')
+  await click(summary, 'Complete visit')
+  await click(p, 'History')
+  await visits[0].getByText(/^completed$/i).waitFor()
+  await visits[0].getByText('Video check finished', { exact: false }).waitFor()
+  console.log('PASS completed visit and patient history')
+  await menus(p, 'Home')
+  await menus(t, 'Patients')
+  await click(t, 'Assign exercise')
+  await t.getByRole('combobox', { name: /Movement/ }).selectOption('raise')
+  await t.getByLabel('Daily repetitions').fill('1')
+  const note = 'QA ' + Date.now()
+  await t.locator('textarea[name=instructions]').fill(note)
+  await click(t, 'Send to patient')
+  await p.getByText(note, { exact: true }).waitFor()
+  await click(p, 'Start shoulder raise')
+  await click(p, 'Log by hand')
+  await p.locator('textarea[name=note]').fill('Saved ' + note)
+  await click(p, 'Save result')
+  await t.getByText('Saved ' + note, { exact: true }).waitFor()
+  console.log('PASS therapist assignment, patient completion and therapist history')
+  await menus(p, 'Messages')
+  await menus(t, 'Messages')
+  await p.getByPlaceholder('Write a message').fill('Message ' + note)
+  await click(p, 'Send')
+  await t.getByText('Message ' + note, { exact: true }).waitFor()
+  await menus(p, 'Sign out')
+  await btn(p, 'Sign in').waitFor()
+  await p.locator('[name=username]').fill(identifier('patient'))
+  await p.locator('[name=password]').fill(password('patient'))
+  await click(p, 'Sign in')
+  await p.getByText('Hello, Priya', { exact: true }).waitFor()
+  await p.getByText(note, { exact: true }).waitFor()
+  await menus(p, 'Sign out')
+  await menus(t, 'Sign out')
+  assert.deepEqual(errors, [])
+  console.log('PASS chat, logout, sign-in and persistence')
+} catch (err) {
+  for (const page of pages) {
+    const alert = await page
+      .locator('[role=alert]')
+      .first()
+      .textContent({ timeout: 300 })
+      .catch(() => null)
+    if (alert) console.log('Alert', alert.slice(0, 115))
+    console.log(
+      'Screen',
+      await page.locator('h1, dialog h2, dialog [role=status]').allTextContents(),
+    )
+  }
+  throw err
+} finally {
+  await browser.close()
+  server?.close()
+  db?.close()
+}

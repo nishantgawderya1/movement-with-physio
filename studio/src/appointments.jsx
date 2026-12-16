@@ -34,7 +34,8 @@ export function BookingForm() {
         className={instant ? '' : 'book-form'}
         label="Request appointment"
         submit={async (fields) => {
-          if (!instant && (!start || unavailable(start))) throw new Error('Choose an available time.')
+          if (!instant && (!start || unavailable(start)))
+            throw new Error('Choose an available time.')
           await save(
             'book',
             { ...fields, therapist, kind, start, instant },
@@ -75,13 +76,18 @@ export function BookingForm() {
           {kind === 'home' && (
             <label>
               Visit address
-              <input name="address" maxLength="180" required placeholder="Use a fictional address" />
+              <input
+                name="address"
+                maxLength="180"
+                required
+                placeholder="Use a fictional address"
+              />
             </label>
           )}
           {kind === 'clinic' && (
             <p className="row">
               <MapPin />
-              Movement Clinic, Demo Campus
+              Confirm the clinic location in Messages.
             </p>
           )}
           {kind === 'video' && (
@@ -92,7 +98,12 @@ export function BookingForm() {
           )}
           <label>
             Reason for visit
-            <input required name="reason" maxLength="180" placeholder="e.g. Review shoulder movement" />
+            <input
+              required
+              name="reason"
+              maxLength="180"
+              placeholder="e.g. Review shoulder movement"
+            />
           </label>
           <small>Your therapist will confirm the request in their schedule.</small>
         </div>
@@ -161,7 +172,7 @@ export function Visit({ item, featured = false }) {
         <div className="detail">
           {item.reason}
           {item.address && <p>{item.address}</p>}
-          {item.kind === 'clinic' && <p>Movement Clinic, Demo Campus</p>}
+          {item.kind === 'clinic' && <p>Confirm the clinic location in Messages.</p>}
           {item.summary && (
             <p>
               <b>Session notes</b> · {item.summary}
@@ -236,7 +247,9 @@ export function StatusForm({ mode, item }) {
             <textarea required name="summary" maxLength="800" />
           </label>
         )}
-        {mode === 'cancel' && <p>This releases the time for both people and closes any open call.</p>}
+        {mode === 'cancel' && (
+          <p>This releases the time for both people and closes any open call.</p>
+        )}
       </Form>
     </Modal>
   )

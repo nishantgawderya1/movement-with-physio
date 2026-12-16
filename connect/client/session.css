@@ -1,0 +1,32 @@
+/* Keep call and plan actions within thumb reach on small displays. */
+/* Some Android WebViews report a zero dynamic viewport height after closing
+   the keyboard. The fixed dialog uses the containing block instead. */
+dialog[open] {
+  position: fixed;
+  max-height: calc(100% - 24px);
+  overflow-y: auto;
+}
+@media (max-width: 760px) {
+  .primary,
+  .secondary,
+  .icon,
+  .link,
+  aside button {
+    min-height: 44px;
+  }
+  .workspace {
+    padding-bottom: max(20px, env(safe-area-inset-bottom));
+  }
+  .workspace .page-title h1 {
+    overflow-wrap: anywhere;
+  }
+  .mobile .brand {
+    font-size: 0.94rem;
+  }
+}
+.panel[role='status'] {
+  max-width: 36rem;
+}
+.panel[role='status'] .secondary {
+  justify-self: start;
+}

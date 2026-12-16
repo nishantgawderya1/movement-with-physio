@@ -19,9 +19,11 @@ export async function api(action, payload = {}, token = sessionStorage.getItem('
       signal: AbortSignal.timeout(12000),
     })
   } catch {
-    throw new Error('Cannot reach the local server. Check that it is running, then retry.')
+    throw new Error('Cannot reach the server. Check your connection and try again.')
   }
-  const data = await res.json()
+  const data = await res
+    .json()
+    .catch(() => ({ error: 'The service did not respond. Please try again.' }))
   if (!res.ok) throw Object.assign(new Error(data.error), { status: res.status })
   return data
 }
@@ -120,7 +122,8 @@ export const zone = 'Asia/Kolkata'
 export const when = (t, opts = { day: 'numeric', month: 'short' }) =>
   new Date(t).toLocaleString('en-IN', { timeZone: zone, ...opts })
 export const dayKey = (t) => new Date(t + 19800000).toISOString().slice(0, 10)
-export const dayStart = (t = Date.now()) => Math.floor((t + 19800000) / 86400000) * 86400000 - 19800000
+export const dayStart = (t = Date.now()) =>
+  Math.floor((t + 19800000) / 86400000) * 86400000 - 19800000
 export const time = (t) => when(t, { hour: 'numeric', minute: '2-digit', hour12: true })
 export const longDate = (t) => when(t, { day: 'numeric', weekday: 'long', month: 'long' })
 export const fullDate = (t) =>

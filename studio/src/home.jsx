@@ -1,6 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, ChevronRight, Send } from 'lucide-react'
-import { useStudio, Avatar, Form, Modal, active, Empty, fullDate, BookButton, byPeer } from './common'
+import {
+  useStudio,
+  Avatar,
+  Form,
+  Modal,
+  active,
+  Empty,
+  fullDate,
+  BookButton,
+  byPeer,
+} from './common'
 import { Visit } from './appointments'
 import { completed, exercise, PlanList, Week } from './exercises'
 
@@ -10,7 +20,16 @@ function Sweep({ ratio }) {
       {Array.from({ length: 34 }, (_, i) => (
         <path
           key={i}
-          d={'M' + (40 + i * 3) + ' 226 Q' + (45 + i * 4) + ' ' + (36 + i * 3) + ' 252 ' + (4 + i * 4)}
+          d={
+            'M' +
+            (40 + i * 3) +
+            ' 226 Q' +
+            (45 + i * 4) +
+            ' ' +
+            (36 + i * 3) +
+            ' 252 ' +
+            (4 + i * 4)
+          }
           stroke={i % 5 === 0 ? '#dcf194' : '#9ed7b8'}
           strokeWidth={i % 5 === 0 ? 1.75 : 1}
           opacity={0.9 - i * 0.017}
@@ -59,7 +78,11 @@ export function PatientHome() {
       <section className="panel next">
         <div className="bar">
           <h2>Next appointment</h2>
-          <button className="icon" aria-label="View appointments" onClick={() => go('Appointments')}>
+          <button
+            className="icon"
+            aria-label="View appointments"
+            onClick={() => go('Appointments')}
+          >
             <ArrowRight />
           </button>
         </div>
@@ -152,7 +175,11 @@ export function TherapistHome() {
               <span>{exercise(r.exercise).name}</span>
               <small>
                 {fullDate(r.at)} ·{' '}
-                {r.source === 'sample' ? 'Example' : r.source === 'replay' ? 'Sample replay' : r.source}
+                {r.source === 'sample'
+                  ? 'Example'
+                  : r.source === 'replay'
+                    ? 'Sample replay'
+                    : r.source}
               </small>
             </button>
           ))}
@@ -177,7 +204,7 @@ export function Profile() {
         <div className="row">
           <Avatar name={data.user.name} />
           <div>
-            {data.user.email}
+            {data.user.username || data.user.email}
             <p>{patient ? 'Patient' : data.user.specialty}</p>
           </div>
         </div>
