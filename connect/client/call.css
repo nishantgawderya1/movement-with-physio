@@ -7,7 +7,7 @@
   position: relative;
   width: 100%;
   min-height: 165px;
-  height: min(55dvh, 455px);
+  height: min(calc(var(--viewport-height) * 0.55), 455px);
   background: #0e312b;
   border-radius: 12px;
 }
@@ -56,7 +56,7 @@
     grid-template-columns: 1fr 1fr;
   }
   .visit-screen {
-    height: clamp(165px, 100dvh - 340px, 59dvh);
+    height: clamp(165px, var(--viewport-height) - 340px, var(--viewport-height) * 0.59);
   }
   .visit-call {
     gap: 10px;
@@ -70,7 +70,7 @@
   }
   .visit-screen {
     grid-row: 1 / span 3;
-    height: max(200px, 85dvh - 86px);
+    height: max(200px, var(--viewport-height) * 0.85 - 86px);
   }
   .visit-controls {
     grid-template-columns: 1fr;

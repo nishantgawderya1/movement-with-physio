@@ -1,6 +1,14 @@
 import '../../studio/src/app.jsx'
 import './session.css'
 
+function measureViewport() {
+  const height = window.innerHeight || document.documentElement.clientHeight
+  if (height > 0) document.documentElement.style.setProperty('--viewport-height', height + 'px')
+}
+measureViewport()
+window.addEventListener('resize', measureViewport)
+window.addEventListener('pageshow', measureViewport)
+
 // Android delegates hardware back and pause to this same first-party page.
 window.stopMedia = () => {
   document
