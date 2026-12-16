@@ -17,7 +17,7 @@ async function main() {
     useWatchman: false,
   });
   const {code} = await Metro.runBuild(config, {
-    entry: 'index.js',
+    entry: process.argv[3] || 'index.js',
     dev: false,
     minify: false,
     platform: 'android',

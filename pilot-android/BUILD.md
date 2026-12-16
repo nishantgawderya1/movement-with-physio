@@ -54,3 +54,32 @@ adb shell am start -n com.mwp.pilot/.MainActivity
 ~~~
 
 Check both tabs, a booking and confirmation, a local two-role video test, a prescribed exercise, the model sample and camera permissions. Background the app to check camera release. Reopen it and check local persistence. Use a current WebView and a supported real device before relying on live camera performance. A verified artifact alone does not establish these runtime behaviors.
+
+## Movement Connect for two phones
+
+The optional Connect build uses a different application id, launcher name, entry point, native manager and signing key. It opens the root of one deployed HTTPS origin in a single WebView. Each person activates a separate invitation on their phone. The [Connect service](../connect/README.md) assigns the role, persists records and handles WebRTC signaling. The online APK has no bundled demo records, SQLite worker, local portal or model assets. The service hosts its own client and motion assets.
+
+In pilot-android, install dependencies using npm ci --ignore-scripts and configure the following process environment before building.
+
+| Name | Purpose |
+| --- | --- |
+| CONNECT_ORIGIN | Public deployed HTTPS origin, including the scheme and hostname. No path, query string, fragment, user name or password. A nondefault HTTPS port is supported. |
+| CONNECT_KEYSTORE | Absolute path outside the source tree to the private test signing keystore, alias movement-connect. |
+| CONNECT_KEYSTORE_PASSWORD | Matching store and key password, supplied privately to the build process. |
+
+The Gradle flag is required. Omitting it produces the original offline Movement Pilot. Keep the origin stable, because changing the origin requires a new APK.
+
+~~~powershell
+gradle "-Pconnect=true" --max-workers=2 --no-daemon :app:assembleRelease :app:bundleRelease
+python scripts/verify.py --connect app/build/connect/outputs/apk/release/app-release.apk
+python scripts/verify.py --connect app/build/connect/outputs/bundle/release/app-release.aab
+~~~
+
+The checks compare the compiled origin to CONNECT_ORIGIN, verify the native and JavaScript entry points, and reject bundled offline portal files. Rehearse a cold start with and without connectivity. Test retry, signing into two distinct roles, a booking, both camera and microphone permissions, hang-up, returning from the background and the Android Back gesture. The host page should expose window.dismissTop() to return true after handling Back and window.stopMedia() to stop active media on pause. Keep the WebView updated and use synthetic records while testing.
+
+The native origin checks can run without a device or credentials.
+
+~~~powershell
+javac -d app/build/connect-tests app/src/connect/java/com/mwp/connect/TrustedOrigin.java tests/TrustedOriginTest.java
+java -cp app/build/connect-tests com.mwp.connect.TrustedOriginTest
+~~~
