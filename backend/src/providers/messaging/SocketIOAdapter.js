@@ -64,7 +64,11 @@ class SocketIOAdapter extends MessagingProvider {
       logger.warn({ event: 'SOCKETIO_NOT_READY', action: 'emitToRoomOnNamespace' });
       return;
     }
-    this.io.of(namespace).to(roomId).emit(event, data);
+    const channel = this.io.of(namespace);
+    channel.to(roomId).emit(event, data);
+    if (namespace === '/video' && event === 'call_ended') {
+      channel.in(roomId).socketsLeave(roomId);
+    }
   }
 
   /**

@@ -6,7 +6,7 @@ const http = require('http');
 const { Server: SocketServer } = require('socket.io');
 const { createAdapter } = require('@socket.io/redis-adapter');
 
-const { connect: connectDB, disconnect: disconnectDB } = require('./config/database');
+const { connect: connectDB, disconnect: disconnectDB, waitForIndexes } = require('./config/database');
 const { getClient: getRedis, disconnect: disconnectRedis } = require('./config/redis');
 const { init: initContainer, container } = require('./container');
 const createApp = require('./app');
@@ -104,6 +104,8 @@ async function bootstrap() {
   // 7. Register plugins (async). MUST come before mountFinalHandlers so
   // plugin routes are registered ahead of the 404 catch-all.
   await app._pluginManager.registerAll(app, container);
+  // Plugins may have registered additional Mongoose models after connection.
+  await waitForIndexes();
   mountFinalHandlers(app);
 
   // 8. Cache warming — pre-populate frequently accessed caches

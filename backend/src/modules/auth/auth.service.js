@@ -1,5 +1,7 @@
 'use strict';
 
+const { randomInt, createHmac } = require('node:crypto');
+const ApiError = require('../../core/utils/ApiError');
 const User = require('../../models/User.model');
 const OTP = require('../../models/OTP.model');
 const OnboardingDraft = require('../../models/OnboardingDraft.model');
@@ -16,7 +18,20 @@ const OTP_LOCK_SECONDS = 15 * 60; // 15 minutes lockout
  * Generate a 6-digit OTP code.
  */
 function generateOTP() {
-  return String(Math.floor(100000 + Math.random() * 900000));
+  return String(randomInt(100000, 1000000));
+}
+
+function otpDigest(...values) {
+  return createHmac('sha256', process.env.FIELD_ENCRYPTION_KEY)
+    .update(JSON.stringify(['mwp-sms-v1', ...values])).digest('hex');
+}
+
+function assertRole(existing, role) {
+  if (existing.role !== role) {
+    throw new ApiError(409, 'This account is registered in the other app. Use a different email.', {
+      code: 'ACCOUNT_ROLE_MISMATCH',
+    });
+  }
 }
 
 /**
@@ -24,11 +39,12 @@ function generateOTP() {
  * @param {string} phone - normalized phone number
  * @param {object} smsProvider - SMSProvider adapter
  */
-async function sendOTP(phone, smsProvider) {
+async function sendOTP(phone, smsProvider, userId) {
   const redis = getClient(process.env.REDIS_URL);
+  const identifier = otpDigest(userId, phone);
 
   // Check if locked (brute force protection)
-  const lockKey = `otp:lock:${phone}`;
+  const lockKey = `otp:lock:${identifier}`;
   const locked = await redis.get(lockKey);
   if (locked) {
     const ttl = await redis.ttl(lockKey);
@@ -43,9 +59,9 @@ async function sendOTP(phone, smsProvider) {
 
   // Upsert: one active OTP per identifier
   await OTP.findOneAndUpdate(
-    { identifier: phone },
-    { code, expiresAt },
-    { upsert: true, new: true }
+    { identifier },
+    { code: otpDigest(identifier, code), expiresAt },
+    { upsert: true, returnDocument: 'after' }
   );
 
   // Send via SMS provider
@@ -59,11 +75,12 @@ async function sendOTP(phone, smsProvider) {
  * @param {string} code
  * @returns {Promise<void>}
  */
-async function verifyOTP(phone, code) {
+async function verifyOTP(phone, code, userId) {
   const redis = getClient(process.env.REDIS_URL);
+  const identifier = otpDigest(userId, phone);
 
   // Check lock
-  const lockKey = `otp:lock:${phone}`;
+  const lockKey = `otp:lock:${identifier}`;
   const locked = await redis.get(lockKey);
   if (locked) {
     const err = new Error('Account temporarily locked due to too many failed attempts');
@@ -71,11 +88,13 @@ async function verifyOTP(phone, code) {
     throw err;
   }
 
-  const record = await OTP.findOne({ identifier: phone });
-
-  if (!record || record.code !== code) {
+  // Atomically consume to prevent two simultaneous successful checks.
+  const record = await OTP.findOneAndDelete({
+    identifier, code: otpDigest(identifier, code), expiresAt: { $gt: new Date() },
+  });
+  if (!record) {
     // Increment attempt counter in Redis
-    const attemptsKey = `otp:attempts:${phone}`;
+    const attemptsKey = `otp:attempts:${identifier}`;
     const attempts = await redis.incr(attemptsKey);
     await redis.expire(attemptsKey, REDIS_TTL.OTP_ATTEMPTS);
 
@@ -94,46 +113,8 @@ async function verifyOTP(phone, code) {
     throw err;
   }
 
-  // Check expiry
-  if (new Date() > record.expiresAt) {
-    const err = new Error('OTP has expired');
-    err.statusCode = 400;
-    throw err;
-  }
-
-  // Clear attempts and delete used OTP
-  const attemptsKey = `otp:attempts:${phone}`;
-  await redis.del(attemptsKey, lockKey);
-  await OTP.deleteOne({ identifier: phone });
-
+  await redis.del('otp:attempts:' + identifier, lockKey);
   logger.info({ event: 'OTP_VERIFIED', phone: phone.slice(-4).padStart(phone.length, '*') });
-}
-
-/**
- * Get or create a user record after OTP verification.
- * @param {string} phone
- * @param {string} clerkId
- * @returns {Promise<{ user: object, isNew: boolean }>}
- */
-async function getOrCreateUser(phone, clerkId, email) {
-  let user = await User.findOne({ $or: [{ clerkId }, { phone }] });
-  let isNew = false;
-
-  if (!user) {
-    user = await User.create({
-      clerkId,
-      phone,
-      email: email || `${clerkId}@clerk.placeholder`,
-      role: 'patient',
-    });
-    isNew = true;
-    logger.info({ event: 'USER_CREATED', userId: user._id });
-  } else if (!user.clerkId) {
-    user.clerkId = clerkId;
-    await user.save();
-  }
-
-  return { user, isNew };
 }
 
 /**
@@ -143,7 +124,7 @@ async function saveOnboardingDraft(userId, step, data) {
   return OnboardingDraft.findOneAndUpdate(
     { userId },
     { step, data, expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) },
-    { upsert: true, new: true }
+    { upsert: true, returnDocument: 'after' }
   );
 }
 
@@ -167,14 +148,7 @@ async function initUser({ clerkId, role, name, onboardingCompleted, authProvider
   const existing = await User.findOne({ clerkId }).lean();
 
   if (existing) {
-    if (existing.role !== role) {
-      const err = new Error(
-        `This account is already registered as a ${existing.role}. ` +
-        `Sign in with a different email to use the ${role} app.`
-      );
-      err.statusCode = 409;
-      throw err;
-    }
+    assertRole(existing, role);
     // Backfill fields when the caller provides them and the existing doc
     // is missing them — saves users from re-onboarding.
     const updates = {};
@@ -193,12 +167,13 @@ async function initUser({ clerkId, role, name, onboardingCompleted, authProvider
     return { user: existing, isNew: false };
   }
 
-  // First-time provisioning. Pull email from Clerk (always available) and
-  // fall back to Clerk's stored name when the app didn't pass one.
-  const clerkUser = await authProvider.getUser(clerkId).catch(() => null);
-  const email = clerkUser?.emailAddresses?.[0]?.emailAddress;
+  // Only the verified primary email can anchor first-time enrollment.
+  const clerkUser = await authProvider.getUser(clerkId);
+  const email = clerkUser?.emailAddresses?.find((address) =>
+    address.id === clerkUser.primaryEmailAddressId && address.verification?.status === 'verified'
+  )?.emailAddress;
   if (!email) {
-    const err = new Error('Cannot provision user: no email on Clerk account');
+    const err = new Error('Verify your primary email before signing in');
     err.statusCode = 400;
     throw err;
   }
@@ -219,21 +194,12 @@ async function initUser({ clerkId, role, name, onboardingCompleted, authProvider
     return { user: user.toObject(), isNew: true };
   } catch (err) {
     if (err && err.code === 11000) {
-      // Race recovery: a concurrent writer (Clerk user.created webhook or
-      // another /me/init) inserted a User with the same clerkId between the
-      // findOne above and this create. Re-resolve and return that doc as
-      // isNew:false — the caller is the same Clerk identity, so handing
-      // back the raced doc is the correct semantic. If the racing doc is
-      // somehow soft-deleted (production never produces this; the webhook
-      // writes active), the soft-delete pre-hook excludes it, recovery
-      // misses, and we rethrow — the global error handler then maps to a
-      // clean 409 DUPLICATE_KEY rather than a raw 500.
-      if (err.keyPattern && err.keyPattern.clerkId) {
-        const raced = await User.findOne({ clerkId }).lean();
-        if (raced) {
-          logger.info({ event: 'AUTH_ME_INIT_RACE_RECOVERED', clerkId });
-          return { user: raced, isNew: false };
-        }
+      // Both email and clerkId can collide. Recover only the same Clerk
+      // identity and recheck the role, regardless of which index won.
+      const raced = await User.findOne({ clerkId }).lean();
+      if (raced) {
+        assertRole(raced, role);
+        return { user: raced, isNew: false };
       }
       // Email is held by another User — possibly soft-deleted, since the
       // unique email index is enforced at the Mongo layer and doesn't honor
@@ -251,4 +217,4 @@ async function initUser({ clerkId, role, name, onboardingCompleted, authProvider
   }
 }
 
-module.exports = { sendOTP, verifyOTP, getOrCreateUser, saveOnboardingDraft, initUser };
+module.exports = { sendOTP, verifyOTP, saveOnboardingDraft, initUser };

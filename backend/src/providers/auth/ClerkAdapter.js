@@ -25,13 +25,11 @@ class ClerkAdapter extends AuthProvider {
    * Verify a Clerk session JWT and return the canonical user shape used by
    * downstream middleware.
    *
-   * The JWT's `sub` claim is the Clerk user id (e.g. "user_2a..."). After
-   * verifying signature + expiry we fetch the full user record from Clerk
-   * to derive email + role (role is best-effort from public/private
-   * metadata; authMiddleware enriches this further from the Mongo User doc).
+   * Clerk authenticates the subject. The API and socket middleware both
+   * resolve roles from an active MongoDB account in resolveSession.
    *
    * @param {string} token - the Clerk session JWT from the Authorization header
-   * @returns {Promise<{ id: string, email: string, role: string }>}
+   * @returns {Promise<{ id: string, email?: string }>}
    */
   async verifyToken(token) {
     try {
@@ -41,16 +39,13 @@ class ClerkAdapter extends AuthProvider {
 
       const user = await this.clerk.users.getUser(userId);
 
-      const role =
-        user.publicMetadata?.role ||
-        user.privateMetadata?.role ||
-        'patient';
-
-      const email = user.emailAddresses?.[0]?.emailAddress || '';
-
-      return { id: userId, email, role };
+      if (user.banned || user.locked) throw new Error('Account unavailable');
+      const email = user.emailAddresses?.find((entry) =>
+        entry.id === user.primaryEmailAddressId && entry.verification?.status === 'verified'
+      )?.emailAddress;
+      return { id: userId, email };
     } catch (err) {
-      logger.warn({ event: 'CLERK_TOKEN_INVALID', err: err.message });
+      logger.warn({ event: 'CLERK_TOKEN_INVALID' });
       throw new Error('Invalid session token');
     }
   }

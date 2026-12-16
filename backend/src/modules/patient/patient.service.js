@@ -9,20 +9,10 @@ const paginate = require('../../core/utils/paginator');
 const { REDIS_TTL } = require('../../core/utils/constants');
 const logger = require('../../core/utils/logger');
 
-/**
- * Get patient profile (with Redis cache).
- * @param {string} clerkId
- */
+// Hydrate encrypted fields on a direct, self-scoped read. Plaintext phone
+// numbers and push tokens do not belong in the shared profile cache.
 async function getProfile(clerkId) {
-  const cacheKey = `patient:profile:${clerkId}`;
-  const cached = await cacheManager.get(cacheKey);
-  if (cached) return cached;
-
-  const user = await User.findOne({ clerkId, role: 'patient' }).lean();
-  if (!user) return null;
-
-  await cacheManager.set(cacheKey, user, REDIS_TTL.USER_PROFILE);
-  return user;
+  return User.findOne({ clerkId, role: 'patient' }).select('-fcmToken');
 }
 
 /**
@@ -34,8 +24,8 @@ async function updateProfile(clerkId, updates) {
   const user = await User.findOneAndUpdate(
     { clerkId, role: 'patient' },
     updates,
-    { new: true, runValidators: true }
-  ).lean();
+    { returnDocument: 'after', runValidators: true }
+  ).select('-fcmToken');
 
   if (user) {
     await cacheManager.invalidate(`patient:profile:${clerkId}`);
@@ -50,14 +40,15 @@ async function updateProfile(clerkId, updates) {
  */
 async function completeOnboarding(clerkId, profileData) {
   const user = await User.findOneAndUpdate(
-    { clerkId },
+    { clerkId, role: 'patient' },
     { ...profileData, onboardingCompleted: true },
-    { new: true, upsert: false }
-  );
+    { returnDocument: 'after', upsert: false, runValidators: true }
+  ).select('-fcmToken');
 
   if (!user) throw Object.assign(new Error('User not found'), { statusCode: 404 });
 
   await cacheManager.invalidate(`patient:profile:${clerkId}`);
+  await cacheManager.invalidate('patient:dashboard:' + clerkId);
   logger.info({ event: 'PATIENT_ONBOARDING_COMPLETE', userId: user._id });
   return user;
 }
@@ -96,7 +87,7 @@ async function getDashboard(clerkId) {
 
     TrackingSession.countDocuments({
       patientId: user._id,
-      status: 'active',
+      status: 'in_progress',
     }),
   ]);
 

@@ -10,7 +10,7 @@ const { VIDEO_CALL_STATUS, ROLES } = require('../../../core/utils/constants');
 // and the 403 path does NOT.
 const emitted = [];
 const mockMessaging = {
-  emitToRoom: (room, event, payload) => emitted.push({ room, event, payload }),
+  emitToRoomOnNamespace: (namespace, room, event, payload) => emitted.push({ namespace, room, event, payload }),
 };
 
 const videoServiceFactory = require('../video.service');
@@ -86,7 +86,7 @@ describe('video endCall — participant gating (REST + service backstop)', () =>
     expect(ended.status).toBe(VIDEO_CALL_STATUS.ENDED);
     expect(ended.endedAt).toBeInstanceOf(Date);
     expect(emitted).toEqual([
-      { room: `call:${call._id}`, event: 'call_ended', payload: { callId: call._id, endedBy: String(alice._id) } },
+      { namespace: '/video', room: `call:${call._id}`, event: 'call_ended', payload: { callId: call._id, endedBy: String(alice._id) } },
     ]);
   });
 
@@ -105,7 +105,7 @@ describe('video endCall — participant gating (REST + service backstop)', () =>
     expect(ended.status).toBe(VIDEO_CALL_STATUS.ENDED);
     // joinState not mutated when no user provided
     expect(emitted).toEqual([
-      { room: `call:${call._id}`, event: 'call_ended', payload: { callId: call._id, endedBy: null } },
+      { namespace: '/video', room: `call:${call._id}`, event: 'call_ended', payload: { callId: call._id, endedBy: null } },
     ]);
   });
 

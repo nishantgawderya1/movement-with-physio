@@ -26,8 +26,7 @@ const UserSchema = new mongoose.Schema(
     // Single-token storage. Multi-device push (fcmTokens array) is tracked
     // as a separate followup — would touch notificationWorker, dataPrivacyService,
     // and every push path. Out of scope for proposals MVP.
-    // Plaintext (consistent with clerkId severity class). See Phase 3A
-    // encryption policy: only `phone` is encrypted via fieldCryptoPlugin below.
+    // Plaintext (consistent with clerkId severity class).
     fcmToken: { type: String, default: null },
 
     // Therapist-specific fields (null for patients/admins)
@@ -40,6 +39,8 @@ const UserSchema = new mongoose.Schema(
     availableNow: { type: Boolean, default: false, index: true },
     availableNowSince: { type: Date, default: null },
 
+    // Never include intake answers in default queries or profile caches.
+    medicalHistory: { type: String, select: false },
     // Patient-specific
     onboardingCompleted: { type: Boolean, default: false },
 
@@ -70,7 +71,7 @@ UserSchema.plugin(softDeletePlugin);
 // `mongoose-field-encryption` which was incompatible with Mongoose 8.x
 // (called `this.update()` — removed in v8). Requires FIELD_ENCRYPTION_KEY
 // env var (32-byte hex / 64 hex chars), validated at boot in config/env.js.
-UserSchema.plugin(fieldCryptoPlugin, { fields: ['phone'] });
+UserSchema.plugin(fieldCryptoPlugin, { fields: ['phone', 'medicalHistory'] });
 
 // Compound index for therapist search (email + clerkId indexes are already defined in schema field defs)
 UserSchema.index({ role: 1, specialty: 1, rating: -1, isVerified: 1 });

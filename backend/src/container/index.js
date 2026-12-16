@@ -82,6 +82,7 @@ async function init(redis) {
     container.email = new ResendAdapter({
       apiKey: env.RESEND_API_KEY,
       from: env.EMAIL_FROM,
+      fromName: env.EMAIL_FROM_NAME,
     });
     logger.info({ event: 'DI_PROVIDER', service: 'email', adapter: 'resend' });
   }

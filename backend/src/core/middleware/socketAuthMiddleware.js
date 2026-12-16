@@ -1,6 +1,7 @@
 'use strict';
 
 const { v4: uuidv4 } = require('uuid');
+const { resolveSession } = require('../utils/resolveSession');
 const logger = require('../utils/logger');
 
 /**
@@ -23,7 +24,8 @@ function socketAuthMiddleware(authProvider) {
     }
 
     try {
-      const user = await authProvider.verifyToken(token);
+      const user = await resolveSession(await authProvider.verifyToken(token));
+      if (!user) return next(new Error('Unauthorized'));
       socket.data.user = user;
       socket.data.correlationId = socket.handshake.auth?.correlationId || uuidv4();
       logger.info({

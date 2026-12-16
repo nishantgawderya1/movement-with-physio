@@ -14,10 +14,18 @@ let queue = null;
  */
 function getBullMQConnection(redisUrl) {
   const url = new URL(redisUrl || 'redis://redis:6379');
+  const database = url.pathname.slice(1);
+  if (!['redis:', 'rediss:'].includes(url.protocol) || !url.hostname ||
+      !/^\d*$/.test(database) || url.search || url.hash) {
+    throw new Error('Invalid REDIS_URL');
+  }
   return {
-    host: url.hostname,
+    host: url.hostname.replace(/^\[|\]$/g, ''),
     port: Number(url.port) || 6379,
-    password: url.password || undefined,
+    username: decodeURIComponent(url.username) || undefined,
+    password: decodeURIComponent(url.password) || undefined,
+    db: Number(database),
+    ...(url.protocol === 'rediss:' ? { tls: {} } : {}),
     maxRetriesPerRequest: null,
     enableReadyCheck: false,
   };

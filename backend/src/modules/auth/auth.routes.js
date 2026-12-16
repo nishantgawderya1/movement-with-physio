@@ -5,7 +5,7 @@ const controller = require('./auth.controller');
 const { authLimiter } = require('../../core/middleware/rateLimiter');
 const authMiddleware = require('../../core/middleware/authMiddleware');
 const validate = require('../../core/middleware/validate');
-const { sendOTPSchema, verifyOTPSchema, initMeSchema, emailStatusSchema } = require('./auth.validation');
+const { sendOTPSchema, verifyOTPSchema, initMeSchema } = require('./auth.validation');
 
 const router = Router();
 
@@ -14,6 +14,8 @@ const router = Router();
  * /api/v1/auth/send-otp:
  *   post:
  *     tags: [Auth]
+ *     security:
+ *       - BearerAuth: []
  *     summary: Send OTP to phone number
  *     requestBody:
  *       required: true
@@ -32,16 +34,18 @@ const router = Router();
  *       429:
  *         description: Too many requests (brute force locked)
  */
-router.post('/send-otp', authLimiter, validate(sendOTPSchema), controller.sendOTP);
+router.post('/send-otp', authMiddleware, authLimiter, validate(sendOTPSchema), controller.sendOTP);
 
 /**
  * @openapi
  * /api/v1/auth/verify-otp:
  *   post:
  *     tags: [Auth]
- *     summary: Verify OTP and return user profile
+ *     security:
+ *       - BearerAuth: []
+ *     summary: Verify and save a phone number
  */
-router.post('/verify-otp', authLimiter, validate(verifyOTPSchema), controller.verifyOTP);
+router.post('/verify-otp', authMiddleware, authLimiter, validate(verifyOTPSchema), controller.verifyOTP);
 
 /**
  * @openapi
@@ -70,20 +74,7 @@ router.post('/verify-otp', authLimiter, validate(verifyOTPSchema), controller.ve
  *       409:
  *         description: Existing account has a different role
  */
-router.post('/me/init', authMiddleware, validate(initMeSchema), controller.initMe);
-
-/**
- * @openapi
- * /api/v1/auth/email-status:
- *   post:
- *     tags: [Auth]
- *     summary: Pre-flight check — is this email available for the calling app's role?
- *     description: |
- *       Public endpoint used by both apps before kicking off Clerk OTP, so we
- *       can block "this email is registered in the other app" before the user
- *       ever enters a Clerk session.
- */
-router.post('/email-status', authLimiter, validate(emailStatusSchema), controller.emailStatus);
+router.post('/me/init', authMiddleware.requireIdentity, validate(initMeSchema), controller.initMe);
 
 /**
  * @openapi
@@ -94,7 +85,7 @@ router.post('/email-status', authLimiter, validate(emailStatusSchema), controlle
  *     security:
  *       - BearerAuth: []
  */
-router.get('/profile', authMiddleware, controller.getProfile);
+router.get('/profile', authMiddleware.allowPending, controller.getProfile);
 
 /**
  * @openapi
@@ -105,7 +96,7 @@ router.get('/profile', authMiddleware, controller.getProfile);
  *     security:
  *       - BearerAuth: []
  */
-router.delete('/profile', authMiddleware, controller.deleteAccount);
+router.delete('/profile', authMiddleware.allowPending, controller.deleteAccount);
 
 /**
  * @openapi

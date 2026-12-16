@@ -9,17 +9,11 @@ const chatValidation = require('./chat.validation');
 const PluginBase = require('../../core/plugins/PluginBase');
 const auditLog = require('../../core/middleware/auditLog');
 const logger = require('../../core/utils/logger');
-const {
-  resolveMongoUserIdForSocket,
-  forgetSocketIdentity,
-} = require('../../core/utils/socketIdentity');
-
 class ChatPlugin extends PluginBase {
   get name() { return 'chat'; }
   get version() { return '1.0.0'; }
 
   async register(app, container) {
-    const controller = createController(container);
     const chatService = require('./chat.service')(container);
     // Expose the namespace-injected singleton so other modules (e.g. the
     // cancel→chat hook in booking.service.cancelBooking) reach THIS instance
@@ -27,6 +21,7 @@ class ChatPlugin extends PluginBase {
     // null namespace and emit on the default ns, breaking live /chat delivery.
     // setNamespace (below, in setupSocketHandlers) mutates this same instance.
     container.chat = chatService;
+    const controller = createController(container);
     const router = Router();
 
     // REST Routes
@@ -61,31 +56,30 @@ class ChatPlugin extends PluginBase {
     // that are actually connected to `/chat`, not the default namespace.
     chatService.setNamespace(chatNamespace);
 
-    chatNamespace.on('connection', async (socket) => {
-      const clerkId = socket.data.user?.id;
-      if (!clerkId) return;
-
-      let mongoUserId;
-      try {
-        mongoUserId = await resolveMongoUserIdForSocket(socket);
-      } catch (err) {
-        logger.warn({ event: 'CHAT_SOCKET_NO_PROFILE', clerkId, err: err.message });
-        socket.disconnect(true);
-        return;
-      }
-
-      logger.info({ event: 'CHAT_SOCKET_CONNECTED', userId: mongoUserId, socketId: socket.id });
-
-      socket.on('join_room', ({ roomId }) => {
-        socket.join(roomId);
-        logger.info({ event: 'CHAT_JOIN_ROOM', userId: mongoUserId, roomId });
+    chatNamespace.on('connection', (socket) => {
+      const mongoUserId = socket.data.user.mongoId;
+      socket.join('user:' + mongoUserId);
+      socket.on('join_room', async (payload) => {
+        const roomId = payload?.roomId;
+        if (typeof roomId !== 'string' || !/^[0-9a-f]{24}$/.test(roomId)) return;
+        try {
+          await chatService.getRoom(roomId, mongoUserId);
+          if (socket.connected) await socket.join(roomId);
+        } catch {
+          socket.emit('error', { code: 'CHAT_ROOM_NOT_FOUND', message: 'Room unavailable' });
+        }
       });
 
-      socket.on('typing', ({ roomId, isTyping }) => {
-        socket.to(roomId).emit('typing', { roomId, userId: mongoUserId, isTyping });
+      socket.on('typing', (payload) => {
+        const roomId = payload?.roomId;
+        if (typeof roomId === 'string' && socket.rooms.has(roomId)) {
+          socket.to(roomId).emit('typing', { roomId, userId: mongoUserId, isTyping: !!payload.isTyping });
+        }
       });
 
-      socket.on('send_message', async ({ roomId, text }) => {
+      socket.on('send_message', async (payload) => {
+        const { roomId, text } = payload || {};
+        if (typeof roomId !== 'string' || typeof text !== 'string' || !text.trim() || text.length > 5000) return;
         try {
           await chatService.sendMessage(roomId, mongoUserId, text);
         } catch (err) {
@@ -93,7 +87,9 @@ class ChatPlugin extends PluginBase {
         }
       });
 
-      socket.on('mark_read', async ({ roomId }) => {
+      socket.on('mark_read', async (payload) => {
+        const roomId = payload?.roomId;
+        if (typeof roomId !== 'string') return;
         try {
           await chatService.markRead(roomId, mongoUserId);
           socket.to(roomId).emit('read_by', { roomId, userId: mongoUserId });
@@ -103,7 +99,6 @@ class ChatPlugin extends PluginBase {
       });
 
       socket.on('disconnect', () => {
-        forgetSocketIdentity(clerkId);
         logger.info({ event: 'CHAT_SOCKET_DISCONNECTED', userId: mongoUserId, socketId: socket.id });
       });
     });

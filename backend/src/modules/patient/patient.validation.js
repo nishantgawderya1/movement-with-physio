@@ -20,7 +20,7 @@ const updateProfile = Joi.object({
 
 const completeOnboarding = Joi.object({
   name: Joi.string().trim().min(1).max(100).required(),
-  phone: Joi.string().trim().pattern(/^\+?[1-9]\d{6,14}$/).required(),
+  phone: Joi.string().trim().pattern(/^\+?[1-9]\d{6,14}$/),
   dateOfBirth: Joi.date().iso().max('now'),
   gender: Joi.string().valid('male', 'female', 'other', 'prefer_not_to_say'),
   medicalHistory: Joi.string().max(5000),

@@ -1,6 +1,7 @@
 'use strict';
 
 const { connect, close, clearDb } = require('../../../../tests/setup');
+const Booking = require('../../../models/Booking.model');
 const User = require('../../../models/User.model');
 const { VIDEO_CALL_STATUS, ROLES } = require('../../../core/utils/constants');
 
@@ -61,8 +62,11 @@ describe('video controller — responseHelper signature regression (S-followup-3
   // signature contract.
 
   test('createCall: returns 201 with { success: true, data: <call> } envelope', async () => {
+    await Booking.create({
+      therapistId: alice._id, patientId: bob._id, status: 'confirmed', slotStart: new Date(),
+    });
     const req = {
-      user: { id: String(alice._id) },
+      user: { id: alice.clerkId, mongoId: String(alice._id) },
       body: { participantIds: [String(bob._id)] },
     };
     const { status, body } = await runController(controller.createCall, req);

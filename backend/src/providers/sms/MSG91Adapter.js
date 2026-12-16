@@ -36,11 +36,11 @@ class MSG91Adapter extends SMSProvider {
 
     const body = await res.json();
     if (!res.ok || body.type === 'error') {
-      logger.error({ event: 'MSG91_SEND_FAILED', mobile, body });
+      logger.error({ event: 'MSG91_SEND_FAILED', status: res.status });
       throw new Error(`MSG91 error: ${body.message || 'unknown'}`);
     }
 
-    logger.info({ event: 'MSG91_SENT', mobile });
+    logger.info({ event: 'MSG91_SENT' });
   }
 }
 

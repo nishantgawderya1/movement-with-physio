@@ -22,7 +22,7 @@ class ProgressPlugin extends PluginBase {
     // patient's progress is served by the separate therapist sub-router
     // below, gated on the booking relationship.
     const patientRouter = Router();
-    patientRouter.use(authMiddleware);
+    patientRouter.use(authMiddleware, rbac(ROLES.PATIENT));
 
     /**
      * @openapi

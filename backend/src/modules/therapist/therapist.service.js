@@ -9,19 +9,10 @@ const ApiError = require('../../core/utils/ApiError');
 const { REDIS_TTL } = require('../../core/utils/constants');
 const logger = require('../../core/utils/logger');
 
-/**
- * Get therapist profile (with Redis cache).
- */
+// Hydrate encrypted fields on a direct, self-scoped read. Plaintext phone
+// numbers and push tokens do not belong in the shared profile cache.
 async function getProfile(clerkId) {
-  const cacheKey = `therapist:profile:${clerkId}`;
-  const cached = await cacheManager.get(cacheKey);
-  if (cached) return cached;
-
-  const user = await User.findOne({ clerkId, role: 'therapist' }).lean();
-  if (!user) return null;
-
-  await cacheManager.set(cacheKey, user, REDIS_TTL.USER_PROFILE);
-  return user;
+  return User.findOne({ clerkId, role: 'therapist' }).select('-fcmToken');
 }
 
 /**
@@ -31,8 +22,8 @@ async function updateProfile(clerkId, updates) {
   const user = await User.findOneAndUpdate(
     { clerkId, role: 'therapist' },
     updates,
-    { new: true, runValidators: true }
-  ).lean();
+    { returnDocument: 'after', runValidators: true }
+  ).select('-fcmToken');
 
   if (user) {
     await cacheManager.invalidate(`therapist:profile:${clerkId}`);
@@ -44,27 +35,25 @@ async function updateProfile(clerkId, updates) {
  * List all verified therapists (paginated).
  * @param {{ specialty?: string, cursor?: string, limit?: number }} filters
  */
-async function listTherapists({ specialty, cursor, limit, includeUnverified } = {}) {
-  const query = { role: 'therapist' };
-  if (!includeUnverified) query.isVerified = true;
+async function listTherapists({ specialty, cursor, limit } = {}) {
+  const query = { role: 'therapist', isVerified: true };
   if (specialty) query.specialty = specialty;
 
   return paginate(User, query, {
     cursor,
     limit,
     sort: { rating: -1, _id: -1 },
-    select: 'name email specialty rating isVerified createdAt',
+    select: 'name specialty rating isVerified createdAt',
   });
 }
 
 /**
  * Search therapists by specialty, rating, verified status.
  */
-async function searchTherapists({ specialty, minRating, verified, cursor, limit } = {}) {
-  const query = { role: 'therapist' };
-  if (specialty) query.specialty = { $regex: specialty, $options: 'i' };
+async function searchTherapists({ specialty, minRating, cursor, limit } = {}) {
+  const query = { role: 'therapist', isVerified: true };
+  if (specialty) query.specialty = { $regex: specialty.replace(/[.*+?^$()|[\]\\]/g, '\\$&'), $options: 'i' };
   if (minRating) query.rating = { $gte: minRating };
-  if (verified !== undefined) query.isVerified = verified;
 
   return paginate(User, query, {
     cursor,
@@ -77,24 +66,16 @@ async function searchTherapists({ specialty, minRating, verified, cursor, limit 
 /**
  * Get therapist's clients — patients with confirmed/completed bookings.
  */
-async function getClients(clerkId, { cursor, limit, includeAll } = {}) {
+async function getClients(clerkId, { cursor, limit } = {}) {
   const therapist = await User.findOne({ clerkId, role: 'therapist' }).lean();
   if (!therapist) return { data: [], pagination: { hasNext: false, cursor: null } };
 
-  // Build the patient filter. By default, only patients with a
-  // confirmed/completed booking with this therapist. When includeAll is set
-  // (used by the chat "new conversation" picker), return every patient so
-  // the therapist can start a thread without a prior booking.
-  let filter;
-  if (includeAll) {
-    filter = { role: 'patient' };
-  } else {
-    const patientIds = await Booking.distinct('patientId', {
-      therapistId: therapist._id,
-      status: { $in: ['confirmed', 'completed'] },
-    });
-    filter = { _id: { $in: patientIds }, role: 'patient' };
-  }
+  const patientIds = await Booking.distinct('patientId', {
+    therapistId: therapist._id,
+    status: { $in: ['confirmed', 'completed'] },
+    isDeleted: { $ne: true },
+  });
+  const filter = { _id: { $in: patientIds }, role: 'patient' };
 
   return paginate(User, filter, {
     cursor,
@@ -132,7 +113,7 @@ async function updateAvailability(clerkId, payload) {
   const doc = await Availability.findOneAndUpdate(
     { therapistId: therapist._id },
     { $set: { windows: payload.windows, timezone } },
-    { upsert: true, new: true, setDefaultsOnInsert: true, runValidators: true }
+    { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true, runValidators: true }
   ).lean();
 
   const { invalidateSlotsCache } = require('../booking/booking.service');
@@ -204,7 +185,7 @@ async function setInstantAvailability(clerkId, availableNow) {
   const user = await User.findOneAndUpdate(
     { clerkId, role: 'therapist' },
     update,
-    { new: true, runValidators: true }
+    { returnDocument: 'after', runValidators: true }
   ).select('availableNow availableNowSince').lean();
 
   if (!user) {
@@ -228,10 +209,10 @@ async function setInstantAvailability(clerkId, availableNow) {
  * Admin: verify a therapist.
  */
 async function verifyTherapist(therapistId) {
-  const therapist = await User.findByIdAndUpdate(
-    therapistId,
+  const therapist = await User.findOneAndUpdate(
+    { _id: therapistId, role: 'therapist' },
     { isVerified: true, verifiedAt: new Date() },
-    { new: true }
+    { returnDocument: 'after' }
   );
 
   if (!therapist) throw Object.assign(new Error('Therapist not found'), { statusCode: 404 });

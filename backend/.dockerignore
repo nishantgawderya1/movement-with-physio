@@ -1,0 +1,9 @@
+node_modules/
+graphify-out/
+coverage/
+storage/
+.env
+.env.*
+*.log
+*.pem
+*.key

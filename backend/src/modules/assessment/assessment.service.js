@@ -245,7 +245,7 @@ async function completeAssessment(assessmentId, { painScore, notes }) {
       painScore: painScore ?? null,
       notes: notes || null,
     },
-    { new: true }
+    { returnDocument: 'after' }
   );
   if (!assessment) {
     throw Object.assign(new Error('Assessment not found'), {
@@ -475,7 +475,7 @@ async function completeTrackingSession(sessionId, { exercises, painScoreAfter, n
       status: 'completed',
       completedAt: new Date(),
     },
-    { new: true }
+    { returnDocument: 'after' }
   );
   // Race-tolerant 404 — between the read and the write, the session
   // could be soft-deleted or removed by another process.

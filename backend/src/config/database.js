@@ -12,7 +12,7 @@ async function connectWithRetry(uri, attempt = 1) {
       serverSelectionTimeoutMS: 5000,
       socketTimeoutMS: 45000,
     });
-    logger.info({ event: 'DB_CONNECTED', uri: uri.replace(/\/\/.*@/, '//***@') });
+    logger.info({ event: 'DB_CONNECTED' });
   } catch (err) {
     if (attempt >= MAX_RETRIES) {
       logger.error({ event: 'DB_CONNECT_FAILED', attempt, err: err.message });
@@ -37,6 +37,23 @@ async function connect(uri) {
   });
 
   await connectWithRetry(uri);
+  await waitForIndexes();
+}
+
+// connect() resolves before model initialization finishes. A fresh database
+// must enforce unique identity and booking indexes before accepting writes.
+async function waitForIndexes() {
+  await Promise.all(Object.values(mongoose.models).map(async model => {
+    await model.init();
+    if (!model.schema.indexes().some(([, options]) => options.unique)) return;
+
+    // Read-only comparison also protects deployments that disable autoIndex.
+    // Never use syncIndexes here, as it can drop pre-existing indexes.
+    const { toCreate } = await model.diffIndexes({ indexOptionsToCreate: true });
+    if (toCreate.some(([, options]) => options.unique)) {
+      throw new Error('Missing or incompatible unique index on ' + model.modelName);
+    }
+  }));
 }
 
 /**
@@ -47,4 +64,4 @@ async function disconnect() {
   logger.info({ event: 'DB_CLOSED' });
 }
 
-module.exports = { connect, disconnect };
+module.exports = { connect, disconnect, waitForIndexes };

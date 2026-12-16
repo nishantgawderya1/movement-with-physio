@@ -8,7 +8,7 @@ class AuthProvider {
   /**
    * Verify a session token and return the user object.
    * @param {string} token
-   * @returns {Promise<{ id: string, email: string, role: string }>}
+   * @returns {Promise<{ id: string, email?: string }>}
    */
   async verifyToken(token) {
     throw new Error('AuthProvider.verifyToken() not implemented');

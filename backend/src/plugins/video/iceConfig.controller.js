@@ -20,7 +20,7 @@ const CACHE_KEY = (region) => `mwp:turn:ice:${region}`;
  */
 async function getIceConfig(req, res, next) {
   try {
-    const region = (req.query.region || env.METERED_REGION || 'global').toString();
+    const region = env.METERED_REGION;
 
     // 1) Redis cache (best-effort — failures are logged, not fatal)
     let cached = null;
@@ -87,9 +87,6 @@ async function getIceConfig(req, res, next) {
       logger.error({
         event: 'TURN_PROVIDER_HTTP_ERROR',
         status: err.response.status,
-        body: typeof err.response.data === 'string'
-          ? err.response.data.slice(0, 200)
-          : err.response.data,
       });
       return res.status(502).json({ success: false, error: { code: 'TURN_PROVIDER_ERROR' } });
     }

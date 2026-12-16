@@ -27,7 +27,7 @@ async function idempotency(req, res, next) {
   }
 
   const userId = await resolveMongoUserId(req);
-  const redisKey = `idempotent:${userId}:${key}`;
+  const redisKey = `idempotent:${req.path}:${userId}:${key}`;
   const redis = getClient(process.env.REDIS_URL);
 
   try {

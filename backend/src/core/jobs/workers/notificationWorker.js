@@ -32,9 +32,9 @@ async function notificationHandler(job) {
   let pushSuccess = false;
   if (user.fcmToken) {
     try {
-      await container.notification.sendPush(user.fcmToken, { title, body, data, category });
-      pushSuccess = true;
-      logger.info({ event: 'NOTIF_PUSH_SENT', userId, type });
+      const result = await container.notification.sendPush(user.fcmToken, { title, body, data, category });
+      pushSuccess = result !== false;
+      if (pushSuccess) logger.info({ event: 'NOTIF_PUSH_SENT', userId, type });
     } catch (err) {
       logger.warn({ event: 'FCM_FAILED', userId, type, err: err.message });
     }
@@ -56,7 +56,7 @@ async function notificationHandler(job) {
 
   // 3. Persist notification record
   try {
-    await Notification.create({ userId, title, body, type });
+    await Notification.create({ userId, title, body, type, data });
   } catch (err) {
     logger.error({ event: 'NOTIF_DB_WRITE_FAILED', userId, err: err.message });
   }

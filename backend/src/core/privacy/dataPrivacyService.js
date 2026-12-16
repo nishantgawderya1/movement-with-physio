@@ -1,22 +1,10 @@
 'use strict';
 
-/**
- * Data Privacy Service — DPDP-compliant account deletion.
- *
- * Rules:
- *  - Replace all PII fields with the string "[DELETED]"
- *  - Medical records (SessionNote, TrackingSession, Assessment) are RETAINED
- *    but the userId reference is anonymized to "[DELETED]"
- *  - FCM tokens are cleared
- *  - All active sessions are invalidated (Clerk handles this via webhook)
- *  - Audit log entries for the user are anonymized (userId → "[DELETED]")
- *  - Redis cache entries for the user are purged
- *
- * Usage:
- *   const { deleteAccount } = require('../core/privacy/dataPrivacyService');
- *   await deleteAccount(clerkId, role, container);
+/** Local profile closure. Clinical content and some relationships remain
+ * stored. Retention and permanent erasure need a separate policy and job.
  */
-
+const { randomUUID } = require('node:crypto');
+const { Types } = require('mongoose');
 const User = require('../../models/User.model');
 const AuditLog = require('../../models/AuditLog.model');
 const SessionNote = require('../../models/SessionNote.model');
@@ -28,7 +16,7 @@ const logger = require('../utils/logger');
 const ANONYMIZED = '[DELETED]';
 
 /**
- * Perform full DPDP-compliant account deletion.
+ * Close an active patient or therapist profile.
  *
  * @param {string} clerkId - Clerk user ID of the account to delete
  * @param {'patient'|'therapist'} role
@@ -40,10 +28,12 @@ async function deleteAccount(clerkId, role, container) {
 
   // 1. Anonymize the User document (soft delete + PII scrub)
   const user = await User.findOneAndUpdate(
-    { clerkId },
+    { clerkId, role },
     {
       $set: {
-        email: ANONYMIZED,
+        email: randomUUID() + '@deleted.invalid',
+        medicalHistory: null,
+        painLocation: null,
         name: ANONYMIZED,    // User schema has 'name', not 'firstName'/'lastName'
         phone: ANONYMIZED,
         fcmToken: null,
@@ -53,7 +43,7 @@ async function deleteAccount(clerkId, role, container) {
       },
 
     },
-    { new: true }
+    { returnDocument: 'after' }
   );
 
   if (!user) {
@@ -61,23 +51,12 @@ async function deleteAccount(clerkId, role, container) {
     return;
   }
 
-  // 2. Anonymize medical records — retain content, scrub identifiers
-  // SessionNote stores Clerk string IDs; TrackingSession stores ObjectId refs
-  await Promise.allSettled([
-    SessionNote.updateMany(
-      { [role === 'patient' ? 'patientId' : 'therapistId']: clerkId },
-      { $set: { [role === 'patient' ? 'patientId' : 'therapistId']: ANONYMIZED } }
-    ),
-    // TrackingSession.patientId is ObjectId — use user._id, not clerkId
-    role === 'patient'
-      ? TrackingSession.updateMany(
-          { patientId: user._id },
-          { $set: { patientId: ANONYMIZED } }
-        )
-      : TrackingSession.updateMany(
-          { therapistId: user._id },
-          { $set: { therapistId: ANONYMIZED } }
-        ),
+  // Clerk IDs are strings in SessionNote. TrackingSession uses ObjectIds
+  // and cannot accept a literal deletion marker.
+  const owner = role === 'patient' ? 'patientId' : 'therapistId';
+  await Promise.all([
+    SessionNote.updateMany({ [owner]: clerkId }, { $set: { [owner]: ANONYMIZED } }),
+    TrackingSession.updateMany({ [owner]: user._id }, { $set: { [owner]: new Types.ObjectId() } }),
   ]);
 
   // 3. Remove user from ChatRooms — participants is ObjectId[], use user._id
@@ -96,6 +75,8 @@ async function deleteAccount(clerkId, role, container) {
   await Promise.allSettled([
     cacheManager.invalidate(`patient:profile:${clerkId}`),
     cacheManager.invalidate(`therapist:profile:${clerkId}`),
+    cacheManager.invalidate('patient:dashboard:' + clerkId),
+    cacheManager.invalidate('therapist:dashboard:' + clerkId),
     cacheManager.invalidate(`user:${clerkId}`),
   ]);
 

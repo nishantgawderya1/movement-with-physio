@@ -17,7 +17,7 @@ describe('ResendAdapter — template allowlist (S-followup-12)', () => {
   let adapter;
   beforeEach(() => {
     mockSend.mockClear();
-    adapter = new ResendAdapter({ apiKey: 'test', from: 'no-reply@example.com' });
+    adapter = new ResendAdapter({ apiKey: 'test', from: 'no-reply@example.com', fromName: 'Test Sender' });
   });
 
   test('known templateId renders the canned HTML and calls client.emails.send', async () => {
@@ -28,6 +28,8 @@ describe('ResendAdapter — template allowlist (S-followup-12)', () => {
     });
     expect(mockSend).toHaveBeenCalledTimes(1);
     const sentArgs = mockSend.mock.calls[0][0];
+    expect(sentArgs.from).toBe('Test Sender <no-reply@example.com>');
+    expect(sentArgs.html).toContain('Test Sender<br>no-reply@example.com');
     expect(sentArgs.to).toBe('user@example.com');
     expect(sentArgs.subject).toBe('Booked');
     expect(sentArgs.html).toContain('Booking Confirmed');

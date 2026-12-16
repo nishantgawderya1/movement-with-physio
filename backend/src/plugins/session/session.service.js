@@ -58,8 +58,7 @@ module.exports = function createSessionService(container) {
     // Push trigger — notify patient. Patient already resolved above.
     try {
       if (patient.fcmToken && container?.notification) {
-        await container.notification.sendPush({
-          token: patient.fcmToken,
+        await container.notification.sendPush(patient.fcmToken, {
           title: 'Session Notes Available',
           body: 'Your therapist has added notes for your recent session.',
           data: { type: 'session_notes_added', noteId: String(note._id) },
@@ -101,7 +100,7 @@ module.exports = function createSessionService(container) {
     const note = await SessionNote.findOneAndUpdate(
       { _id: noteId, therapistId },
       updates,
-      { new: true, runValidators: true }
+      { returnDocument: 'after', runValidators: true }
     ).lean();
 
     // Fused 404+403: query is { _id: noteId, therapistId }, so a miss
