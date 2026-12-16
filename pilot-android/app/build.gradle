@@ -1,0 +1,77 @@
+plugins {
+    id "com.android.application"
+}
+
+def bundleDir = layout.buildDirectory.dir("generated/metro/assets")
+def signFile = System.getenv("PILOT_KEYSTORE")
+def signPassword = System.getenv("PILOT_KEYSTORE_PASSWORD")
+
+android {
+    namespace "com.mwp.pilot"
+    compileSdk 36
+    buildToolsVersion "36.0.0"
+
+    defaultConfig {
+        applicationId "com.mwp.pilot"
+        minSdk 24
+        targetSdk 36
+        versionCode 1
+        versionName "1.0.0-pilot"
+        ndk { abiFilters "arm64-v8a", "armeabi-v7a", "x86_64" }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    signingConfigs {
+        pilot {
+            if (signFile && signPassword) {
+                storeFile file(signFile)
+                storePassword signPassword
+                keyAlias "movement-pilot"
+                keyPassword signPassword
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            debuggable false
+            minifyEnabled false
+            if (signFile && signPassword) signingConfig signingConfigs.pilot
+        }
+    }
+
+    sourceSets.main.assets.srcDir(bundleDir)
+    androidResources { noCompress "bundle", "task" }
+
+    // RN 0.81 and FBJNI both publish these shared libraries for the bridge runtime.
+    packaging {
+        jniLibs.pickFirsts += ["**/libfbjni.so", "**/libc++_shared.so"]
+    }
+}
+
+def bundlePilot = tasks.register("bundlePilot", Exec) {
+    workingDir rootDir
+    commandLine "node", "scripts/bundle.cjs", bundleDir.get().asFile.absolutePath
+    inputs.files(rootProject.files("index.js", "babel.config.js", "scripts/bundle.cjs", "package-lock.json"))
+    outputs.file(bundleDir.map { it.file("index.android.bundle") })
+}
+def verifyPortal = tasks.register("verifyPortal") {
+    doLast {
+        ["pilot.html", "index.html", "offline-worker.js", "portal.js", "app.js", "sql-wasm.wasm",
+         "motion/vendor/pose_landmarker_lite.task", "motion/vendor/vision_wasm_internal.wasm"].each { path ->
+            if (!file("src/main/assets/portal/$path").isFile()) {
+                throw new GradleException("Missing $path. Stage the offline app with node scripts/portal.mjs")
+            }
+        }
+    }
+}
+tasks.named("preBuild").configure { dependsOn(bundlePilot, verifyPortal) }
+
+dependencies {
+    implementation("com.facebook.react:react-android:0.81.5")
+    implementation("com.facebook.react:hermes-android:0.81.5")
+}

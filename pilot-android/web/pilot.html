@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Movement Pilot</title>
+<style>
+  body { margin:0; background:#F5F8F4; color:#15362F; font:16px/1.5 sans-serif; }
+  main { padding: 10vh 7vw; }
+  iframe { position:fixed; inset:0; border:0; width:100%; height:100%; background:#F5F8F4; }
+  iframe[aria-hidden=true] { pointer-events:none; opacity:0; z-index:-1; }
+  button { background:#10594B; color:white; border:0; border-radius:12px; padding:14px 20px; font:inherit; }
+</style>
+</head>
+<body>
+<main><p role="status">Opening your offline practice space…</p><button hidden>Try again</button></main>
+<script src="/offline.js"></script><script src="/host.js"></script>
+</body>
+</html>

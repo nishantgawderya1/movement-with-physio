@@ -1,0 +1,14 @@
+/.gradle/
+/node_modules/
+/build/
+/app/build/
+/local.properties
+*.keystore
+*.jks
+*.p12
+*.apk
+*.aab
+.env*
+/app/src/main/assets/portal/
+!/package.json
+!/package-lock.json

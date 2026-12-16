@@ -1,0 +1,31 @@
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        // Offline builders can supply a checksum-verified local Maven repository.
+        def mirror = System.getenv("PILOT_RN_MIRROR")
+        if (mirror) {
+            maven {
+                url = uri(mirror)
+                content {
+                    includeGroup("com.facebook.react")
+                    includeGroup("androidx.emoji2")
+                    includeGroup("androidx.lifecycle")
+                    includeGroup("androidx.profileinstaller")
+                }
+            }
+        }
+        google()
+        mavenCentral()
+    }
+}
+
+rootProject.name = "MovementPilot"
+include(":app")

@@ -1,0 +1,21 @@
+{
+  "name": "movement-pilot",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "bundle": "node scripts/bundle.cjs"
+  },
+  "dependencies": {
+    "react": "19.1.0",
+    "react-native": "0.81.5"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.25.2",
+    "@react-native/babel-preset": "0.81.5",
+    "@react-native/metro-config": "0.81.5",
+    "metro": "0.83.3"
+  },
+  "engines": {
+    "node": ">=20.19.4"
+  }
+}
