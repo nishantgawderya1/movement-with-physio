@@ -79,6 +79,20 @@ function plan() {
   };
 }
 
+test('private API responses and signed file errors cannot be cached', async () => {
+  await as('get', '/patient/profile', 'p').expect('Cache-Control', 'private, no-store').expect(200);
+  await request(app).get('/static/missing.pdf').expect('Cache-Control', 'private, no-store').expect(403);
+});
+
+test('instant availability validates the requested state before changing it', async () => {
+  const path = '/therapists/me/instant-availability';
+  await as('patch', path, 't').send({ availableNow: true }).expect(200);
+  await as('patch', path, 't').send({}).expect(422);
+  expect((await User.findById(therapist.id)).availableNow).toBe(true);
+  await as('patch', path, 't').send({ availableNow: 'false' }).expect(200);
+  expect((await User.findById(therapist.id)).availableNow).toBe(false);
+});
+
 test('startup refuses missing unique indexes on a late-loaded model without dropping old indexes', async () => {
   const fixture = mongoose.model('IndexFixture', new mongoose.Schema({
     externalId: { type: String, unique: true },

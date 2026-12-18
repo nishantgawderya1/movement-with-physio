@@ -3,6 +3,15 @@
 **/.agent/
 **/.agent
 node_modules/
+.env
+.env.*
+!.env.example
+.vercel/
+Patient-Invitation.txt
+Therapist-Invitation.txt
+*.dpapi
+*.p12
+*.jks
 package.json
 package-lock.json
 movement-with-physios-patient/PHASE_4_TESTING_NOTES.md

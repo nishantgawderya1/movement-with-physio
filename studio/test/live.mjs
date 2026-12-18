@@ -44,8 +44,8 @@ try {
     p.getByRole('link', { name: 'Open therapist portal' }).first().click(),
   ])
   await click(t, 'Open therapist demo')
-  await p.getByText('Hello, Aarav').waitFor()
-  await t.getByText('Hello, Dr Meera Rao').waitFor()
+  await p.getByText('Hello, Nishant').waitFor()
+  await t.getByText('Hello, Doctor Ayush').waitFor()
   console.log('PASS independent sessions')
   await click(t, 'Patients')
   await click(t, 'Assign exercise')

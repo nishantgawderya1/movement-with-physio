@@ -51,10 +51,17 @@ export function openStore(file) {
       body TEXT NOT NULL, at INTEGER NOT NULL
     );
   `)
-  if (!db.prepare('SELECT 1 FROM users LIMIT 1').get()) {
-    db.exec('BEGIN')
+  if (db.prepare('PRAGMA user_version').get().user_version === 0) {
+    db.exec('BEGIN IMMEDIATE')
     try {
-      seed(db)
+      if (!db.prepare('SELECT 1 FROM users LIMIT 1').get()) {
+        seed(db)
+      } else {
+        const rename = db.prepare('UPDATE users SET name=? WHERE id=? AND role=? AND email=? AND name=?')
+        rename.run('Nishant', 1, 'patient', 'aarav@example.test', 'Aarav Mehta')
+        rename.run('Doctor Ayush', 2, 'therapist', 'meera@example.test', 'Dr Meera Rao')
+      }
+      db.exec('PRAGMA user_version = 1')
       db.exec('COMMIT')
     } catch (err) {
       db.exec('ROLLBACK')
@@ -70,7 +77,7 @@ function seed(db) {
   addUser.run(
     1,
     'patient',
-    'Aarav Mehta',
+    'Nishant',
     'aarav@example.test',
     passwordHash('Aarav-demo-27'),
     null,
@@ -79,7 +86,7 @@ function seed(db) {
   addUser.run(
     2,
     'therapist',
-    'Dr Meera Rao',
+    'Doctor Ayush',
     'meera@example.test',
     passwordHash('Meera-demo-27'),
     'Sports & orthopaedic physiotherapy',

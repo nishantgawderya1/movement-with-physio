@@ -65,6 +65,7 @@ lucide-react/dist/esm/icons/armchair.js:
 lucide-react/dist/esm/icons/arrow-right.js:
 lucide-react/dist/esm/icons/arrow-up-right.js:
 lucide-react/dist/esm/icons/biceps-flexed.js:
+lucide-react/dist/esm/icons/calendar-clock.js:
 lucide-react/dist/esm/icons/calendar-days.js:
 lucide-react/dist/esm/icons/camera.js:
 lucide-react/dist/esm/icons/chart-no-axes-column-increasing.js:
@@ -92,6 +93,7 @@ lucide-react/dist/esm/icons/rotate-ccw.js:
 lucide-react/dist/esm/icons/scan-line.js:
 lucide-react/dist/esm/icons/send.js:
 lucide-react/dist/esm/icons/stethoscope.js:
+lucide-react/dist/esm/icons/user-round-check.js:
 lucide-react/dist/esm/icons/user-round.js:
 lucide-react/dist/esm/icons/users-round.js:
 lucide-react/dist/esm/icons/video-off.js:

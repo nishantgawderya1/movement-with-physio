@@ -26,6 +26,7 @@ const sample = {
 
 test('staging and production differ and seed and push checks are opt-in', () => {
   expect(check('staging', sample)).toEqual([]);
+  expect(check('staging', { ...sample, NOTIFICATION_PROVIDER: 'expo' }, { push: true })).toEqual([]);
   expect(check('staging', sample, { seedAdmin: true, push: true }))
     .toEqual(['ADMIN_CLERK_ID', 'FIREBASE_SERVICE_ACCOUNT']);
   expect(check('production', sample)).toEqual(['CLERK_SECRET_KEY', 'NODE_ENV']);

@@ -107,7 +107,7 @@ const deleteTherapistAccount = asyncHandler(async (req, res) => {
  */
 const setInstantAvailability = asyncHandler(async (req, res) => {
   const { availableNow } = req.body;
-  const result = await therapistService.setInstantAvailability(req.user.id, !!availableNow);
+  const result = await therapistService.setInstantAvailability(req.user.id, availableNow);
 
   if (result.availableNow && result.availableNowSince) {
     await addJob(

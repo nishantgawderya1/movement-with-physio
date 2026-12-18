@@ -142,7 +142,7 @@ public final class ConnectManager extends SimpleViewManager<ConnectManager.Porta
             react.addLifecycleEventListener(this);
             // Wait for React to assign this view's tag before sending status events.
             post(() -> {
-                if (!disposed) loadUrl(BuildConfig.CONNECT_ORIGIN + "/");
+                if (!disposed) loadUrl(BuildConfig.CONNECT_ORIGIN + "/?signin=1");
             });
         }
 

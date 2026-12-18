@@ -40,6 +40,10 @@ function createApp(container) {
   // ── Security headers ────────────────────────────────────────
   app.use(helmet());
   app.use(cors(corsOptions));
+  app.use(['/api/v1', '/static'], (_req, res, next) => {
+    res.set('Cache-Control', 'private, no-store');
+    next();
+  });
 
   // ── Body parsing ─────────────────────────────────────────────
   // Webhook route needs raw body for Svix signature verification
@@ -112,7 +116,7 @@ function createApp(container) {
         }
         next();
       },
-      express.static(path.resolve(env.STORAGE_LOCAL_DIR))
+      express.static(path.resolve(env.STORAGE_LOCAL_DIR), { cacheControl: false })
     );
   }
 
@@ -149,7 +153,7 @@ function mountFinalHandlers(app) {
   app.use((req, res) => {
     res.status(404).json({
       success: false,
-      error: `Route not found: ${req.method} ${req.originalUrl}`,
+      error: `Route not found: ${req.method} ${req.path}`,
       correlationId: req.correlationId,
     });
   });

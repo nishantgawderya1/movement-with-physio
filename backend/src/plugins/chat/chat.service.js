@@ -86,12 +86,11 @@ class ChatService {
    * @param {string} userId
    */
   async deleteRoom(roomId, userId) {
-    const room = await ChatRoom.findOneAndUpdate(
-      { _id: roomId, participants: userId },
-      { isActive: false },
-      { returnDocument: 'after' }
+    const result = await ChatRoom.updateOne(
+      { _id: roomId, participants: userId, isActive: true },
+      { $set: { isActive: false } }
     );
-    if (!room || !room.isActive) {
+    if (!result.matchedCount) {
       // Fused 404+403 to avoid existence oracle: a non-participant probing
       // a real roomId vs a fake roomId should see the same response.
       throw Object.assign(new Error('Chat room not found or unauthorized'), {

@@ -11,7 +11,7 @@ npm --silent run preflight -- staging --seed-admin
 npm --silent run preflight -- production
 ```
 
-Run the command matching the target. Add `--seed-admin` when preparing the initial administrator. Add `--push` to require a populated Firebase service account. Without that flag, missing Firebase configuration or `{}` leaves direct FCM delivery disabled.
+Run the command matching the target. Add `--seed-admin` when preparing the initial administrator. With `NOTIFICATION_PROVIDER=fcm`, add `--push` to require a populated Firebase service account. The bundled native clients use `NOTIFICATION_PROVIDER=expo` with EAS-managed push credentials. Configure the optional server-side `EXPO_PUSH_ACCESS_TOKEN` if enhanced push security is enabled. Expo tickets confirm provider acceptance. Test physical delivery separately. [Expo push service](https://docs.expo.dev/push-notifications/sending-notifications/)
 
 [The preflight](../scripts/preflight.js) uses the server's Joi schema plus deployment checks. It reads only the selected file and environment. Injected values take precedence. Success is silent with exit 0. Exit 1 prints only names of missing, invalid or placeholder variables. Exit 2 indicates an invalid command or unreadable file. It makes no connections and cannot confirm credentials, quotas, DNS, TLS or permissions.
 

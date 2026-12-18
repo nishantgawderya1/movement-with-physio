@@ -50,7 +50,8 @@ module.exports = Joi.object({
   AUTH_PROVIDER: Joi.string().default('clerk'),
   STORAGE_PROVIDER: Joi.string().default('s3'),
   SMS_PROVIDER: Joi.string().default('msg91'),
-  NOTIFICATION_PROVIDER: Joi.string().default('fcm'),
+  NOTIFICATION_PROVIDER: Joi.string().valid('fcm', 'expo').default('fcm'),
+  EXPO_PUSH_ACCESS_TOKEN: Joi.string().optional(),
   VIDEO_PROVIDER: Joi.string().default('webrtc'),
   MESSAGING_PROVIDER: Joi.string().default('socketio'),
 

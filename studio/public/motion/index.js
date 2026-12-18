@@ -3,6 +3,7 @@ import { samplePose, WIDTH, HEIGHT } from './replay.js'
 import { drawCamera, drawReplay, drawSubject, drawInference } from './render.js'
 
 export { exercises } from './counter.js'
+const CAMERA_STALL_MS = 1200
 
 async function loadModel() {
   const { FilesetResolver, PoseLandmarker } = await import('./vendor/vision_bundle.mjs')
@@ -37,7 +38,10 @@ export function startMotion({ video, canvas, exercise, mode, target, onFrame, on
   const replay = mode === 'replay'
   let stopped = false
   let stream, model, frame
+  let stallTimer
+  const videoCallbacks = mode === 'camera' && typeof video.requestVideoFrameCallback === 'function'
   let lastVideoTime = -1
+  let lastDecodedFrame = 0
   let lastTick = -Infinity
   let lastReport = -Infinity
   let elapsed = 0
@@ -50,7 +54,11 @@ export function startMotion({ video, canvas, exercise, mode, target, onFrame, on
     stopped = true
     window.removeEventListener('pagehide', stop)
     document.removeEventListener('visibilitychange', checkVisibility)
-    cancelAnimationFrame(frame)
+    clearTimeout(stallTimer)
+    if (frame !== undefined) {
+      if (videoCallbacks) video.cancelVideoFrameCallback(frame)
+      else cancelAnimationFrame(frame)
+    }
     release(stream)
     if (stream && video.srcObject === stream) {
       video.pause()
@@ -70,12 +78,30 @@ export function startMotion({ video, canvas, exercise, mode, target, onFrame, on
     if (document.hidden) fail('Camera stopped while the tab was hidden. Start again when ready.')
   }
 
-  function tick(now) {
+  function scheduleFrame() {
+    frame = videoCallbacks ? video.requestVideoFrameCallback(tick) : requestAnimationFrame(tick)
+  }
+
+  function watchCamera() {
+    clearTimeout(stallTimer)
+    stallTimer = setTimeout(() => {
+      if (stopped) return
+      // Drop an unfinished rep even when the media clock itself is frozen.
+      const { joints, ...metrics } = update(undefined, 0, 0, lastVideoTime * 1000 + CAMERA_STALL_MS)
+      ctx.clearRect(0, 0, WIDTH, HEIGHT)
+      onFrame({ ...metrics, mode, cue: 'Camera feed paused. Check your camera or stop the set.' })
+    }, CAMERA_STALL_MS)
+  }
+
+  function tick(now, metadata) {
     if (stopped) return
+    const mediaTime = metadata?.mediaTime ?? video?.currentTime
+    const decodedFrame = !metadata && mode === 'camera' ? video.getVideoPlaybackQuality?.().totalVideoFrames : 0
     const staleVideo =
-      mode === 'camera' && (video.readyState < 2 || video.currentTime === lastVideoTime)
+      mode === 'camera' && (video.readyState < 2 || mediaTime <= lastVideoTime ||
+        (decodedFrame > 0 && decodedFrame === lastDecodedFrame))
     if (now - lastTick < (replay ? 30 : 55) || staleVideo) {
-      frame = requestAnimationFrame(tick)
+      scheduleFrame()
       return
     }
 
@@ -109,10 +135,13 @@ export function startMotion({ video, canvas, exercise, mode, target, onFrame, on
         } while (elapsed < until && !result.done)
         drawReplay(ctx, exercise, pose, result.angle)
       } else {
-        lastVideoTime = video.currentTime
-        const { landmarks } = model.detectForVideo(video, now)
-        result = update(landmarks[0], video.videoWidth, video.videoHeight, now)
+        lastVideoTime = mediaTime
+        lastDecodedFrame = decodedFrame
+        const capturedAt = mediaTime * 1000
+        const { landmarks } = model.detectForVideo(video, capturedAt)
+        result = update(landmarks[0], video.videoWidth, video.videoHeight, capturedAt)
         drawCamera(ctx, video, result)
+        watchCamera()
       }
       lastTick = now
       if (result.done || now - lastReport >= 100) {
@@ -122,7 +151,7 @@ export function startMotion({ video, canvas, exercise, mode, target, onFrame, on
         onFrame({ ...metrics, mode })
       }
       if (result.done) stop()
-      if (!stopped) frame = requestAnimationFrame(tick)
+      if (!stopped) scheduleFrame()
     } catch {
       fail('Tracking stopped. Please restart the exercise.')
     }
@@ -160,7 +189,8 @@ export function startMotion({ video, canvas, exercise, mode, target, onFrame, on
     try {
       model = await loadModel()
       if (stopped) return model.close()
-      frame = requestAnimationFrame(tick)
+      if (mode === 'camera') watchCamera()
+      scheduleFrame()
     } catch {
       fail(
         'The local motion model could not start. Try a recent Chrome browser or the sample replay.',

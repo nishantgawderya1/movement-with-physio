@@ -8,6 +8,7 @@ const ClerkAdapter = require('../providers/auth/ClerkAdapter');
 const S3Adapter = require('../providers/storage/S3Adapter');
 const MSG91Adapter = require('../providers/sms/MSG91Adapter');
 const FCMAdapter = require('../providers/notification/FCMAdapter');
+const { ExpoPushAdapter } = require('../providers/notification/ExpoPushAdapter');
 const ResendAdapter = require('../providers/email/ResendAdapter');
 const SocketIOAdapter = require('../providers/messaging/SocketIOAdapter');
 const WebRTCAdapter = require('../providers/video/WebRTCAdapter');
@@ -75,6 +76,9 @@ async function init(redis) {
   if (providerConfig.notification === 'fcm') {
     container.notification = new FCMAdapter(env.FIREBASE_SERVICE_ACCOUNT);
     logger.info({ event: 'DI_PROVIDER', service: 'notification', adapter: 'fcm' });
+  } else if (providerConfig.notification === 'expo') {
+    container.notification = new ExpoPushAdapter(env.EXPO_PUSH_ACCESS_TOKEN);
+    logger.info({ event: 'DI_PROVIDER', service: 'notification', adapter: 'expo' });
   }
 
   // ── Email ──────────────────────────────────────────────────

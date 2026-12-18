@@ -28,7 +28,7 @@ const steps = [
   ],
   [
     'Review a movement',
-    'From Patients, assign one shoulder raise to Aarav. Open it as the patient and choose the camera or model sample. Save it, then check Practice history as the therapist.',
+    'From Patients, assign one shoulder raise to Nishant. Open it as the patient and choose the camera or model sample. Save it, then check Practice history as the therapist.',
   ],
 ]
 

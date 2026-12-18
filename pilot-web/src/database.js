@@ -8,6 +8,7 @@ export class DatabaseSync {
 
   exec(sql) {
     this.db.exec(sql)
+    if (sql.startsWith('PRAGMA user_version = ')) this.dirty = true
     if (sql === 'ROLLBACK') this.dirty = false
   }
 

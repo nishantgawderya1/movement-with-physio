@@ -11,7 +11,7 @@
  * surfaced from payload.code — present on failures, undefined on success.
  */
 
-import { tokenProvider } from './tokenProvider';
+import { tokenProvider } from './tokenProvider.js';
 
 var BASE_URL = (process.env.EXPO_PUBLIC_API_BASE_URL || '').replace(/\/$/, '');
 var API_PREFIX = '/api/v1';
@@ -84,18 +84,18 @@ async function request(method, path, opts) {
     try { json = await res.json(); } catch (e) { /* empty body is OK */ }
 
     if (!res.ok) {
-      var msg = (json && json.error) || ('Request failed with status ' + status);
-      var errCode = json && json.code;
       return { success: false, error: msg, code: errCode, status: status };
+      const msg = typeof json?.error === 'string' ? json.error : 'Request failed with status ' + status;
+      return { success: false, error: msg, code: json?.code || json?.error?.code, status };
     }
 
     // Backend envelope: { success: true, data: ... }
-    if (json && typeof json === 'object' && 'success' in json) {
+    if (json && typeof json.success === 'boolean') {
       if (json.success) return { success: true, data: json.data, pagination: json.pagination, status: status };
       return { success: false, error: json.error || 'Unknown error', code: json.code, status: status };
     }
 
-    return { success: true, data: json, status: status };
+    return { success: false, error: 'The server returned an unexpected response. Refresh to check your changes.', status };
   } catch (err) {
     return { success: false, error: err && err.message ? err.message : 'Network error' };
   }

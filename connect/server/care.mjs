@@ -122,6 +122,30 @@ function commit(db, changes) {
   Object.assign(db, changes)
 }
 
+// A lost HTTP response may reach the server before the user retries. Keep the
+// receipt on the saved row so concurrent retries and later sign-ins agree.
+function appendEntry(db, table, actorId, requestId, fields, now) {
+  const rows = db[table]
+  const entry = { ...fields, at: now, id: nextId(rows) }
+  if (requestId !== undefined) {
+    requireThat(
+      typeof requestId === 'string' && /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(requestId),
+      'Invalid request identifier.',
+    )
+    entry.receipt = actorId + ':' + requestId.toLowerCase()
+    const saved = rows.find((row) => row.receipt === entry.receipt)
+    if (saved) {
+      requireThat(
+        Object.entries(fields).every(([key, value]) => saved[key] === value),
+        'This entry was already saved with different details. Check your history.',
+        409,
+      )
+      return
+    }
+  }
+  commit(db, { [table]: [...rows, entry] })
+}
+
 function book(db, user, body, now) {
   const { kind, therapist, instant = false } = body
   requireThat(
@@ -204,9 +228,7 @@ function saveResult(db, patient, body, now) {
   requireThat(range === null || integer(range, 0, 180))
   requireThat(pain === null || integer(pain, 0, 10))
   const result = {
-    id: nextId(db.results),
     plan: plan.id,
-    at: now,
     source,
     reps,
     note: text(body.note, 300, true),
@@ -214,7 +236,7 @@ function saveResult(db, patient, body, now) {
     range: source === 'manual' ? null : range,
     pain: source === 'replay' ? null : pain,
   }
-  commit(db, { results: [...db.results, result] })
+  appendEntry(db, 'results', patient, body.requestId, result, now)
 }
 
 function sessionValid(key) {
@@ -400,14 +422,12 @@ export function handleCare(db, user, action, body = {}, sessionKey) {
       const t = patient ? body.peer : actor.id
       requireThat(related(db, p, t), 'A confirmed appointment is required.', 403)
       const message = {
-        id: nextId(db.messages),
         patient: p,
         therapist: t,
         author: actor.id,
         body: text(body.body, 1000),
-        at: now,
       }
-      commit(db, { messages: [...db.messages, message] })
+      appendEntry(db, 'messages', actor.id, body.requestId, message, now)
       break
     }
     case 'room': {

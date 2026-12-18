@@ -26,7 +26,7 @@ function responseTimer(req, res, next) {
       logger.warn({
         event: 'SLOW_REQUEST',
         method: req.method,
-        url: req.originalUrl,
+        url: req.originalUrl.split('?')[0],
         ms,
         correlationId: req.correlationId,
       });

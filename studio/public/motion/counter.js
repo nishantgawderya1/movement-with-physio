@@ -185,6 +185,7 @@ export function createCounter(exerciseId, target) {
       return: exercise.back,
     }
     let cue = exercise.setup
+    if (!sample && locked) cue = 'Tracking paused. Bring your ' + locked.side + ' side back into view.'
     if (sample) {
       cue = cues[limb.phase]
       if (now < feedbackUntil) cue = pace + ' pace · ' + latest.tempo.toFixed(1) + ' s per rep'

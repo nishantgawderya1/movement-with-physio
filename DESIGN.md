@@ -4,14 +4,14 @@ The browser workspace extends the patient Home, therapist Dashboard and shared s
 
 ## Layout
 
-Desktop has persistent navigation, the active role and an explicit link to open the other portal separately. At tablet widths a menu takes its place. At phone widths the daily plan, next visit, exercise list and weekly activity form one reading order. The therapist starts at the schedule with the patient list alongside. One focused dialog at a time handles booking, joining, assigning and reviewing a result.
+Desktop keeps navigation and the signed-in role visible. On smaller screens the menu opens a keyboard-accessible drawer. Before the first exercise assignment, the patient's next appointment takes priority. Once exercises are assigned, today's plan leads with the first unfinished exercise. The therapist starts with their schedule, requested visits and patient list. Booking, joining a call, assigning an exercise and reviewing a result each have a focused dialog.
 
 ## System
 
 | Purpose | Treatment |
 |---|---|
 | Reading | Nunito for body, controls, chart labels and measurements. Lora for headings. Tabular numerals for changing values. |
-| Surface | Warm off-white ground, white work areas, dark green ink. The primary button uses #10594b. |
+| Surface | Forest navigation (#153f35), warm ivory work areas (#fffef7) and pale sage panels. Primary actions use dark green (#164f3d) on light surfaces and lime (#d6ed91) on dark surfaces. |
 | Status | Confirmed in mint, requests in amber, inactive in muted grey, cancellation in red. Keep the text labels. |
 | Practice | The sweep on the plan echoes a range of motion. Only the chart and tracking readouts represent actual quantities. |
 | Interaction | Use native form controls, visible focus, named actions and keyboard Escape on dialogs. Prefer a specific error and retry over automatic navigation. |

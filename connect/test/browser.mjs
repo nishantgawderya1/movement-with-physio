@@ -42,6 +42,7 @@ async function fixture() {
     '.woff2': 'font/woff2',
     '.svg': 'image/svg+xml',
     '.png': 'image/png',
+    '.webp': 'image/webp',
     '.html': 'text/html',
     '.task': 'application/octet-stream',
     '.wasm': 'application/wasm',
@@ -147,8 +148,17 @@ async function bookVisit(patient, therapist) {
   return visits
 }
 const snapshot = async (page, name) => {
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), name + ' fits viewport')
   if (process.env.CONNECT_QA_SHOTS)
     await page.screenshot({ path: process.env.CONNECT_QA_SHOTS + '/' + name + '.png' })
+}
+async function desktopSnapshot(page, name) {
+  if (!process.env.CONNECT_QA_SHOTS) return
+  const phoneSize = page.viewportSize()
+  await page.setViewportSize({ width: 1440, height: 920 })
+  await page.evaluate(() => document.fonts.ready)
+  await snapshot(page, name + '-desktop')
+  await page.setViewportSize(phoneSize)
 }
 const errors = []
 try {
@@ -219,9 +229,16 @@ try {
       },
       { site: new URL(origin).origin, chromeDevices, role, relayOnly },
     )
+    if (role === 'patient') {
+      await page.goto(new URL('/?signin=1', origin).href)
+      await btn(page, 'Sign in').waitFor()
+      await snapshot(page, 'sign-in')
+      await desktopSnapshot(page, 'sign-in')
+    }
     await page.goto(origin)
     await btn(page, 'Activate invitation').waitFor()
     await snapshot(page, 'activation')
+    if (role === 'patient') await desktopSnapshot(page, 'activation')
     if (process.env.CONNECT_QA_RETURNING) {
       await click(page, 'Sign in instead')
     } else {
@@ -238,7 +255,21 @@ try {
   }
   const [p, t] = pages
   await btn(p, 'Book appointment').waitFor()
-  for (const [i, page] of pages.entries()) await snapshot(page, roles[i])
+  for (const [i, page] of pages.entries()) {
+    await snapshot(page, roles[i])
+    await desktopSnapshot(page, roles[i])
+  }
+  // A temporary service interruption during reload must preserve this session.
+  await p.route('**/api/state', route => route.fulfill({ status: 503, json: {} }))
+  await p.reload()
+  await btn(p, 'Try again').waitFor()
+  await p.unroute('**/api/state')
+  await click(p, 'Try again')
+  await p.getByRole('heading', { name: 'Hello, Priya' }).waitFor()
+  await click(p, 'Menu')
+  await p.keyboard.press('Escape')
+  assert.ok(await btn(p, 'Menu').evaluate(el => el === document.activeElement))
+  console.log('PASS session recovery and keyboard menu dismissal')
   const visits = await bookVisit(p, t)
   for (const visit of visits) await click(visit, 'Join call')
   // In optional Chrome device mode the two contexts share one fake camera.

@@ -21,10 +21,11 @@ export async function api(action, payload = {}, token = sessionStorage.getItem('
   } catch {
     throw new Error('Cannot reach the server. Check your connection and try again.')
   }
-  const data = await res
-    .json()
-    .catch(() => ({ error: 'The service did not respond. Please try again.' }))
-  if (!res.ok) throw Object.assign(new Error(data.error), { status: res.status })
+  const data = await res.json().catch(() => null)
+  if (!res.ok || !data || typeof data !== 'object' || Array.isArray(data)) {
+    const message = data?.error || 'The service did not respond. Please try again.'
+    throw Object.assign(new Error(message), { status: res.ok ? 502 : res.status })
+  }
   return data
 }
 
@@ -81,10 +82,13 @@ export function Modal({ title, children, close, wide }) {
     </dialog>
   )
 }
-export function Form({ submit, children, label, icon: Icon = ArrowRight, className = '' }) {
+export function Form({
+  submit, children, label, icon: Icon = ArrowRight, className = '', retryable = false,
+}) {
   const [error, setError] = useState(''),
     [busy, setBusy] = useState(false)
   const sending = useRef(false)
+  const submission = useRef(null)
   async function handle(event) {
     event.preventDefault()
     if (sending.current) return
@@ -92,7 +96,14 @@ export function Form({ submit, children, label, icon: Icon = ArrowRight, classNa
     setBusy(true)
     setError('')
     try {
-      await submit(Object.fromEntries(new FormData(event.currentTarget)))
+      const fields = Object.fromEntries(new FormData(event.currentTarget))
+      if (retryable) {
+        const values = JSON.stringify(fields)
+        if (submission.current?.values !== values)
+          submission.current = { values, id: crypto.randomUUID() }
+      }
+      await submit(fields, submission.current?.id)
+      submission.current = null
     } catch (err) {
       setError(err.message)
     } finally {

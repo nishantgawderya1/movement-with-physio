@@ -63,12 +63,14 @@
     padding: 16px 26px;
   }
   .mobile {
-    background: white;
-    border-bottom: 1px solid var(--line);
+    background: var(--forest);
     position: sticky;
     top: 0;
     z-index: 5;
   }
+  .mobile .brand, .mobile .icon { color: var(--paper); }
+  .mobile .icon:hover { background: #355f50; }
+  body:has(aside.shown) { overflow: hidden; }
   .brand {
     font-size: 1rem;
   }
@@ -204,6 +206,8 @@
   dialog {
     padding: 19px 16px;
   }
+  .panel.schedule { padding: 0; }
+  .schedule, .schedule-head { --panel-x: 17px; }
   .compact {
     padding: 10px;
   }

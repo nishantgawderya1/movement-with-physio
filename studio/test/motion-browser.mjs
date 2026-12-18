@@ -21,6 +21,9 @@ try {
     args: ['--use-fake-device-for-media-stream'],
   })
   const page = await browser.newPage()
+  if (process.env.MOTION_FRAME_FALLBACK === '1') {
+    await page.addInitScript(() => { HTMLVideoElement.prototype.requestVideoFrameCallback = undefined })
+  }
   const external = []
   const errors = []
   await page.route('**/favicon.ico', (route) => route.fulfill({ status: 204 }))
@@ -56,7 +59,10 @@ try {
     frames.width = source.width
     frames.height = source.height
     window.stream = frames.captureStream(12)
-    window.timer = setInterval(() => frames.getContext('2d').drawImage(source, 0, 0), 75)
+    window.resumeFrames = () => {
+      window.timer = setInterval(() => frames.getContext('2d').drawImage(source, 0, 0), 75)
+    }
+    window.resumeFrames()
     navigator.mediaDevices.getUserMedia = async (opts) => {
       if (opts.audio !== false || !opts.video) throw new Error('Unexpected media request')
       return window.stream
@@ -86,6 +92,15 @@ try {
     !!fixture,
     { timeout: 30000 },
   )
+  await page.evaluate(() => clearInterval(window.timer))
+  await page.waitForFunction(() => window.result?.cue.startsWith('Camera feed paused'), null, { timeout: 7000 })
+  const paused = await page.evaluate(() => window.result)
+  assert.equal(paused.angle, null)
+  assert.equal(paused.reps, 0)
+  assert.equal(paused.phase, 'searching')
+  await page.evaluate(() => window.resumeFrames())
+  await page.waitForFunction(() => window.result && !window.result.cue.startsWith('Camera feed paused'))
+  console.log('Frozen camera clears measurements and resumes on a fresh frame')
   const camera = await page.evaluate(() => {
     window.tracker.stop()
     window.tracker.stop()
