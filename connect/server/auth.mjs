@@ -78,6 +78,7 @@ export async function signIn(db, action, input, inviteKey, expires) {
     400,
     'Use a password with 12 to 128 characters.',
   )
+  const auth = db.auth.find((a) => a.username === username || a.previousUsername === username)
   if (action === 'activate') {
     const code =
       typeof input.code === 'string' ? input.code.toUpperCase().replace(/[\s-]/g, '') : ''
@@ -96,7 +97,7 @@ export async function signIn(db, action, input, inviteKey, expires) {
       403,
       'This invitation is invalid, expired or already used. If you activated it, sign in.',
     )
-    check(!db.auth.some((a) => a.username === username), 409, 'Choose a different username.')
+    check(!auth, 409, 'Choose a different username.')
     const name = typeof input.name === 'string' ? input.name.trim() : ''
     check(
       name.length >= 2 && name.length <= 40 && !/[\x00-\x1f]/.test(name),
@@ -129,7 +130,6 @@ export async function signIn(db, action, input, inviteKey, expires) {
     return issue(db, account.id)
   }
   check(action === 'login', 404, 'Action unavailable.')
-  const auth = db.auth.find((a) => a.username === username)
   const result = await passwordHash(password, auth?.salt ?? randomBytes(24).toString('hex'))
   check(
     equal(result, auth?.hash ?? '0'.repeat(128)) && auth,
