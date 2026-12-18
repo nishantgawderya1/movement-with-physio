@@ -39,6 +39,15 @@
           "value": "private, no-cache"
         }
       ]
+    },
+    {
+      "source": "/motion/assets/:version/:file",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
     }
   ]
 }

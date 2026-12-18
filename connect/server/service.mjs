@@ -1,10 +1,24 @@
+import { createHmac, randomUUID } from 'node:crypto'
 import { check, getSession, initialState, mac, revoke, signIn } from './auth.mjs'
 import { careBookings, handleCare } from './care.mjs'
 
 const minute = 60_000
 const direct = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }]
+const ticketLifetime = 3600
+const turnUri = /^turns?:(?:[\w.-]+|\[[a-f\d:]+\])(?::\d{1,5})?(?:\?transport=(udp|tcp))?$/i
+
+// coturn's REST authentication uses an expiry and an opaque per-grant username.
+function privateRelay(env) {
+  const urls = env.TURN_URLS?.split(',').map((url) => url.trim())
+  if (!env.TURN_SHARED_SECRET || !urls?.length || !urls.every((url) => turnUri.test(url)))
+    return { iceServers: direct }
+  const username = Math.floor(Date.now() / 1000) + ticketLifetime + ':' + randomUUID()
+  const credential = createHmac('sha1', env.TURN_SHARED_SECRET).update(username).digest('base64')
+  return { iceServers: [...direct, { urls, username, credential }] }
+}
+
 async function getIce(env) {
-  if (!env.TURN_KEY_ID || !env.TURN_KEY_API_TOKEN) return { iceServers: direct }
+  if (!env.TURN_KEY_ID || !env.TURN_KEY_API_TOKEN) return privateRelay(env)
   // If configured, only a temporary relay grant crosses the API boundary.
   try {
     const response = await fetch(
@@ -17,7 +31,7 @@ async function getIce(env) {
           Authorization: 'Bearer ' + env.TURN_KEY_API_TOKEN,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ ttl: 3600 }),
+        body: JSON.stringify({ ttl: ticketLifetime }),
         signal: AbortSignal.timeout(4500),
       },
     )
@@ -28,10 +42,10 @@ async function getIce(env) {
   } catch {
     /* preserve direct calls during a relay outage */
   }
-  return { iceServers: direct }
+  return privateRelay(env)
 }
 
-export async function execute({ store, secret, expires, env }, action, body, token, ip) {
+export async function execute({ store, secret, expires, env }, action, body, token, ip, device = false) {
   const auth = action === 'activate' || action === 'login'
   check(body && !Array.isArray(body) && typeof body === 'object', 400, 'Send a JSON object.')
   if (auth) {
@@ -45,7 +59,7 @@ export async function execute({ store, secret, expires, env }, action, body, tok
     check(typeof token === 'string' && /^[\w-]{43}$/.test(token), 401, 'Sign in to continue.')
   }
   const result = await store.transact(initialState, async (db) => {
-    if (auth) return { value: await signIn(db, action, body, secret, expires), changed: true }
+    if (auth) return { value: await signIn(db, action, body, secret, expires, device), changed: true }
     const { key, user } = getSession(db, token)
     if (action === 'logout') {
       revoke(db, key)
@@ -54,7 +68,8 @@ export async function execute({ store, secret, expires, env }, action, body, tok
     if (action === 'ice') {
       check(
         careBookings(db).some(
-          (b) => b[user.role] === user.id && b.kind === 'video' && b.status === 'confirmed',
+          (b) => (body.id === undefined || body.id === b.id) &&
+            b[user.role] === user.id && b.kind === 'video' && b.status === 'confirmed',
         ),
         403,
         'Confirm a video visit first.',

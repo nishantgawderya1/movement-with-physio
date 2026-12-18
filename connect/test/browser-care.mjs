@@ -74,6 +74,17 @@ export async function verifyCameraHandoff(patient, therapist, note) {
   await patient.getByRole('alert').filter({ hasText: /permission was denied/i }).waitFor()
   await click(patient, 'Start camera')
   const form = patient.getByRole('dialog')
+  await patient.waitForFunction(() => {
+    const screen = document.querySelector('dialog.practice-screen')
+    const stage = screen?.querySelector('.camera-stage')
+    const video = stage?.querySelector('video')
+    const controls = screen?.querySelector('.camera-actions')
+    if (!video?.videoWidth || !controls) return false
+    const frame = screen.getBoundingClientRect()
+    return Math.abs(frame.width - innerWidth) < 2 && Math.abs(frame.height - innerHeight) < 2 &&
+      stage.clientHeight > innerHeight / 2 && controls.getBoundingClientRect().bottom <= innerHeight &&
+      getComputedStyle(video).objectFit === 'contain'
+  })
   await form.locator('[name=note]').waitFor({ timeout: 60000 })
   assert.equal(await patient.evaluate(() => window.exerciseTrack.readyState), 'ended')
   const cameraNote = 'Camera ' + note

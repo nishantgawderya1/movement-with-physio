@@ -180,8 +180,8 @@ function overlay(ctx, [a, pivot, c], angle) {
   ctx.lineWidth = 8
   ctx.strokeStyle = dark
   ctx.fillStyle = mint
-  const labelX = Math.max(44, Math.min(WIDTH - 44, x))
-  const labelY = Math.max(20, Math.min(HEIGHT - 20, y))
+  const labelX = Math.max(44, Math.min(ctx.canvas.width - 44, x))
+  const labelY = Math.max(20, Math.min(ctx.canvas.height - 20, y))
   ctx.strokeText(angle + '°', labelX, labelY)
   ctx.fillText(angle + '°', labelX, labelY)
   ctx.restore()
@@ -214,23 +214,21 @@ export function drawInference(ctx, source, { joints, angle }) {
   ctx.fillText('Sample · Model tracking', 30, 48)
 }
 
+// Both surfaces use object-fit: contain. Draw only joint feedback on the layer
+// above the native video so the patient sees the camera while the model loads.
 export function drawCamera(ctx, video, { joints, angle }) {
-  const scale = Math.min(WIDTH / video.videoWidth, HEIGHT / video.videoHeight)
-  const w = video.videoWidth * scale
-  const h = video.videoHeight * scale
-  const left = (WIDTH - w) / 2
-  const top = (HEIGHT - h) / 2
-  // Mirror only the presentation. Anatomical left and right stay unchanged.
-  ctx.fillStyle = ink
-  ctx.fillRect(0, 0, WIDTH, HEIGHT)
-  ctx.save()
-  ctx.translate(WIDTH, 0)
-  ctx.scale(-1, 1)
-  ctx.drawImage(video, left, top, w, h)
-  ctx.restore()
+  const { videoWidth, videoHeight } = video
+  const scale = Math.min(1, WIDTH / Math.max(videoWidth, videoHeight))
+  const width = Math.max(1, Math.round(videoWidth * scale))
+  const height = Math.max(1, Math.round(videoHeight * scale))
+  if (ctx.canvas.width !== width || ctx.canvas.height !== height) {
+    ctx.canvas.width = width
+    ctx.canvas.height = height
+  }
+  ctx.clearRect(0, 0, width, height)
   overlay(
     ctx,
-    joints.map((p) => [left + (1 - p.x) * w, top + p.y * h]),
+    joints.map(({ x, y }) => [(video.dataset.mirrored === 'false' ? x : 1 - x) * width, y * height]),
     angle,
   )
 }

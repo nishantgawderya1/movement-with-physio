@@ -5,8 +5,9 @@ export { exercises } from './counter.js'
 const CAMERA_STALL_MS = 1200
 
 export async function loadModel() {
-  const { FilesetResolver, PoseLandmarker } = await import('./vendor/vision_bundle.mjs')
-  const vendor = new URL('./vendor', import.meta.url).href
+  const directory = typeof __MOTION_RUNTIME_DIR__ === 'string' ? __MOTION_RUNTIME_DIR__ : './vendor'
+  const vendor = new URL(directory, import.meta.url).href
+  const { FilesetResolver, PoseLandmarker } = await import(vendor + '/vision_bundle.mjs')
   const vision = await FilesetResolver.forVisionTasks(vendor)
   return PoseLandmarker.createFromOptions(vision, {
     baseOptions: { modelAssetPath: vendor + '/pose_landmarker_lite.task', delegate: 'CPU' },
@@ -47,7 +48,7 @@ export function startMotion({ video, canvas, exercise, mode, target, onFrame, on
     if (stream && video.srcObject === stream) {
       video.pause()
       video.srcObject = null
-      ctx.clearRect(0, 0, WIDTH, HEIGHT)
+      ctx.clearRect(0, 0, canvas.width, canvas.height)
     }
     model?.close()
   }
@@ -71,7 +72,7 @@ export function startMotion({ video, canvas, exercise, mode, target, onFrame, on
     stallTimer = setTimeout(() => {
       if (stopped) return
       const { joints, ...metrics } = update(undefined, 0, 0, lastVideoTime * 1000 + CAMERA_STALL_MS)
-      ctx.clearRect(0, 0, WIDTH, HEIGHT)
+      ctx.clearRect(0, 0, canvas.width, canvas.height)
       onFrame({ ...metrics, mode, stalled: true, cue: 'Camera feed paused. Check your camera or stop the set.' })
     }, CAMERA_STALL_MS)
   }
@@ -112,15 +113,23 @@ export function startMotion({ video, canvas, exercise, mode, target, onFrame, on
       return
     }
     try {
+      const portrait = window.matchMedia('(orientation: portrait)').matches
       stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'user', width: { ideal: 960 }, height: { ideal: 540 } },
+        video: {
+          facingMode: { ideal: 'user' },
+          width: { ideal: portrait ? 540 : 960 },
+          height: { ideal: portrait ? 960 : 540 },
+          aspectRatio: { ideal: portrait ? 9 / 16 : 16 / 9 },
+        },
         audio: false,
       })
       if (stopped) {
         stream.getTracks().forEach((track) => track.stop())
         return
       }
-      stream.getVideoTracks()[0].onended = () => fail('Camera disconnected. Reconnect it and start again.')
+      const track = stream.getVideoTracks()[0]
+      video.dataset.mirrored = String(track.getSettings().facingMode !== 'environment')
+      track.onended = () => fail('Camera disconnected. Reconnect it and start again.')
       video.muted = true
       video.playsInline = true
       video.srcObject = stream

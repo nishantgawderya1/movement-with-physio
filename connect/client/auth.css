@@ -124,67 +124,56 @@
 @media (max-width: 840px) {
   .connect-auth {
     display: block;
-    padding: 12px;
+    padding: 0 0 max(16px, env(safe-area-inset-bottom));
+    background: var(--paper);
   }
   .connect-cover {
-    display: grid;
-    min-height: 110px;
-    padding: 17px 44% 17px 20px;
-    grid-template-rows: auto;
-    gap: 12px;
-  }
-  .connect-cover .brand {
-    font-size: clamp(1.02rem, 3.6vw, 1.6rem);
-  }
-  .connect-cover .brand img {
-    width: 2.15em;
-    height: 2.15em;
+    grid-template-rows: auto auto;
+    padding: 0;
+    border-radius: 0;
   }
   .cover-body {
-    padding: 0;
-    align-self: center;
+    display: grid;
+    justify-items: center;
+    padding: max(14px, env(safe-area-inset-top)) 16px 15px;
   }
-  .cover-body p {
-    display: none;
+  .connect-cover .brand {
+    font-size: 1.4rem;
+    gap: 10px;
   }
+  .connect-cover .brand img { width: 42px; height: 42px; }
+  .cover-body p { display: none; }
   .cover-image {
-    position: absolute;
-    inset: 0 0 0 auto;
-    width: 39%;
-    min-height: 0;
-    border-radius: 54px 0 0;
-  }
-  .cover-image img {
-    object-position: center 29%;
-  }
-  .connect-auth .auth-side {
-    align-items: stretch;
-    max-width: 450px;
-    margin-inline: auto;
-    padding: 6px 8px 16px;
-    gap: 14px;
-  }
-  .auth-switch {
-    align-self: flex-end;
-  }
-  .connect-auth .auth-form {
-    margin: 0;
     width: 100%;
+    height: clamp(102px, 19vh, 172px);
+    min-height: 0;
+    border-radius: 0;
   }
-  .connect-auth .auth-form h1 {
-    font-size: 2rem;
+  .cover-image img { object-position: 50% 15%; }
+  .connect-auth .auth-side {
+    min-height: auto;
+    max-width: 488px;
+    padding: clamp(23px, 4vh, 38px) clamp(20px, 6vw, 32px) 12px;
+    margin-inline: auto;
   }
-  .connect-auth .auth-form > p {
-    margin-bottom: 18px;
-  }
+  .connect-auth .auth-form { width: 100%; margin: 0; }
+  .connect-auth .auth-form h1 { font-size: clamp(2rem, 7.7vw, 2.65rem); }
 }
-@media (min-width: 520px) and (max-width: 840px) {
-  .connect-cover {
-    grid-template-columns: 1fr;
-    min-height: 172px;
-    padding-inline-start: 28px;
-  }
-  .cover-body p {
-    display: block;
-  }
+.auth-switch {
+  justify-content: center;
+  margin-top: 20px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+.auth-transition {
+  position: fixed;
+  inset: 0;
+  z-index: 12;
+  display: grid;
+  place-items: center;
+  background: var(--paper);
+}
+@media (max-height: 495px) and (max-width: 840px) {
+  .cover-image { display: none; }
 }

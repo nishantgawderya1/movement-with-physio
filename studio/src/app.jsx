@@ -11,10 +11,10 @@ import {
   Activity,
   CalendarClock,
   UserRoundCheck,
-  Menu,
+  Ellipsis,
   X,
 } from 'lucide-react'
-import { api, Avatar, BookButton, Brand, longDate, Studio } from './common'
+import { api, currentTicket, saveTicket, forgetTicket, Avatar, BookButton, Brand, SessionPending, longDate, Studio } from './common'
 import { Auth } from './auth'
 import { Appointments, BookingForm, StatusForm } from './appointments'
 import { PatientHome, TherapistHome, Messages, Profile } from './home'
@@ -41,7 +41,7 @@ function App() {
     return () => window.removeEventListener('hashchange', receiveInvitation)
   }, [])
   const [data, setData] = useState(null),
-    [loading, load] = useState(!!sessionStorage.getItem('ticket'))
+    [loading, load] = useState(!!currentTicket())
   const [restoreError, setRestoreError] = useState('')
   const [notice, inform] = useState(''),
     [offline, warn] = useState(''),
@@ -93,7 +93,7 @@ function App() {
   }
   function clear(message = '') {
     version.current++
-    sessionStorage.removeItem('ticket')
+    forgetTicket()
     close()
     go('Home')
     setData(null)
@@ -105,7 +105,7 @@ function App() {
   }
   async function authenticate(token) {
     const state = await api('state', {}, token)
-    sessionStorage.setItem('ticket', token)
+    saveTicket(token)
     setInvitationCode('')
     if (__CONNECTED_RELEASE__) {
       const url = new URL(location.href)
@@ -118,7 +118,7 @@ function App() {
     inform('')
   }
   async function logout() {
-    const token = sessionStorage.getItem('ticket')
+    const token = currentTicket()
     clear()
     try {
       await api('logout', {}, token)
@@ -127,10 +127,10 @@ function App() {
     }
   }
   async function save(action, fields, message) {
-    const ticket = sessionStorage.getItem('ticket')
+    const ticket = currentTicket()
     try {
       const result = await api(action, fields, ticket)
-      if (sessionStorage.getItem('ticket') !== ticket) return
+      if (currentTicket() !== ticket) return
       version.current++
       // The invitation code belongs only in the issuing dialog until it is dismissed.
       const { issuedInvitation, ...workspace } = result
@@ -143,20 +143,20 @@ function App() {
       }
       return issuedInvitation
     } catch (e) {
-      if (e.status === 401 && sessionStorage.getItem('ticket') === ticket) clear(e.message)
+      if (e.status === 401 && currentTicket() === ticket) clear(e.message)
       throw e
     }
   }
   async function restore() {
-    const token = sessionStorage.getItem('ticket')
+    const token = currentTicket()
     if (!token) return
     load(true)
     setRestoreError('')
     try {
       const state = await api('state', {}, token)
-      if (sessionStorage.getItem('ticket') === token) setData(state)
+      if (currentTicket() === token) setData(state)
     } catch (e) {
-      if (sessionStorage.getItem('ticket') !== token) return
+      if (currentTicket() !== token) return
       if (e.status === 401) clear(e.message)
       else
         setRestoreError('Your workspace could not be loaded. Check your connection and try again.')
@@ -169,7 +169,7 @@ function App() {
   }, [])
   useEffect(() => {
     if (!data) return
-    const token = sessionStorage.getItem('ticket')
+    const token = currentTicket()
     let done = false,
       refresh
     const poll = async () => {
@@ -201,9 +201,9 @@ function App() {
   if (loading || restoreError)
     return (
       <main className="loading">
-        <Brand />
         {restoreError ? (
           <>
+            <Brand />
             <p role="alert">{restoreError}</p>
             <button className="primary" onClick={restore}>
               Try again
@@ -213,7 +213,7 @@ function App() {
             </button>
           </>
         ) : (
-          <p role="status">Opening your workspace…</p>
+          <SessionPending>Opening your workspace…</SessionPending>
         )}
       </main>
     )
@@ -230,6 +230,7 @@ function App() {
       : { Patients: UsersRound }),
     Messages: MessageCircle,
   }
+  const mobileTabs = ['Home', patient ? 'Exercises' : 'Patients', 'Appointments', 'Messages']
   const screens = {
     Home: patient ? <PatientHome /> : <TherapistHome />,
     Appointments: <Appointments />,
@@ -277,16 +278,6 @@ function App() {
       <div className="shell">
         <header className="mobile bar" inert={menu}>
           <Brand />
-          <button
-            className="icon"
-            aria-label="Menu"
-            aria-expanded={menu}
-            aria-controls="workspace-menu"
-            ref={menuButton}
-            onClick={() => expand(!menu)}
-          >
-            {menu ? <X /> : <Menu />}
-          </button>
         </header>
         <aside
           id="workspace-menu"
@@ -405,6 +396,31 @@ function App() {
             {!__CONNECTED_RELEASE__ && <small>Local demo · Fictional data</small>}
           </footer>
         </main>
+        <nav className="bottom-tabs" aria-label="Workspace navigation" inert={menu}>
+          {mobileTabs.map((id) => {
+            const Icon = tabs[id]
+            return (
+              <button
+                key={id}
+                disabled={data.paired === false && id !== 'Home'}
+                aria-current={id === page ? 'page' : undefined}
+                onClick={() => go(id)}
+              >
+                <Icon aria-hidden="true" />
+                <span>{id === 'Appointments' ? 'Visits' : id}</span>
+              </button>
+            )
+          })}
+          <button
+            aria-expanded={menu}
+            aria-controls="workspace-menu"
+            aria-current={!mobileTabs.includes(page) ? 'true' : undefined}
+            ref={menuButton}
+            onClick={() => expand(true)}
+          >
+            <Ellipsis aria-hidden="true" /><span>Menu</span>
+          </button>
+        </nav>
       </div>
       {toast && (
         <div role="status" className="toast">

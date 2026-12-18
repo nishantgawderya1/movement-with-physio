@@ -34,7 +34,7 @@ function handset() {
   return source
 }
 
-function environment(t, capture = async () => handset()) {
+function environment(t, capture = async () => handset(), servers = [{ urls: 'stun:stun.invalid' }]) {
   const peers = []
   const db = {
     users: [
@@ -44,7 +44,6 @@ function environment(t, capture = async () => handset()) {
     bookings: [{ id: 5, patient: 1, therapist: 2, kind: 'video', status: 'confirmed' }],
     rooms: {},
   }
-  const servers = [{ urls: 'stun:stun.invalid' }]
   class Peer {
     signalingState = 'stable'
     connectionState = 'new'
@@ -52,8 +51,11 @@ function environment(t, capture = async () => handset()) {
     candidates = []
     constructor({ iceServers }) {
       assert.deepEqual(iceServers, servers)
+      this.configuration = { iceServers }
       peers.push(this)
     }
+    getConfiguration() { return this.configuration }
+    setConfiguration(configuration) { this.configuration = configuration }
     addTrack() {}
     async createOffer(options) {
       this.offers.push(options)
@@ -102,7 +104,7 @@ function environment(t, capture = async () => handset()) {
     })
   }
   t.mock.timers.enable({ apis: ['setTimeout'] })
-  function join(role = 'patient', intercept) {
+  function join(role = 'patient', intercept, afterCommit) {
     const local = { play: async () => {} }
     const remote = { play: async () => {} }
     const state = {}
@@ -118,10 +120,12 @@ function environment(t, capture = async () => handset()) {
         assert.equal(ticket, role)
         if (action === 'ice') return { iceServers: servers }
         assert.equal(action, 'room')
-        if (intercept) intercept(payload)
+        if (intercept) await intercept(payload)
         const user = db.users.find((person) => person.role === role)
         const sessionKey = (role === 'patient' ? 'a' : 'b').repeat(64)
-        return handleCare(db, user, action, payload, sessionKey)
+        const result = handleCare(db, user, action, payload, sessionKey)
+        afterCommit?.(payload)
+        return result
       },
       report: (update) => Object.assign(state, update),
       failed: (message) => {
@@ -134,7 +138,7 @@ function environment(t, capture = async () => handset()) {
     t.mock.timers.tick(ms)
     await flush()
   }
-  return { join, peers, tick, doc }
+  return { join, peers, tick, doc, db }
 }
 
 test('both roles exchange descriptions and ICE, recover after a network change and release media', async (t) => {
@@ -238,6 +242,82 @@ test('a failed poll retries without discarding the room', async (t) => {
   assert.equal(patient.calls.filter((c) => c.payload.op === 'poll').length, 2)
   assert.equal(patient.state.error, undefined)
   patient.session.stop()
+})
+
+test('a lost join acknowledgement can be recovered without evicting another call tab', async (t) => {
+  const { join, tick } = environment(t)
+  let lost = false
+  const patient = join('patient', null, (payload) => {
+    if (payload.op === 'join' && !lost) {
+      lost = true
+      throw new Error('Lost response after commit')
+    }
+  })
+  await flush()
+  await tick(600)
+  const joins = patient.calls.filter((c) => c.payload.op === 'join')
+  assert.equal(joins.length, 2)
+  assert.equal(joins[0].payload.requestId, joins[1].payload.requestId)
+  assert.match(patient.state.status, /Waiting/)
+  const duplicate = join()
+  await flush()
+  assert.match(duplicate.state.error, /already in the room/)
+  patient.session.stop()
+})
+
+test('a candidate arriving before SDP is queued and a stale generation is discarded', async (t) => {
+  const { join, db, peers, tick } = environment(t)
+  const therapist = join('therapist')
+  await flush()
+  const room = db.rooms[5]
+  const send = (signal) => room.members.therapist.queue.push({ id: ++room.sequence, signal })
+  send({ candidate: { candidate: 'current', usernameFragment: 'first' } })
+  send({ candidate: { candidate: 'old', usernameFragment: 'fir' } })
+  await tick(500)
+  assert.deepEqual(peers[0].candidates, [])
+  // Join the patient before answering the buffered offer.
+  handleCare(db, db.users[0], 'room', { op: 'join', id: 5 }, 'a'.repeat(64))
+  db.rooms[5].members.therapist.queue.push({
+    id: ++db.rooms[5].sequence,
+    signal: { description: { type: 'offer', sdp: 'v=0\r\na=ice-ufrag:first\r\n' } },
+  })
+  await tick(500)
+  assert.deepEqual(peers[0].candidates.map((c) => c.candidate), ['current'])
+  therapist.session.stop()
+})
+
+test('waits for a delayed therapist, then explains unavailable relay if negotiation stalls', async (t) => {
+  const { join, tick, peers } = environment(t)
+  const patient = join()
+  await flush()
+  await tick(60000)
+  assert.match(patient.state.status, /Waiting/)
+  const therapist = join('therapist')
+  await flush()
+  for (let i = 0; i < 4; i++) await tick(500)
+  assert.equal(peers[0].remoteDescription.type, 'answer')
+  await tick(40000)
+  assert.match(patient.state.error, /relay is unavailable/)
+  assert.ok(peers.every(pc => pc.closed))
+  assert.ok(therapist.state.error)
+})
+
+test('if both devices join but direct ICE stalls, a gathered relay gets a fresh offer', async (t) => {
+  const { join, tick, peers } = environment(t, undefined, [{ urls: 'turn:relay.invalid' }])
+  const patient = join()
+  const therapist = join('therapist')
+  await flush()
+  for (let i = 0; i < 4; i++) await tick(500)
+  peers[0].onicecandidate({
+    candidate: { type: 'relay', toJSON: () => ({ candidate: 'test-relay' }) },
+  })
+  await tick(12000)
+  await tick(500)
+  assert.equal(peers[0].configuration.iceTransportPolicy, 'relay')
+  assert.equal(peers[0].offers.at(-1).iceRestart, true)
+  assert.match(patient.state.status, /visit relay/)
+  patient.session.stop()
+  therapist.session.stop()
 })
 
 function selectedStats(local, remote) {

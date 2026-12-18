@@ -83,3 +83,37 @@ test('configuration rejects malformed master and expiry before opening storage',
   assert.throws(() => configure({ ...env, CONNECT_MASTER: env.CONNECT_MASTER + 'x' }, db))
   assert.throws(() => configure({ ...env, CONNECT_INVITE_UNTIL: '' }, db))
 })
+
+test('device session restores with its cookie and handle, expires and revokes', async (t) => {
+  const { post, key } = setup(t)
+  const user = { username: 'device-patient', password: randomBytes(20).toString('hex') }
+  const start = await post('activate', {
+    ...user, name: 'Device Patient', code: invitation(key, 'patient'),
+  }, { headers: { 'x-movement-session': 'remember' } })
+  assert.equal(start.statusCode, 200)
+  const [cookie] = start.headers['Set-Cookie']
+  assert.match(cookie, /Path=\/api\/; Secure; HttpOnly; SameSite=Strict; Max-Age=2592000$/)
+  const handle = start.value.token
+  assert.match(handle, /^device\.[\w-]{43}$/)
+  assert.ok(!JSON.stringify(start.value).includes(cookie.split(';')[0].split('=')[1]))
+  const headers = { cookie: cookie.split(';')[0], 'x-movement-session': handle }
+  assert.equal((await post('state', {}, { headers: { cookie: headers.cookie } })).statusCode, 401)
+  assert.equal((await post('state', {}, { headers: { 'x-movement-session': handle } })).statusCode, 401)
+  assert.equal((await post('state', {}, { headers: { ...headers, origin: 'https://other.example' } })).statusCode, 403)
+  const now = Date.now()
+  const clock = t.mock.method(Date, 'now', () => now + 20 * 86400_000)
+  assert.equal((await post('state', {}, { headers })).statusCode, 200)
+  clock.mock.mockImplementation(() => now + 31 * 86400_000)
+  assert.equal((await post('state', {}, { headers })).statusCode, 401)
+  clock.mock.restore()
+
+  const refreshed = await post('login', user, { headers: { 'x-movement-session': 'remember' } })
+  const newer = { cookie: refreshed.headers['Set-Cookie'].at(-1).split(';')[0], 'x-movement-session': refreshed.value.token }
+  assert.equal((await post('state', {}, { headers })).statusCode, 401)
+  assert.equal((await post('logout', {}, { headers: { ...newer, 'x-movement-session': handle } })).statusCode, 401)
+  assert.equal((await post('state', {}, { headers: newer })).statusCode, 200)
+  const logout = await post('logout', {}, { headers: newer })
+  assert.equal(logout.statusCode, 200)
+  assert.match(logout.headers['Set-Cookie'], /Max-Age=0$/)
+  assert.equal((await post('state', {}, { headers: newer })).statusCode, 401)
+})

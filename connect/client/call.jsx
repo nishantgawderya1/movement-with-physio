@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Camera, Mic, MicOff, Video, VideoOff, Volume2, VolumeX, PhoneOff } from 'lucide-react'
-import { api, fullDate, Modal, useStudio } from '../../studio/src/common.jsx'
+import { api, currentTicket, fullDate, Modal, useStudio } from '../../studio/src/common.jsx'
 import { connect } from './rtc.js'
 import './call.css'
 
@@ -31,7 +31,7 @@ export function Call({ item }) {
       id: item.id,
       role,
       api,
-      ticket: sessionStorage.getItem('ticket'),
+      ticket: currentTicket(),
       local: local.current,
       remote: remote.current,
       report: (changes) => setCall((previous) => ({ ...previous, ...changes })),

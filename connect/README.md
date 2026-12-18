@@ -46,13 +46,15 @@ vercel deploy --prod --yes
 | `CONNECT_MASTER` | 32 random bytes encoded as 64 hex characters. Keep the same key across releases. It selects the existing workspace and derives its data key. Keep a private recovery copy. |
 | `CONNECT_INVITE_UNTIL` | Unix milliseconds for the original two bootstrap invitations. Existing accounts continue to sign in. Invitations issued by the therapist have their own seven-day expiry. |
 | `TURN_KEY_ID`, `TURN_KEY_API_TOKEN` | Optional Cloudflare TURN credentials. The server issues a short-lived grant to a participant with a confirmed video visit. |
+| `TURN_URLS`, `TURN_SHARED_SECRET` | Alternative for an operator-owned coturn relay using REST shared-secret authentication. Supply comma-separated TURN URIs and the server's shared secret. Each authorized request gets its own one-hour credential. |
 
 For a new installation, supply its master and deadline privately and run `node scripts/issue-invitations.mjs <https-origin> <absolute-private-directory>` from `connect`. Keep each bootstrap file with its intended recipient. Maintain the current Vercel environment and database when updating an existing installation.
 
 ## Data and operation
 
 - The original clinician is provisioned by the operator. Only the clinician can create or revoke a patient enrollment invitation. One-time invitation codes are generated on the server, shown on creation and stored as digests. Patients join under the issuing therapist. The invitation reference is for the therapist's list.
-- Sessions expire after twelve hours. Signing in again retires the earlier session for that account. Access checks scope plans, history, messages, appointment details and video rooms to their participants. Other patients' booked slots appear only as unavailable times.
+- Browser sessions expire after twelve hours. Android Connect 1.3 and later can restore a session on the same device for 30 days after sign-in. The device keeps its session secret in a first-party Secure, HttpOnly cookie. Signing out or signing in again retires the previous session on the server. Access checks scope plans, history, messages, appointment details and video rooms to their participants. Other patients' booked slots appear only as unavailable times.
+- The exercise model and tracking runtime use content-versioned asset URLs so repeat sessions can reuse the device HTTP cache. Private API responses use `no-store`.
 - New workspaces start without appointments, plans or recorded movement. The server accepts camera and manual entries. Historical synthetic results stay outside activity totals and visible history. Archived fixtures retain their provenance in storage.
 - **Discuss this result** opens the patient's and therapist's conversation with an editable draft identifying that exercise session. The sender reviews it before sending. The web client uses a request identifier when saving a prescription, practice result or message so a retried submission can recover its original entry.
 - `mwpc_state` stores encrypted, revisioned workspace snapshots. `mwpc_limits` stores request counters. Revision checks prevent concurrent saves from overwriting each other. The current care-history budget is 475,000 encoded bytes across the workspace. Plan a storage migration for a larger practice. Back up the database and master together.

@@ -363,13 +363,18 @@ function roomAction(db, user, sessionKey, body, now) {
   const member = current?.members[role]
   const other = current?.members[peer]
   if (op === 'join') {
+    const receipt = receiptFor(user.id, body.requestId)
+    // The mobile client can lose the HTTP response after membership commits.
+    // A fresh tab still has to wait for the existing membership to end.
+    if (receipt && member?.receipt === receipt && member.sessionKey === sessionKey)
+      return { key: current.key }
     requireThat(
       !member,
       'This role is already in the room. Leave the other device or retry in 45 seconds.',
       409,
     )
     const room = current ?? { key: crypto.randomUUID(), sequence: 0, members: {} }
-    const participant = { id: user.id, sessionKey, at: now, queue: [] }
+    const participant = { id: user.id, sessionKey, at: now, queue: [], ...(receipt && { receipt }) }
     const next = { ...room, members: { ...room.members, [role]: participant } }
     rooms = { ...rooms, [id]: next }
     requireThat(size(rooms) <= roomLimit, 'The call service is busy. Try again later.', 409)

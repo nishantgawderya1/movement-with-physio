@@ -4,6 +4,9 @@ import {
   Check,
   Camera,
   ScanLine,
+  Square,
+  Maximize,
+  Minimize,
   PenLine,
   RotateCcw,
   ChevronRight,
@@ -209,9 +212,13 @@ export function Tracker({ plan }) {
     [stats, report] = useState({}),
     [error, fail] = useState(''),
     [review, finish] = useState(false)
+  const [fillPreview, setFillPreview] = useState(false)
+  const [previewReady, setPreviewReady] = useState(false)
   const video = useRef(),
     canvas = useRef()
   function reset(next) {
+    setFillPreview(false)
+    setPreviewReady(false)
     setMode(next)
     report({})
     fail('')
@@ -247,7 +254,8 @@ export function Tracker({ plan }) {
     }
   }, [mode, review, error, plan.id, item.id])
   const rehearsal = rehearsalMode(mode)
-  let trackerStatus = 'Starting camera'
+  const live = mode === 'camera' && !review && !error
+  let trackerStatus = previewReady ? 'Preparing motion tracking' : 'Starting camera'
   if (stats.stalled) trackerStatus = 'Feed paused'
   else if (stats.cue) trackerStatus = stats.angle == null ? 'Finding joints' : 'Joints in view'
   return (
@@ -259,6 +267,7 @@ export function Tracker({ plan }) {
       }
       close={close}
       wide={!!mode && !review && !error}
+      fullScreen={live}
     >
       {!mode || error ? (
         <div className="stack">
@@ -364,9 +373,9 @@ export function Tracker({ plan }) {
           </button>
         </Form>
       ) : (
-        <div className="stack">
-          <div className="tracking">
-            <video ref={video} muted playsInline hidden />
+        <div className={live ? 'live-practice' : 'stack'}>
+          <div className={live ? 'camera-stage' : 'tracking'} data-fill={live && fillPreview}>
+            <video ref={video} muted playsInline hidden={!live} aria-hidden="true" onPlaying={() => setPreviewReady(true)} />
             <canvas
               ref={canvas}
               width="960"
@@ -376,21 +385,46 @@ export function Tracker({ plan }) {
                 (stats.angle == null ? '' : ', angle ' + stats.angle + ' degrees')
               }
             />
+            {live && (
+              <button
+                className="camera-fit"
+                onClick={() => setFillPreview(!fillPreview)}
+                type="button"
+              >
+                {fillPreview ? <Minimize aria-hidden="true" /> : <Maximize aria-hidden="true" />}
+                {fillPreview ? 'Fit full frame' : 'Fill preview'}
+              </button>
+            )}
           </div>
-          <div className="bar wrap">
-            <b>{stats.cue || 'Preparing the tracker…'}</b>
-            <small role="status" className="tracker-state">
-              {rehearsal?.status || trackerStatus}
-            </small>
-          </div>
-          <Readings stats={stats} live />
-          <div className="row wrap">
-            <button className="secondary" onClick={() => reset('')}>
-              Stop
-            </button>
-            <button className="primary" disabled={!stats.reps} onClick={() => finish(true)}>
-              Review result
-            </button>
+          <div className={live ? 'camera-controls' : 'stack'}>
+            {live ? (
+              <div className="camera-feedback">
+                <div>
+                  <small className="camera-state" role="status">{trackerStatus}</small>
+                  <b aria-live="polite">{stats.cue || (previewReady ? 'Move into view while tracking starts…' : 'Getting your camera ready…')}</b>
+                </div>
+                <div className="camera-count" aria-label={`${stats.reps || 0} of ${plan.reps} repetitions`}>
+                  <strong>{stats.reps || 0}<span> / {plan.reps}</span></strong>
+                  <small>Reps</small>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="bar wrap">
+                  <b>{stats.cue || 'Preparing the tracker…'}</b>
+                  <small role="status" className="tracker-state">{rehearsal?.status || trackerStatus}</small>
+                </div>
+                <Readings stats={stats} live />
+              </>
+            )}
+            <div className={live ? 'camera-actions' : 'row wrap'}>
+              <button className="secondary" onClick={() => reset('')}>
+                {live && <Square aria-hidden="true" />} Stop
+              </button>
+              <button className="primary" disabled={!stats.reps} onClick={() => finish(true)}>
+                Review result
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
-import { api, Brand, Form } from '../../studio/src/common.jsx'
+import { api, Brand, Form, SessionPending } from '../../studio/src/common.jsx'
 import './auth.css'
 
 function credentials(fields, activating) {
@@ -45,6 +45,7 @@ export function Auth({ authenticate, notice, invitationCode }) {
   async function submit(fields) {
     setInfo('')
     const body = credentials(fields, activating)
+    document.activeElement?.blur()
     setBusy(true)
     try {
       const result = await api(activating ? 'activate' : 'login', body, null)
@@ -69,7 +70,7 @@ export function Auth({ authenticate, notice, invitationCode }) {
 
   return (
     <main className="connect-auth">
-      <div className="connect-cover">
+      <div className="connect-cover" inert={busy}>
         <div className="cover-body">
           <Brand />
           <p>A shared space for your visits, exercises and progress.</p>
@@ -82,13 +83,7 @@ export function Auth({ authenticate, notice, invitationCode }) {
           />
         </div>
       </div>
-      <div className="auth-side">
-        <div className="auth-switch">
-          {activating ? 'Already activated?' : 'Have an invitation?'}
-          <button className="link" disabled={busy} onClick={() => change(!activating)}>
-            {activating ? 'Sign in instead' : 'Use an invitation'}
-          </button>
-        </div>
+      <div className="auth-side" inert={busy}>
         <div className="auth-form">
           <h1>{activating ? 'Set up your account' : 'Welcome back'}</h1>
           <p>
@@ -182,8 +177,19 @@ export function Auth({ authenticate, notice, invitationCode }) {
               </div>
             </div>
           </Form>
+          <div className="auth-switch">
+            {activating ? 'Already activated?' : 'Have an invitation?'}
+            <button className="link" disabled={busy} onClick={() => change(!activating)}>
+              {activating ? 'Sign in instead' : 'Use an invitation'}
+            </button>
+          </div>
         </div>
       </div>
+      {busy && (
+        <div className="auth-transition">
+          <SessionPending>{activating ? 'Setting up your account…' : 'Signing you in…'}</SessionPending>
+        </div>
+      )}
     </main>
   )
 }

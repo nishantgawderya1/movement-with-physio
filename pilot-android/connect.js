@@ -51,7 +51,7 @@ function Connection({ retry }) {
       {status !== 'ready' && (
         <ScrollView style={styles.overlay} contentContainerStyle={styles.content}>
           <View style={styles.message}>
-            <Image accessible={false} source={{ uri: 'movement_mark' }} style={styles.mark} />
+            <Image accessible={false} resizeMode="contain" source={{ uri: 'movement_mark' }} style={styles.mark} />
             <Text style={styles.brand}>Movement Connect</Text>
             {loading ? (
               <View style={styles.row}>
@@ -99,14 +99,15 @@ const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: '#F7F6EC' },
   overlay: { ...StyleSheet.absoluteFillObject, backgroundColor: '#153F35' },
   content: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 28 },
-  message: { width: '100%', maxWidth: 420 },
+  message: { width: '100%', maxWidth: 420, alignItems: 'center' },
   mark: { width: 72, height: 72, marginBottom: 12 },
-  brand: { fontSize: 34, fontFamily: 'serif', color: '#D8ED9E', marginBottom: 26 },
+  brand: { fontSize: 34, fontFamily: 'serif', color: '#D8ED9E', marginBottom: 26, textAlign: 'center' },
   row: { flexDirection: 'row', gap: 12, alignItems: 'center' },
-  title: { fontSize: 26, fontFamily: 'serif', color: '#FFFEF6', marginBottom: 10 },
-  body: { fontSize: 17, lineHeight: 25, color: '#E3EADB' },
+  title: { fontSize: 26, fontFamily: 'serif', color: '#FFFEF6', marginBottom: 10, textAlign: 'center' },
+  body: { fontSize: 17, lineHeight: 25, color: '#E3EADB', textAlign: 'center', flexShrink: 1 },
   button: {
     minHeight: 52,
+    minWidth: 136,
     marginTop: 24,
     borderRadius: 12,
     backgroundColor: '#D8ED9E',

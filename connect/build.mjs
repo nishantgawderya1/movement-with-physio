@@ -1,5 +1,6 @@
 import { build } from 'esbuild'
-import { cp, mkdir, readFile, realpath, unlink, writeFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { cp, mkdir, readdir, readFile, realpath, unlink, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -70,6 +71,15 @@ for (const name of [
 }
 const motion = join(site, 'motion')
 const motionSource = join(studio, 'public/motion')
+// A runtime update gets a new URL for the model, JS and WASM together.
+const vendorSource = join(motionSource, 'vendor')
+const digest = createHash('sha256')
+for (const name of (await readdir(vendorSource)).sort()) {
+  const bytes = await readFile(join(vendorSource, name))
+  digest.update(name + '\0').update(createHash('sha256').update(bytes).digest())
+}
+const runtimeId = digest.digest('hex').slice(0, 24)
+const versionedVendor = '/motion/assets/' + runtimeId
 await mkdir(motion, { recursive: true })
 // Previous Connect releases copied these Studio modules as individual files.
 // Only clean known build products in the default dist. Custom destinations
@@ -90,17 +100,19 @@ await build({
   ...options,
   entryPoints: [join(motionSource, 'camera.js')],
   outfile: join(motion, 'index.js'),
-  external: ['./vendor/*'],
+  define: { __MOTION_RUNTIME_DIR__: JSON.stringify(versionedVendor) },
   minify: true,
   target: 'es2022',
 })
-await cp(join(motionSource, 'vendor'), join(motion, 'vendor'), { recursive: true })
+await cp(vendorSource, join(motion, 'assets', runtimeId), { recursive: true })
 const manifest = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
 delete manifest.scripts
 delete manifest.devDependencies
 await writeFile(join(output, 'package.json'), JSON.stringify(manifest, null, 2))
 await cp(join(root, 'package-lock.json'), join(output, 'package-lock.json'))
-await cp(join(root, 'vercel.json'), join(output, 'vercel.json'))
+const deployment = JSON.parse(await readFile(join(root, 'vercel.json'), 'utf8'))
+deployment.rewrites = [{ source: '/motion/vendor/:file', destination: versionedVendor + '/:file' }]
+await writeFile(join(output, 'vercel.json'), JSON.stringify(deployment, null, 2))
 // Vercel link can create a local environment file in the staging directory.
 await writeFile(join(output, '.vercelignore'), '.env*\n.vercel\n.git*\nnode_modules\n')
 console.log('Prepared the connected client and isolated API deployment.')

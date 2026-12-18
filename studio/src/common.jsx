@@ -5,14 +5,33 @@ export function useStudio() {
   return useContext(Studio)
 }
 
-export async function api(action, payload = {}, token = sessionStorage.getItem('ticket')) {
+const deviceApp = __CONNECTED_RELEASE__ && /\bMovementConnect\/\d/.test(navigator.userAgent)
+const deviceHandleKey = 'movement.deviceSession'
+export function currentTicket() {
+  return sessionStorage.getItem('ticket') || (deviceApp && localStorage.getItem(deviceHandleKey)) || null
+}
+export function saveTicket(token) {
+  if (deviceApp && token.startsWith('device.')) {
+    // The bearer secret lives only in the HttpOnly cookie. This handle selects it.
+    localStorage.setItem(deviceHandleKey, token)
+    sessionStorage.removeItem('ticket')
+  } else sessionStorage.setItem('ticket', token)
+}
+export function forgetTicket() {
+  sessionStorage.removeItem('ticket')
+  if (deviceApp) localStorage.removeItem(deviceHandleKey)
+}
+
+export async function api(action, payload = {}, token = currentTicket()) {
+  const remember = deviceApp && (action === 'activate' || action === 'login')
+  const session = remember ? 'remember' : token?.startsWith('device.') ? token : null
   let res
   try {
     res = await fetch('/api/' + action, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        ...(token ? { Authorization: 'Bearer ' + token } : {}),
+        ...(session ? { 'X-Movement-Session': session } : token ? { Authorization: 'Bearer ' + token } : {}),
       },
       body: JSON.stringify(payload),
       keepalive: payload.op === 'leave',
@@ -42,6 +61,14 @@ export function Brand() {
     </div>
   )
 }
+export function SessionPending({ children }) {
+  return (
+    <div className="session-pending" role="status">
+      <div className="pending-mark" aria-hidden="true"><img src="/mark.svg" alt="" width="58" height="58" /></div>
+      <p>{children}</p>
+    </div>
+  )
+}
 export function Avatar({ name }) {
   return (
     <span className="avatar" aria-hidden>
@@ -56,7 +83,7 @@ export function Avatar({ name }) {
     </span>
   )
 }
-export function Modal({ title, children, close, wide }) {
+export function Modal({ title, children, close, wide, fullScreen = false }) {
   const ref = useRef()
   useEffect(() => {
     const el = ref.current
@@ -66,7 +93,7 @@ export function Modal({ title, children, close, wide }) {
   return (
     <dialog
       aria-labelledby="dialog-heading"
-      className={wide ? 'wide' : ''}
+      className={fullScreen ? 'practice-screen' : wide ? 'wide' : ''}
       ref={ref}
       onCancel={(e) => {
         e.preventDefault()

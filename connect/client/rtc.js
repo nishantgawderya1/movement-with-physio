@@ -46,7 +46,8 @@ export function connect({ id, role, ticket, api, local, remote, report, failed }
     key,
     stream,
     pc
-  let pollTimer, restartTimer, deadline, pathTimer
+  let pollTimer, restartTimer, deadline, pathTimer, relayTimer
+  let hasRelay = false, relayCandidate = false, tryingRelay = false, peerReady = false
   let pathGeneration = 0
   let ack = 0,
     retries = 0,
@@ -54,7 +55,8 @@ export function connect({ id, role, ticket, api, local, remote, report, failed }
     restart = false,
     restarting = false
   let lastDescription,
-    sendingDescription = false
+    sendingDescription = false,
+    sendingCandidates = false
   const localCandidates = [],
     remoteCandidates = []
   const initiator = role === 'patient'
@@ -62,6 +64,10 @@ export function connect({ id, role, ticket, api, local, remote, report, failed }
   const leave = () => room('leave').catch(() => {})
   const status = (text) => {
     if (!closed) report({ status: text })
+  }
+  function showConnecting() {
+    if (tryingRelay) status('Connecting through the visit relay…')
+    else status(restarting ? 'Reconnecting…' : 'Connecting…')
   }
 
   function stop() {
@@ -72,6 +78,7 @@ export function connect({ id, role, ticket, api, local, remote, report, failed }
     clearTimeout(pollTimer)
     clearTimeout(pathTimer)
     clearTimeout(restartTimer)
+    clearTimeout(relayTimer)
     clearTimeout(deadline)
     stream?.getTracks().forEach((track) => track.stop())
     pc?.close()
@@ -94,10 +101,7 @@ export function connect({ id, role, ticket, api, local, remote, report, failed }
   function error(e) {
     if (e.status === 401) fail('Your session has expired. Sign in again.')
     else if (e.status === 403) fail('This visit is no longer available. Check your appointments.')
-    else if (e.status === 409)
-      fail(
-        'This call is already open or was interrupted. Leave the other session or retry in 45 seconds.',
-      )
+    else if (e.status === 409 || e.status === 429) fail(e.message)
     else fail(networkIssue)
   }
 
@@ -116,6 +120,18 @@ export function connect({ id, role, ticket, api, local, remote, report, failed }
     }
     if (response?.ended) fail(ended)
   }
+  // Cameras can gather a burst of candidates across Wi-Fi, cellular and TURN.
+  // Serialize the writes to the room; they share one versioned record.
+  async function flushCandidates() {
+    if (sendingCandidates || sendingDescription || closed) return
+    sendingCandidates = true
+    try {
+      while (!closed && !sendingDescription && localCandidates.length)
+        await send({ candidate: localCandidates.shift() })
+    } finally {
+      sendingCandidates = false
+    }
+  }
   async function describe(description) {
     if (closed) return
     sendingDescription = true
@@ -124,7 +140,13 @@ export function connect({ id, role, ticket, api, local, remote, report, failed }
     const { type, sdp } = pc.localDescription
     await send({ description: { type, sdp } })
     sendingDescription = false
-    for (const candidate of localCandidates.splice(0)) send({ candidate }).catch(error)
+    flushCandidates().catch(error)
+  }
+  function addCandidate(candidate) {
+    // A retried request can carry a candidate for a previous ICE generation.
+    const fragment = candidate.usernameFragment
+    if (!fragment || pc.remoteDescription.sdp.split(/\r?\n/).includes('a=ice-ufrag:' + fragment))
+      return pc.addIceCandidate(candidate)
   }
   async function receive({ description, candidate }) {
     if (description) {
@@ -132,23 +154,38 @@ export function connect({ id, role, ticket, api, local, remote, report, failed }
       if (description.type !== (initiator ? 'answer' : 'offer')) return
       await pc.setRemoteDescription(description)
       lastDescription = description.sdp
-      for (const queued of remoteCandidates.splice(0)) await pc.addIceCandidate(queued)
+      for (const queued of remoteCandidates.splice(0)) await addCandidate(queued)
       if (!initiator && !closed) await describe(await pc.createAnswer())
+      if (initiator && hasRelay && !relayTimer && !restarting && pc.connectionState !== 'connected') {
+        // Some radios keep checking an unusable direct pair for most of the visit
+        // timeout. Give a gathered relay candidate its own ICE round.
+        relayTimer = setTimeout(() => {
+          if (closed || pc.connectionState === 'connected' || !relayCandidate || restarting) return
+          try {
+            pc.setConfiguration({ ...pc.getConfiguration(), iceTransportPolicy: 'relay' })
+            tryingRelay = true
+            restart = true
+            status('Connecting through the visit relay…')
+          } catch {
+            // Older WebViews can still try their original TURN candidates.
+          }
+        }, 12000)
+      }
     } else if (candidate) {
       if (!pc.remoteDescription) remoteCandidates.push(candidate)
-      // Delayed candidates from the old network can arrive after an ICE restart.
-      else if (
-        !candidate.usernameFragment ||
-        pc.remoteDescription.sdp.includes('a=ice-ufrag:' + candidate.usernameFragment)
-      )
-        await pc.addIceCandidate(candidate)
+      else await addCandidate(candidate)
     }
   }
 
   function limitConnectionTime() {
     deadline ??= setTimeout(() => {
-      fail('The devices could not connect. Try another network and rejoin the visit.')
-    }, 30000)
+      if (!pc.remoteDescription)
+        fail('Both people joined, but the connection details did not arrive. Both people should rejoin the visit.')
+      else if (!hasRelay)
+        fail('Both people joined, but the visit relay is unavailable. Try the same Wi-Fi network, then rejoin.')
+      else
+        fail('Both people joined, but the networks could not carry video. Try another network, then rejoin.')
+    }, 40000)
   }
   async function checkPath(generation, previous = '') {
     let path = ''
@@ -170,9 +207,10 @@ export function connect({ id, role, ticket, api, local, remote, report, failed }
     pathGeneration++
     if (state === 'connected') {
       clearTimeout(restartTimer)
+      clearTimeout(relayTimer)
       clearTimeout(deadline)
       restartTimer = deadline = undefined
-      restart = restarting = false
+      restart = restarting = tryingRelay = false
       report({ status: 'Connected', path: '' })
       if (pc.getStats) checkPath(pathGeneration)
     } else if (state === 'failed' || state === 'disconnected') {
@@ -185,7 +223,7 @@ export function connect({ id, role, ticket, api, local, remote, report, failed }
           },
           state === 'failed' ? 0 : 3500,
         )
-    } else if (state === 'connecting') status(restarting ? 'Reconnecting…' : 'Connecting…')
+    } else if (state === 'connecting') showConnecting()
   }
 
   function playRemote() {
@@ -212,6 +250,10 @@ export function connect({ id, role, ticket, api, local, remote, report, failed }
       }
       if (closed) return
       if (state.ended) return fail(ended)
+      if (state.ready && !peerReady) {
+        peerReady = true
+        showConnecting()
+      }
       if (state.ready && pc.connectionState !== 'connected') limitConnectionTime()
       for (const message of state.messages) {
         if (closed) return
@@ -224,7 +266,7 @@ export function connect({ id, role, ticket, api, local, remote, report, failed }
         restarting = restart
         restart = false
         offered = true
-        status(restarting ? 'Reconnecting…' : 'Connecting…')
+        showConnecting()
         await describe(await pc.createOffer({ iceRestart: restarting }))
       }
       if (!closed) pollTimer = setTimeout(poll, pc.connectionState === 'connected' ? 2000 : 500)
@@ -265,16 +307,18 @@ export function connect({ id, role, ticket, api, local, remote, report, failed }
       if (!closed) fail(mediaIssue)
     })
     report({ ready: true, status: 'Joining visit…' })
-    const { iceServers } = await api('ice', {}, ticket)
+    const { iceServers } = await api('ice', { id }, ticket)
     if (closed) return
     if (!Array.isArray(iceServers)) return fail(networkIssue)
+    hasRelay = iceServers.some((server) => [server.urls].flat().some((url) => /^turns?:/i.test(url)))
     pc = new RTCPeerConnection({ iceServers })
     pc.onconnectionstatechange = connectionChanged
     pc.onicecandidate = ({ candidate }) => {
       if (closed || !candidate) return
       const data = candidate.toJSON()
-      if (sendingDescription) localCandidates.push(data)
-      else send({ candidate: data }).catch(error)
+      if (candidate.type === 'relay' || / typ relay(?: |$)/.test(data.candidate)) relayCandidate = true
+      localCandidates.push(data)
+      flushCandidates().catch(error)
     }
     // Some Android WebView versions deliver tracks without a streams array.
     const incoming = new MediaStream()
@@ -291,7 +335,16 @@ export function connect({ id, role, ticket, api, local, remote, report, failed }
       playRemote()
     }
     for (const track of stream.getTracks()) pc.addTrack(track, stream)
-    key = (await room('join')).key
+    const requestId = crypto.randomUUID()
+    try {
+      key = (await room('join', { requestId })).key
+    } catch (e) {
+      if (!transient(e)) throw e
+      await pause(600)
+      // A lost response may have committed this join. Recover its key even
+      // after cancellation, so the ordinary leave below can release it.
+      key = (await room('join', { requestId })).key
+    }
     if (closed) return leave()
     if (!key) return fail(networkIssue)
     status('Waiting for the other person…')

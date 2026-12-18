@@ -20,15 +20,14 @@ const relayOnly = process.env.CONNECT_TEST_TURN === '1'
 if (relayOnly && hosted)
   throw Error('Relay checks require the local fixture. Unset CONNECT_QA_URL.')
 const relayEnv = {}
+const relayNames = ['TURN_KEY_ID', 'TURN_KEY_API_TOKEN', 'TURN_URLS', 'TURN_SHARED_SECRET']
 if (relayOnly) {
-  for (const name of ['TURN_KEY_ID', 'TURN_KEY_API_TOKEN']) {
-    if (!process.env[name]) throw Error('Missing server-only relay configuration.')
-    relayEnv[name] = process.env[name]
-  }
+  for (const name of relayNames) if (process.env[name]) relayEnv[name] = process.env[name]
+  if (!(relayEnv.TURN_KEY_ID && relayEnv.TURN_KEY_API_TOKEN) && !(relayEnv.TURN_URLS && relayEnv.TURN_SHARED_SECRET))
+    throw Error('Missing server-only relay configuration.')
 }
 // Keep provider secrets out of Chrome even when the parent shell has configured them.
-delete process.env.TURN_KEY_ID
-delete process.env.TURN_KEY_API_TOKEN
+for (const name of relayNames) delete process.env[name]
 delete process.env.CONNECT_MASTER
 const secret = hosted ? Buffer.from(process.env.CONNECT_QA_SECRET || '', 'hex') : randomBytes(32)
 delete process.env.CONNECT_QA_SECRET
@@ -237,7 +236,7 @@ async function verifyAdditionalPatient(patient, therapist, originalPlanNote) {
     await context.close()
   }
 }
-try {
+async function run() {
   for (const role of roles) {
     const context = await browser.newContext({
       viewport: { width: 393, height: 852 },
@@ -369,7 +368,7 @@ try {
       )
     })
   }
-  console.log('PASS WebRTC, remote video frames and inbound audio energy on both peers')
+  console.log('PASS WebRTC, remote video frames and inbound audio energy on both peers' + (relayOnly ? ' via forced TURN relay' : ''))
   await snapshot(p, 'call')
   await click(p, 'Mute')
   assert.equal(await p.locator('video.self').evaluate(v => v.srcObject.getAudioTracks()[0].enabled), false)
@@ -386,6 +385,10 @@ try {
   await click(p, 'Leave')
   await t.locator('dialog [role=alert]').waitFor()
   await click(t, 'Close')
+  if (process.env.CONNECT_QA_CALL_ONLY === '1') {
+    assert.deepEqual(errors, [])
+    return
+  }
   // Finish only this run's visit and check that it reaches patient history.
   await click(visits[1], 'Complete visit')
   const summary = t.getByRole('dialog', { name: 'Complete visit' })
@@ -442,6 +445,9 @@ try {
   await menus(t, 'Sign out')
   assert.deepEqual(errors, [])
   console.log('PASS chat, logout, sign-in and persistence')
+}
+try {
+  await run()
 } catch (err) {
   for (const page of pages) {
     const alert = await page

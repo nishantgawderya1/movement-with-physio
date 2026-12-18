@@ -5,7 +5,9 @@ import { fileURLToPath } from 'node:url'
 import { handleRequest } from '../server/handler.mjs'
 
 const site = fileURLToPath(new URL('../dist/public/', import.meta.url))
-const config = JSON.parse(await readFile(new URL('../vercel.json', import.meta.url), 'utf8'))
+const config = JSON.parse(await readFile(new URL('../dist/vercel.json', import.meta.url), 'utf8'))
+const runtimePrefix = config.rewrites[0].destination.replace(/:file$/, '')
+const runtimeHeaders = config.headers.find((rule) => rule.source === '/motion/assets/:version/:file').headers
 const types = {
   '.js': 'text/javascript',
   '.mjs': 'text/javascript',
@@ -48,13 +50,18 @@ export async function createSiteHandler({ origin, runtime, allowAddress }) {
         return await handleRequest(req, res, () => runtime, origin)
       }
       if (!['GET', 'HEAD'].includes(req.method)) return reject(res, 405)
-      const asset = path === '/' ? 'index.html' : path.substring(1)
+      const isVersionedRuntime = path.startsWith(runtimePrefix)
+      const asset = path.startsWith('/motion/vendor/') ? runtimePrefix.slice(1) + path.slice('/motion/vendor/'.length)
+        : path === '/' ? 'index.html' : path.substring(1)
       const type = types[extname(asset)]
       if (!type || !/^[a-z0-9_-]+(?:\/[a-z0-9_-]+)*\.[a-z0-9]+$/i.test(asset))
         return reject(res, 404)
       const filename = join(site, asset)
       const meta = await stat(filename)
       if (!meta.isFile()) return reject(res, 404)
+      if (isVersionedRuntime) {
+        for (const { key, value } of runtimeHeaders) res.setHeader(key, value)
+      }
       res.writeHead(200, { 'Content-Type': type, 'Content-Length': meta.size })
       if (req.method === 'HEAD') return res.end()
       createReadStream(filename)

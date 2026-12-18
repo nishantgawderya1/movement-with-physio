@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import { strict as assert } from 'node:assert'
-import { randomBytes } from 'node:crypto'
+import { createHmac, randomBytes } from 'node:crypto'
 import { createClient } from '@libsql/client'
 import { createStore } from '../server/store.mjs'
 import { initialState, invitation } from '../server/auth.mjs'
@@ -237,4 +237,24 @@ test('authorized ICE requests use temporary relay credentials and tolerate an ou
   })
   const fallback = await post('ice', {}, patient)
   assert.ok(fallback.iceServers[0].urls.every((s) => s.startsWith('stun:')))
+})
+
+test('a confirmed visit gets an expiring private TURN credential without exposing the shared secret', async (t) => {
+  const { post, person, runtime } = service(t)
+  const patient = (await post('activate', person('patient'))).token
+  const therapist = (await post('activate', person('therapist'))).token
+  const id = await scheduleVideo(post, patient, therapist)
+  const secret = randomBytes(32).toString('hex')
+  const urls = ['turn:relay.invalid:3478?transport=udp', 'turns:relay.invalid:443?transport=tcp']
+  runtime.env = { TURN_URLS: urls.join(', '), TURN_SHARED_SECRET: secret }
+  await assert.rejects(post('ice', { id: 999999 }, patient), { status: 403 })
+  const grant = await post('ice', { id }, patient)
+  const { username, credential } = grant.iceServers[1]
+  assert.deepEqual(grant.iceServers[1].urls, urls)
+  const lifetime = Number(username.split(':')[0]) - Math.floor(Date.now() / 1000)
+  assert.ok(lifetime <= 3600 && lifetime >= 3598)
+  assert.equal(credential, createHmac('sha1', secret).update(username).digest('base64'))
+  assert.equal(JSON.stringify(grant).includes(secret), false)
+  const second = await post('ice', { id }, therapist)
+  assert.notEqual(second.iceServers[1].username, username)
 })

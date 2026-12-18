@@ -27,6 +27,7 @@ import java.io.ByteArrayInputStream;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /** A single remote portal. Never inject credentials or expose a JavaScript interface. */
 public final class ConnectManager extends SimpleViewManager<ConnectManager.Portal> {
@@ -60,12 +61,22 @@ public final class ConnectManager extends SimpleViewManager<ConnectManager.Porta
     }
 
     private static final class SiteClient extends WebViewClient {
+        private final AtomicBoolean persistOnNextState = new AtomicBoolean(false);
         @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
             return !request.isForMainFrame() || !SITE.matches(request.getUrl().toString());
         }
 
         @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-            if (SITE.matches(request.getUrl().toString())) return null;
+            if (SITE.matches(request.getUrl().toString())) {
+                String path = request.getUrl().getPath();
+                if ("/api/login".equals(path) || "/api/activate".equals(path)) {
+                    persistOnNextState.set(true);
+                } else if ("/api/state".equals(path) && persistOnNextState.getAndSet(false)) {
+                    // The login response has arrived. Persist its HttpOnly cookie before the workspace opens.
+                    CookieManager.getInstance().flush();
+                }
+                return null;
+            }
             return new WebResourceResponse("text/plain", "UTF-8", 403, "Blocked",
                     null, new ByteArrayInputStream(new byte[0]));
         }
@@ -117,6 +128,7 @@ public final class ConnectManager extends SimpleViewManager<ConnectManager.Porta
             WebView.setWebContentsDebuggingEnabled(false);
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, false);
             WebSettings settings = getSettings();
+            settings.setUserAgentString(settings.getUserAgentString() + " MovementConnect/" + BuildConfig.VERSION_NAME);
             settings.setJavaScriptEnabled(true);
             settings.setDomStorageEnabled(true);
             settings.setAllowFileAccess(false);
@@ -208,6 +220,7 @@ public final class ConnectManager extends SimpleViewManager<ConnectManager.Porta
         @Override public void onHostPause() {
             if (disposed || rendererGone) return;
             paused = true;
+            CookieManager.getInstance().flush();
             // An OS camera or microphone permission prompt can itself pause the host.
             if (pending == null && SITE.matches(getUrl())) evaluateJavascript("window.stopMedia?.()", null);
             onPause();
@@ -226,6 +239,7 @@ public final class ConnectManager extends SimpleViewManager<ConnectManager.Porta
             if (disposed) return;
             disposed = true;
             react.removeLifecycleEventListener(this);
+            CookieManager.getInstance().flush();
             cancelMediaRequest();
             if (!rendererGone) stopLoading();
             destroy();
