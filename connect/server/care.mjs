@@ -91,6 +91,14 @@ function fields(row, keys) {
   return result
 }
 
+function inboxAfter(db, actor, after) {
+  requireThat(Number.isSafeInteger(after) && after >= 0, 'Invalid message cursor.')
+  return { messages: db.messages
+    .filter((m) => m[actor.role] === actor.id && m.id > after)
+    .map((m) => fields(m, 'id patient therapist author body at'))
+    .sort((a, b) => a.id - b.id) }
+}
+
 function snapshot(db, user, now) {
   const patient = user.role === 'patient'
   const peer = patient ? 'therapist' : 'patient'
@@ -488,6 +496,8 @@ export function handleCare(db, user, action, body = {}, sessionKey) {
       only('patient')
       saveResult(db, actor.id, body, now)
       break
+    case 'inbox':
+      return inboxAfter(db, actor, body.after)
     case 'message': {
       const p = patient ? actor.id : body.peer
       const t = patient ? body.peer : actor.id
@@ -499,6 +509,7 @@ export function handleCare(db, user, action, body = {}, sessionKey) {
         body: text(body.body, 1000),
       }
       appendEntry(db, 'messages', actor.id, body.requestId, message, now)
+      if (body.after !== undefined) return inboxAfter(db, actor, body.after)
       break
     }
     case 'room': {

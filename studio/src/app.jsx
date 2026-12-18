@@ -24,6 +24,13 @@ import { InvitePatient, RevokeInvitation } from './invitations'
 import './style.css'
 import './responsive.css'
 
+function appendMessages(state, incoming) {
+  if (!state) return state
+  const cursor = state.messages.at(-1)?.id || 0
+  const newer = incoming.filter((message) => message.id > cursor)
+  return newer.length ? { ...state, messages: [...state.messages, ...newer] } : state
+}
+
 function App() {
   const [invitationCode, setInvitationCode] = useState(() =>
     __CONNECTED_RELEASE__ ? new URLSearchParams(location.hash.slice(1)).get('code') || '' : '',
@@ -129,12 +136,15 @@ function App() {
   async function save(action, fields, message) {
     const ticket = currentTicket()
     try {
-      const result = await api(action, fields, ticket)
+      const delta = __CONNECTED_RELEASE__ && action === 'message'
+      const payload = delta ? { ...fields, after: lastMessageId.current } : fields
+      const result = await api(action, payload, ticket)
       if (currentTicket() !== ticket) return
       version.current++
       // The invitation code belongs only in the issuing dialog until it is dismissed.
       const { issuedInvitation, ...workspace } = result
-      setData(workspace)
+      if (delta) setData((state) => appendMessages(state, result.messages))
+      else setData(workspace)
       warn('')
       if (message) {
         notify(message)
@@ -167,37 +177,58 @@ function App() {
   useEffect(() => {
     restore()
   }, [])
+  const lastMessageId = useRef(0)
+  lastMessageId.current = data?.messages.at(-1)?.id || 0
+  const chatOpen = __CONNECTED_RELEASE__ && page === 'Messages'
   useEffect(() => {
     if (!data) return
     const token = currentTicket()
-    let done = false,
-      refresh
-    const poll = async () => {
-      if (document.hidden) {
-        refresh = setTimeout(poll, 2500)
-        return
-      }
+    let done = false, inFlight = false, timer, lastFull = Date.now(), failures = 0
+    const interval = chatOpen ? 650 : 2200
+    async function poll() {
+      clearTimeout(timer)
+      if (done || document.hidden || inFlight) return
+      inFlight = true
       const current = version.current
+      const delta = chatOpen && Date.now() - lastFull < 30000
       try {
-        const next = await api('state', {}, token)
+        const next = delta
+          ? await api('inbox', { after: lastMessageId.current }, token)
+          : await api('state', {}, token)
         if (!done && current === version.current) {
-          setData(next)
+          if (!delta) {
+            setData(next)
+            lastFull = Date.now()
+          } else if (next.messages.length) {
+            setData((previous) => {
+              if (!previous || current !== version.current) return previous
+              return appendMessages(previous, next.messages)
+            })
+          }
           warn('')
         }
+        failures = 0
       } catch (e) {
+        failures++
         if (!done && current === version.current) {
           if (e.status === 401) clear(e.message)
           else warn('Sync paused. Trying to reconnect…')
         }
+      } finally {
+        inFlight = false
+        if (!done && !document.hidden) timer = setTimeout(poll, Math.min(10000, interval * 2 ** Math.min(failures, 4)))
       }
-      if (!done) refresh = setTimeout(poll, 2200)
     }
-    refresh = setTimeout(poll, 2200)
+    timer = setTimeout(poll, chatOpen ? 0 : interval)
+    document.addEventListener('visibilitychange', poll)
+    window.addEventListener('online', poll)
     return () => {
       done = true
-      clearTimeout(refresh)
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', poll)
+      window.removeEventListener('online', poll)
     }
-  }, [data?.user.id])
+  }, [data?.user.id, chatOpen])
   if (loading || restoreError)
     return (
       <main className="loading">
@@ -275,7 +306,7 @@ function App() {
   )
   return (
     <Studio.Provider value={{ patient, peer, setPeer: selectPeer, open, close, go, save, data }}>
-      <div className="shell">
+      <div className={page === 'Messages' ? 'shell chat-shell' : 'shell'}>
         <header className="mobile bar" inert={menu}>
           <Brand />
         </header>

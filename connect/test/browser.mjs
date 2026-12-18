@@ -432,6 +432,19 @@ async function run() {
   await t.getByPlaceholder('Write a message').fill('Reply ' + note)
   await click(t, 'Send')
   await p.getByText('Reply ' + note, { exact: true }).waitFor()
+  if (process.env.CONNECT_QA_CHAT_TIMING) {
+    const times = []
+    for (let index = 0; index < 8; index++) {
+      const [from, to] = index % 2 ? [t, p] : [p, t]
+      const body = 'Chat timing ' + index + ' ' + note
+      await from.getByPlaceholder('Write a message').fill(body)
+      const start = performance.now()
+      await click(from, 'Send')
+      await to.getByRole('log').getByText(body, { exact: true }).waitFor()
+      times.push(Math.round(performance.now() - start))
+    }
+    console.log('PASS send-to-recipient render milliseconds', times.join(','))
+  }
   await verifyAdditionalPatient(p, t, note)
   await menus(p, 'Sign out')
   await btn(p, 'Sign in').waitFor()

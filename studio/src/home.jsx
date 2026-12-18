@@ -8,6 +8,7 @@ import {
   active,
   Empty,
   fullDate,
+  dayKey, time, when,
   BookButton,
   byPeer,
 } from './common'
@@ -241,10 +242,33 @@ export function Messages({ initialText = '' }) {
   const { data, peer, patient, setPeer, save, go } = useStudio()
   const [text, write] = useState(initialText)
   const history = useRef()
+  const follow = useRef(true)
+  const [pending, setPending] = useState(null)
+  const [below, setBelow] = useState(false)
   const msgs = data.messages.filter((m) => byPeer(m, peer?.id))
   useEffect(() => {
-    if (history.current) history.current.scrollTop = history.current.scrollHeight
-  }, [msgs.length, peer?.id])
+    if (!history.current) return
+    if (follow.current) history.current.scrollTop = history.current.scrollHeight
+    else setBelow(true)
+  }, [msgs.length, pending, peer?.id])
+  useEffect(() => {
+    const shell = document.querySelector('.chat-shell')
+    const viewport = window.visualViewport
+    if (!viewport || !shell) return
+    const resize = () => {
+      shell.style.setProperty('--chat-height', viewport.height + 'px')
+      shell.style.setProperty('--chat-top', viewport.offsetTop + 'px')
+    }
+    resize()
+    viewport.addEventListener('resize', resize)
+    viewport.addEventListener('scroll', resize)
+    return () => {
+      viewport.removeEventListener('resize', resize)
+      viewport.removeEventListener('scroll', resize)
+      shell.style.removeProperty('--chat-height')
+      shell.style.removeProperty('--chat-top')
+    }
+  }, [])
   if (
     !peer ||
     (!__CONNECTED_RELEASE__ &&
@@ -269,59 +293,61 @@ export function Messages({ initialText = '' }) {
       </section>
     )
   return (
-    <div className="directory">
-      <div className="panel compact">
+    <div className="chat-layout">
+      <section aria-label="Conversations" className={'thread-list' + (data.contacts.length === 1 ? ' single' : '')}>
         <h2>Conversations</h2>
         {data.contacts.map((c) => (
-          <button
-            key={c.id}
-            className="person"
-            aria-pressed={peer.id === c.id}
-            onClick={() => {
-              setPeer(c.id)
-              write('')
-            }}
-          >
-            <Avatar name={c.name} />
-            {c.name}
+          <button className="person" key={c.id} aria-label={c.name} aria-pressed={c.id === peer.id}
+            onClick={() => { if (c.id !== peer.id) setPeer(c.id) }}>
+            <Avatar name={c.name} /><span>{c.name}</span>
           </button>
         ))}
-      </div>
-      <section className="panel conversation">
-        <h2>{peer.name}</h2>
-        <div ref={history} className="messages" role="log">
-          {msgs.length ? (
-            msgs.map((m) => (
+      </section>
+      <section className="thread">
+        <header className="thread-head">
+          <Avatar name={peer.name} />
+          <div><h2>{peer.name}</h2><small>{patient ? 'Physiotherapist' : 'Patient'}</small></div>
+        </header>
+        <div className="thread-body">
+          <div ref={history} className="messages" role="log" aria-label={'Conversation with ' + peer.name}
+            onScroll={({ currentTarget: el }) => {
+              follow.current = el.scrollHeight - el.clientHeight - el.scrollTop < 48
+              if (follow.current) setBelow(false)
+            }}>
+            {msgs.map((m, i) => (
               <article key={m.id} className={m.author === data.user.id ? 'mine' : ''}>
-                <div>{m.body}</div>
-                <small>{fullDate(m.at)}</small>
+                {(!i || dayKey(m.at) !== dayKey(msgs[i - 1].at)) &&
+                  <span className="message-date">{when(m.at, { day: 'numeric', month: 'short', year: 'numeric' })}</span>}
+                <div>{m.body}</div><small>{time(m.at)}</small>
               </article>
-            ))
-          ) : (
-            <Empty>Send the first message to {peer.name}.</Empty>
-          )}
+            ))}
+            {!msgs.length && !pending && <Empty>Send the first message to {peer.name}.</Empty>}
+            {pending && !msgs.some((m) => m.id > pending.after && m.author === data.user.id && m.body === pending.body.trim()) &&
+              <article className="mine pending"><div>{pending.body}</div><small role="status">Sending…</small></article>}
+          </div>
+          {below && <button className="latest" onClick={() => { history.current.scrollTop = history.current.scrollHeight }}>Latest messages ↓</button>}
         </div>
-        <Form
-          key={peer.id}
-          className="compose"
-          label="Send"
-          icon={Send}
+        <Form key={peer.id} className="compose" label="Send" icon={Send}
           retryable={typeof data.paired === 'boolean'}
           submit={async ({ body }, requestId) => {
-            await save('message', { peer: peer.id, body, requestId })
-            write((draft) => (draft === body ? '' : draft))
-          }}
-        >
-          <input
-            name="body"
-              autoFocus={Boolean(initialText)}
-            value={text}
+            if (!body.trim()) throw new Error('Write a message before sending.')
+            follow.current = true
+            setBelow(false)
+            setPending({ body, after: msgs.at(-1)?.id || 0 })
+            try {
+              await save('message', { peer: peer.id, body, requestId })
+              write((draft) => draft === body ? '' : draft)
+            } finally { setPending(null) }
+          }}>
+          <textarea rows={1} name="body" autoFocus={Boolean(initialText)} value={text}
             onChange={(e) => write(e.target.value)}
-            required
-            aria-label="Message"
-            placeholder="Write a message"
-            maxLength="1000"
-          />
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault()
+                e.currentTarget.form.requestSubmit()
+              }
+            }}
+            required aria-label="Message" placeholder="Write a message" maxLength="1000" />
         </Form>
       </section>
     </div>

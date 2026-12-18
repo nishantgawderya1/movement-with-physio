@@ -324,6 +324,15 @@ test('only related participants can message and every table excludes private fie
     [1, 2],
   )
   assert.deepEqual(other().messages, [])
+  assert.deepEqual(other('inbox', { after: 0 }).messages, [])
+  assert.deepEqual(p('inbox', { after: 1 }), { messages: p().messages.slice(1) })
+  rejected(db, 400, () => p('inbox', { after: -1 }))
+  const receipt = crypto.randomUUID()
+  const body = { peer: 2, body: 'Next', after: 2, requestId: receipt }
+  const delta = p('message', body)
+  assert.deepEqual(delta, { messages: t().messages.slice(2) })
+  assert.deepEqual(p('message', body), delta)
+  assert.deepEqual(t('inbox', { after: 3 }), { messages: [] })
   assert(!JSON.stringify([p(), t()]).includes(hidden))
 })
 
