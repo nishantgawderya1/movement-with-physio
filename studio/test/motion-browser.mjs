@@ -156,26 +156,23 @@ try {
 
   // Pass *pixels*, not landmarks, through the MediaPipe camera path. This
   // checks the glue from a changing video to the final rep and track release.
-  if (process.env.MOTION_ANIMATED) {
-    await page.evaluate(async () => {
-      const { drawReplay } = await import('/motion/render.js')
+  for (const exercise of process.env.MOTION_ANIMATED ? ['raise', 'curl', 'knee'] : []) {
+    await page.evaluate(async (exercise) => {
+      const { drawSubject } = await import('/motion/render.js')
       const { samplePose } = await import('/motion/replay.js')
-      const { createCounter } = await import('/motion/counter.js')
       const source = document.createElement('canvas')
       source.width = 960
       source.height = 540
       const ctx = source.getContext('2d')
-      const count = createCounter('raise', 4)
       let elapsed = 0
       window.timer = setInterval(() => {
-        const pose = samplePose('raise', elapsed)
-        drawReplay(ctx, 'raise', pose, count(pose.points, 960, 540, elapsed).angle)
+        drawSubject(ctx, exercise, samplePose(exercise, elapsed))
         if (window.result) elapsed += 50
       }, 50)
       window.stream = source.captureStream(24)
-      window.tracker = window.run('camera', 'raise')
-    })
-    await page.waitForFunction(() => window.error || window.result?.done)
+      window.tracker = window.run('camera', exercise)
+    }, exercise)
+    await page.waitForFunction(() => window.error || window.result?.done, null, { timeout: 45000 })
     const measured = await page.evaluate(() => {
       clearInterval(window.timer)
       return {
@@ -188,7 +185,7 @@ try {
     assert.equal(measured.result.reps, 1)
     assert.equal(measured.result.mode, 'camera')
     assert.equal(measured.state, 'ended')
-    console.log('Animated shoulder pixels → inference → automatic stop passed', measured.result)
+    console.log('Animated pixels → inference → automatic stop passed', exercise, measured.result)
   }
 
   await page.evaluate(() => {

@@ -237,9 +237,9 @@ export function Profile() {
   )
 }
 
-export function Messages() {
+export function Messages({ initialText = '' }) {
   const { data, peer, patient, setPeer, save, go } = useStudio()
-  const [text, write] = useState('')
+  const [text, write] = useState(initialText)
   const history = useRef()
   const msgs = data.messages.filter((m) => byPeer(m, peer?.id))
   useEffect(() => {
@@ -314,6 +314,7 @@ export function Messages() {
         >
           <input
             name="body"
+              autoFocus={Boolean(initialText)}
             value={text}
             onChange={(e) => write(e.target.value)}
             required

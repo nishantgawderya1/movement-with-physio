@@ -4,6 +4,8 @@
 
 **For patients and therapists** the [account and care guide](docs/TWO-PHONES.md) covers joining by invitation, booking a visit and sharing a movement result.
 
+The current release requirements cover [at-home camera practice](docs/PRD-HOME-PRACTICE.md) and [remote visits and follow-up](docs/PRD-REMOTE-CARE.md). Either participant can start a private follow-up from the saved practice result.
+
 **For the laptop** use [Start Demo.cmd](studio/Start%20Demo.cmd). In this developer checkout, [Check live call.cmd](studio/Check%20live%20call.cmd) and [Check movement.cmd](studio/Check%20movement.cmd) start isolated Chrome rehearsals with two accounts. The camera requires your permission and the practice check waits for you to start. Review and save one rep to bring the therapist record forward. The test database only lives until that Chrome test closes. The guided scripts require the developer dependencies in Studio.
 
 **For one phone offline** see [the therapist testing guide](docs/PILOT.md). The [React Native shell](pilot-android/BUILD.md) runs both Studio roles in a bundled WebView and shares one [offline database](pilot-web/README.md) on that phone. The original Expo apps have their own [release profiles](docs/ANDROID-RELEASE.md) and [server deployment checks](backend/docs/STAGING.md).
@@ -19,7 +21,7 @@ This checkout starts at `82f0169`. The project serves patients and physiotherapi
 | [movement-with-physios-patient](movement-with-physios-patient/) | Patient Expo entry, intake, plan, practice, progress, booking, chat and video |
 | [movement-with-physios/apps/therapist](movement-with-physios/apps/therapist/) | Clinician Expo entry, verification, schedule, patients, assignments, booking, chat and assessment |
 | [backend](backend/) | Express, MongoDB, Redis, job queues, provider integrations, HTTP and Socket.IO |
-| [connect](connect/) | Server-authenticated two-person test, encrypted libSQL records and WebRTC signaling |
+| [connect](connect/) | Clinician and enrolled-patient accounts, care plans, encrypted libSQL records and WebRTC signaling |
 | [pilot-android](pilot-android/) | Android builds for the online Connect test and the offline Pilot |
 | [pilot-web](pilot-web/) | SQLite WebAssembly worker for the offline Android test |
 | [studio](studio/) | React laptop client, loopback service, SQLite, WebRTC, local pose model and offline build |

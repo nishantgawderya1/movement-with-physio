@@ -2,6 +2,10 @@
 
 The browser workspace extends the patient Home, therapist Dashboard and shared sign-in flows. Keep the original Lora and Nunito pairing. Use the quieter therapist green on high-contrast actions for both portals. Role names, the signed-in person's name and the menu distinguish the workspaces independently of colour.
 
+## Identity
+
+The Movement mark shows a side lunge and an overhead reach. The open space above the bent knee keeps the two movements legible at launcher size. Set the pine figure (#153f35) on citron (#d6ed91). Use the shared SVG for the browser mark and favicon and the same silhouette for Android’s launcher and themed icon. In the lockup, set Movement in Lora with the edition name underneath in spaced Nunito capitals.
+
 ## Layout
 
 Desktop keeps navigation and the signed-in role visible. On smaller screens the menu opens a keyboard-accessible drawer. Before the first exercise assignment, the patient's next appointment takes priority. Once exercises are assigned, today's plan leads with the first unfinished exercise. The therapist starts with their schedule, requested visits and patient list. Booking, joining a call, assigning an exercise and reviewing a result each have a focused dialog.

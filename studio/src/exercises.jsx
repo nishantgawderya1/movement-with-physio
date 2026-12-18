@@ -79,15 +79,15 @@ export function PlanList({ plans }) {
 
 export function Assignment({ peer }) {
   const { close, save } = useStudio()
-  const [move, pick] = useState('curl')
   return (
     <Modal title="Assign exercise" close={close}>
       <Form
         label="Send to patient"
-        submit={async (fields) => {
+        retryable={__CONNECTED_RELEASE__}
+        submit={async (fields, requestId) => {
           await save(
             'assign',
-            { ...fields, exercise: move, patient: peer.id, reps: +fields.reps },
+            { ...fields, patient: peer.id, reps: +fields.reps, requestId },
             'Exercise assigned to ' + peer.name,
           )
           close()
@@ -99,7 +99,7 @@ export function Assignment({ peer }) {
         </div>
         <label>
           Movement
-          <select value={move} onChange={(e) => pick(e.target.value)}>
+          <select name="exercise" defaultValue="curl">
             {exercises.map((x) => (
               <option key={x.id} value={x.id}>
                 {x.name}
@@ -162,6 +162,46 @@ function rehearsalMode(mode) {
   }
 }
 
+// The points highlight the three landmarks used for this exercise.
+const frames = {
+  raise: {
+    head: [51, 20],
+    body: 'M41 37 Q51 31 62 37 L60 66 Q51 71 43 66 Z M41 37 L29 54 L22 57 M43 66 L41 84 M60 66 L65 84 M73 50 L78 58',
+    joints: [[60, 66], [62, 37], [73, 50]],
+  },
+  curl: {
+    head: [49, 20],
+    body: 'M46 34 Q54 32 57 39 L57 66 Q49 71 41 65 Z M41 65 L36 84 M56 66 L59 84',
+    joints: [[52, 38], [57, 58], [73, 55]],
+  },
+  knee: {
+    head: [43, 17],
+    body: 'M39 29 Q43 26 48 31 L48 46 L60 49 M39 29 L38 54 M69 78 L79 78 M33 44 L33 62 L58 62 M36 62 L35 82 M56 62 L57 82',
+    joints: [[42, 55], [67, 55], [69, 78]],
+  },
+}
+
+function CameraSetup({ item }) {
+  const frame = frames[item.id]
+  return (
+    <section className="camera-setup" aria-label="Camera setup">
+      <svg viewBox="0 0 100 96" aria-hidden="true" fill="none">
+        <path className="frame-corners" d="M12 25V10H27 M73 10H88V25 M88 71V86H73 M27 86H12V71" />
+        <g className="frame-body">
+          <circle cx={frame.head[0]} cy={frame.head[1]} r="7" />
+          <path d={frame.body} />
+        </g>
+        <polyline className="frame-limb" points={frame.joints.map(point => point.join(',')).join(' ')} />
+        {frame.joints.map(([x, y]) => <circle className="frame-joint" key={x + ',' + y} cx={x} cy={y} r="3.4" />)}
+      </svg>
+      <div>
+        <h3>Camera setup</h3>
+        <p>{item.setup}</p>
+      </div>
+    </section>
+  )
+}
+
 export function Tracker({ plan }) {
   const { data, close, save } = useStudio()
   const item = exercise(plan.exercise)
@@ -207,6 +247,9 @@ export function Tracker({ plan }) {
     }
   }, [mode, review, error, plan.id, item.id])
   const rehearsal = rehearsalMode(mode)
+  let trackerStatus = 'Starting camera'
+  if (stats.stalled) trackerStatus = 'Feed paused'
+  else if (stats.cue) trackerStatus = stats.angle == null ? 'Finding joints' : 'Joints in view'
   return (
     <Modal
       title={
@@ -225,10 +268,10 @@ export function Tracker({ plan }) {
               <b>Therapist note</b> · {plan.instructions}
             </p>
           )}
-          <p>{item.setup}</p>
+          <CameraSetup item={item} />
           <p className="muted">
-            The camera estimates movement on your device. You choose which results to share with
-            your therapist. Video is never saved.
+            Rest your device on a steady surface. Video stays on this device. After your set, you
+            can review the count and choose whether to share it with your therapist.
           </p>
           <button className="primary" onClick={() => reset('camera')}>
             <Camera />
@@ -276,6 +319,14 @@ export function Tracker({ plan }) {
             close()
           }}
         >
+          {!rehearsal && (
+            <div className="review-summary">
+              <h3>{mode === 'manual' ? 'Your own count' : 'Camera estimate'}</h3>
+              <p>{mode === 'manual'
+                ? 'Enter the repetitions you completed. Saving shares your count and feedback with your therapist.'
+                : 'Review your measured repetitions, average range and time per rep before sharing with your therapist.'}</p>
+            </div>
+          )}
           {rehearsal && (
             <p className="notice">
               {rehearsal.review} · {rehearsal.notice}
@@ -328,8 +379,8 @@ export function Tracker({ plan }) {
           </div>
           <div className="bar wrap">
             <b>{stats.cue || 'Preparing the tracker…'}</b>
-            <small>
-              {rehearsal?.status || 'Live camera'}
+            <small role="status" className="tracker-state">
+              {rehearsal?.status || trackerStatus}
             </small>
           </div>
           <Readings stats={stats} live />
@@ -394,6 +445,15 @@ export function Week({ results }) {
 }
 
 export function History({ results }) {
+  const { patient, go } = useStudio()
+  function discuss(result) {
+    const name = exercise(result.exercise).name
+    const session = fullDate(result.at) + ' IST'
+    const text = patient
+      ? 'I have a question about my ' + name.toLowerCase() + ' practice on ' + session + '. '
+      : 'I reviewed your ' + name.toLowerCase() + ' practice on ' + session + '. '
+    go('Messages', { peerId: patient ? result.therapist : result.patient, text })
+  }
   return (
     <div className="history">
       <h2>Practice history</h2>
@@ -415,6 +475,12 @@ export function History({ results }) {
               {r.pain != null && ' · Pain ' + r.pain + '/10'}
             </p>
             {r.note && <p className="note">{r.note}</p>}
+            {__CONNECTED_RELEASE__ && (
+              <button type="button" className="link" onClick={() => discuss(r)}>
+                <MessageCircle aria-hidden="true" />
+                Discuss this result
+              </button>
+            )}
           </article>
         ))
       )}

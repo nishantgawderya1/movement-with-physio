@@ -72,7 +72,7 @@ export function startMotion({ video, canvas, exercise, mode, target, onFrame, on
       if (stopped) return
       const { joints, ...metrics } = update(undefined, 0, 0, lastVideoTime * 1000 + CAMERA_STALL_MS)
       ctx.clearRect(0, 0, WIDTH, HEIGHT)
-      onFrame({ ...metrics, mode, cue: 'Camera feed paused. Check your camera or stop the set.' })
+      onFrame({ ...metrics, mode, stalled: true, cue: 'Camera feed paused. Check your camera or stop the set.' })
     }, CAMERA_STALL_MS)
   }
 

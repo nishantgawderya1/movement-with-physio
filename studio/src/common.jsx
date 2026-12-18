@@ -36,10 +36,8 @@ export function Brand() {
   return (
     <div className="brand">
       <img src="/mark.svg" alt="" width="42" height="42" />
-      <span>
-        Movement
-        <br />
-        {__CONNECTED_RELEASE__ ? 'Connect' : 'With Physios'}
+      <span className="brand-name">
+        Movement <span className="brand-edition">{__CONNECTED_RELEASE__ ? 'Connect' : 'With Physios'}</span>
       </span>
     </div>
   )

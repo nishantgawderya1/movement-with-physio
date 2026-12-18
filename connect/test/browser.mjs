@@ -10,6 +10,7 @@ import { createClient } from '@libsql/client'
 import { createStore } from '../server/store.mjs'
 import { execute } from '../server/service.mjs'
 import { invitation } from '../server/auth.mjs'
+import { retryCommittedWrite, verifyCameraHandoff, verifyOtherVisits, verifyPlanAndProfile } from './browser-care.mjs'
 
 const { chromium } = createRequire(new URL('../../studio/package.json', import.meta.url))(
   'playwright',
@@ -179,9 +180,17 @@ async function verifyAdditionalPatient(patient, therapist, originalPlanNote) {
   try {
     const second = await context.newPage()
     second.setDefaultTimeout(20000)
+    // A replacement invitation opened in the same tab changes only the fragment.
+    const earlier = new URL(link)
+    earlier.hash = 'code=BBBBBBBBBBBBBBBB'
+    await second.goto(earlier.href)
+    const invitationIsReady = (code) =>
+      location.hash === '' && document.querySelector('input[name=code]')?.value === code
+    await second.waitForFunction(invitationIsReady, 'BBBBBBBBBBBBBBBB')
     await second.goto(link.href)
+    await second.waitForFunction(invitationIsReady, new URLSearchParams(link.hash.slice(1)).get('code'))
     await btn(second, 'Activate invitation').waitFor()
-    assert.equal(new URL(second.url()).hash, '')
+    console.log('PASS same-tab replacement invitation refreshes the form and clears its URL fragment')
     await second.locator('[name=name]').fill(name)
     await second.locator('[name=username]').fill(username)
     await second.locator('[name=password]').fill(passphrase)
@@ -211,6 +220,17 @@ async function verifyAdditionalPatient(patient, therapist, originalPlanNote) {
     await therapist.getByText(message, { exact: true }).waitFor()
     await menus(patient, 'Messages')
     assert.equal(await patient.getByText(message, { exact: true }).count(), 0)
+    if (!hosted) {
+      await menus(therapist, 'Patients')
+      await click(therapist, 'Priya')
+      const history = therapist.locator('.history article').filter({ hasText: 'Camera ' + originalPlanNote })
+      await click(history, 'Discuss this result')
+      const draft = therapist.getByRole('textbox', { name: 'Message' })
+      assert.match(await draft.inputValue(), /reviewed your shoulder raise/)
+      await click(therapist, name)
+      assert.equal(await draft.inputValue(), '')
+      assert.equal(await second.getByRole('log').getByText(/reviewed your shoulder raise/).count(), 0)
+    }
     await menus(second, 'Sign out')
     console.log('PASS therapist invitation, independent patient plans and private conversations')
   } finally {
@@ -352,8 +372,17 @@ try {
   console.log('PASS WebRTC, remote video frames and inbound audio energy on both peers')
   await snapshot(p, 'call')
   await click(p, 'Mute')
+  assert.equal(await p.locator('video.self').evaluate(v => v.srcObject.getAudioTracks()[0].enabled), false)
+  await click(p, 'Unmute')
+  assert.equal(await p.locator('video.self').evaluate(v => v.srcObject.getAudioTracks()[0].enabled), true)
   await click(p, 'Stop video')
+  assert.equal(await p.locator('video.self').evaluate(v => v.srcObject.getVideoTracks()[0].enabled), false)
   await click(p, 'Start video')
+  assert.equal(await p.locator('video.self').evaluate(v => v.srcObject.getVideoTracks()[0].enabled), true)
+  await click(p, 'Mute speaker')
+  assert.equal(await p.locator('video.remote').evaluate(v => v.muted), true)
+  await click(p, 'Hear audio')
+  assert.equal(await p.locator('video.remote').evaluate(v => v.muted), false)
   await click(p, 'Leave')
   await t.locator('dialog [role=alert]').waitFor()
   await click(t, 'Close')
@@ -373,7 +402,8 @@ try {
   await t.getByLabel('Daily repetitions').fill('1')
   const note = 'QA ' + Date.now()
   await t.locator('textarea[name=instructions]').fill(note)
-  await click(t, 'Send to patient')
+  if (hosted) await click(t, 'Send to patient')
+  else await retryCommittedWrite(t, 'assign', 'Send to patient')
   await p.getByText(note, { exact: true }).waitFor()
   await click(p, 'Start shoulder raise')
   const practice = p.getByRole('dialog')
@@ -382,14 +412,23 @@ try {
   await click(p, 'Log by hand')
   await p.locator('input[name=reps]').fill('1')
   await p.locator('textarea[name=note]').fill('Saved ' + note)
-  await click(p, 'Save result')
+  if (hosted) await click(p, 'Save result')
+  else await retryCommittedWrite(p, 'record', 'Save result')
   await t.getByText('Saved ' + note, { exact: true }).waitFor()
   console.log('PASS therapist assignment, patient completion and therapist history')
+  if (!hosted) {
+    await verifyCameraHandoff(p, t, note)
+    await verifyOtherVisits(p, t)
+  }
   await menus(p, 'Messages')
   await menus(t, 'Messages')
   await p.getByPlaceholder('Write a message').fill('Message ' + note)
-  await click(p, 'Send')
+  if (hosted) await click(p, 'Send')
+  else await retryCommittedWrite(p, 'message', 'Send')
   await t.getByText('Message ' + note, { exact: true }).waitFor()
+  await t.getByPlaceholder('Write a message').fill('Reply ' + note)
+  await click(t, 'Send')
+  await p.getByText('Reply ' + note, { exact: true }).waitFor()
   await verifyAdditionalPatient(p, t, note)
   await menus(p, 'Sign out')
   await btn(p, 'Sign in').waitFor()
@@ -398,6 +437,7 @@ try {
   await click(p, 'Sign in')
   await p.getByText('Hello, Priya', { exact: true }).waitFor()
   await p.getByText(note, { exact: true }).waitFor()
+  if (!hosted) await verifyPlanAndProfile(p, t, note)
   await menus(p, 'Sign out')
   await menus(t, 'Sign out')
   assert.deepEqual(errors, [])

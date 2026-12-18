@@ -41,8 +41,8 @@ android {
         if (connect) buildConfigField "String", "CONNECT_ORIGIN", '"' + origin + '"'
         minSdk 24
         targetSdk 36
-        versionCode = connect ? 2 : 1
-        versionName = connect ? "1.1.0-connect" : "1.0.0-pilot"
+        versionCode = connect ? 3 : 1
+        versionName = connect ? "1.2.0-connect" : "1.0.0-pilot"
         ndk { abiFilters "arm64-v8a", "armeabi-v7a", "x86_64" }
     }
 

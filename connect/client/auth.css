@@ -7,7 +7,7 @@
 }
 .connect-cover {
   display: grid;
-  grid-template-rows: auto auto minmax(220px, 1fr);
+  grid-template-rows: auto minmax(220px, 1fr);
   position: relative;
   overflow: hidden;
   background: #153f35;
@@ -17,27 +17,15 @@
 }
 .connect-cover .brand {
   color: #fffbea;
+  font-size: clamp(1.9rem, 3.1vw, 3.65rem);
+  gap: 0.38em;
 }
 .connect-cover .brand img {
-  background: #def38f;
-  border: 1px solid #91ad78;
-  border-radius: 13px;
+  width: 1.7em;
+  height: 1.7em;
 }
 .cover-body {
-  align-self: end;
-  padding-block: clamp(28px, 5vh, 68px) 24px;
-}
-.cover-title {
-  font-family: Lora, Georgia, serif;
-  font-weight: 480;
-  font-size: clamp(3.25rem, 5.7vw, 6rem);
-  line-height: 1;
-  letter-spacing: -0.04em;
-}
-.cover-title em {
-  display: block;
-  color: #d8ed9e;
-  font-style: italic;
+  padding-block: clamp(10px, 3vh, 30px) clamp(24px, 4.5vh, 48px);
 }
 .cover-body p {
   color: #d1e1cf;
@@ -140,25 +128,21 @@
   }
   .connect-cover {
     display: grid;
-    min-height: 154px;
+    min-height: 110px;
     padding: 17px 44% 17px 20px;
-    grid-template-rows: auto auto;
+    grid-template-rows: auto;
     gap: 12px;
   }
   .connect-cover .brand {
-    font-size: 0.83rem;
+    font-size: clamp(1.02rem, 3.6vw, 1.6rem);
   }
   .connect-cover .brand img {
-    width: 29px;
-    height: 29px;
-    border-radius: 9px;
+    width: 2.15em;
+    height: 2.15em;
   }
   .cover-body {
     padding: 0;
-    align-self: end;
-  }
-  .cover-title {
-    font-size: 2rem;
+    align-self: center;
   }
   .cover-body p {
     display: none;
@@ -199,9 +183,6 @@
     grid-template-columns: 1fr;
     min-height: 172px;
     padding-inline-start: 28px;
-  }
-  .cover-title em {
-    display: inline;
   }
   .cover-body p {
     display: block;

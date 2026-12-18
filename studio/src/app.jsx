@@ -29,8 +29,17 @@ function App() {
     __CONNECTED_RELEASE__ ? new URLSearchParams(location.hash.slice(1)).get('code') || '' : '',
   )
   useEffect(() => {
-    if (invitationCode) history.replaceState(history.state, '', location.pathname + location.search)
-  }, [invitationCode])
+    if (!__CONNECTED_RELEASE__) return
+    const receiveInvitation = () => {
+      const code = new URLSearchParams(location.hash.slice(1)).get('code')
+      if (!code) return
+      history.replaceState(history.state, '', location.pathname + location.search)
+      setInvitationCode(code)
+    }
+    receiveInvitation()
+    window.addEventListener('hashchange', receiveInvitation)
+    return () => window.removeEventListener('hashchange', receiveInvitation)
+  }, [])
   const [data, setData] = useState(null),
     [loading, load] = useState(!!sessionStorage.getItem('ticket'))
   const [restoreError, setRestoreError] = useState('')
@@ -41,6 +50,7 @@ function App() {
     [dialog, show] = useState(null),
     [peerId, setPeer] = useState(null),
     [menu, expand] = useState(false)
+  const [messageDraft, setMessageDraft] = useState(null)
   const version = useRef(0),
     timer = useRef()
   const menuButton = useRef(null)
@@ -63,7 +73,13 @@ function App() {
       menuButton.current?.focus()
     }
   }, [menu])
-  function go(page) {
+  function selectPeer(id) {
+    setMessageDraft(null)
+    setPeer(id)
+  }
+  function go(page, draft = null) {
+    setMessageDraft(draft)
+    if (draft) setPeer(draft.peerId)
     navigate(page)
     expand(false)
     window.scrollTo(0, 0)
@@ -201,7 +217,7 @@ function App() {
         )}
       </main>
     )
-  if (!data) return <Auth authenticate={authenticate} notice={notice} invitationCode={invitationCode} />
+  if (!data) return <Auth key={invitationCode} authenticate={authenticate} notice={notice} invitationCode={invitationCode} />
   const { user, contacts } = data
   const patient = user.role === 'patient',
     other = patient ? 'therapist' : 'patient'
@@ -218,7 +234,7 @@ function App() {
     Home: patient ? <PatientHome /> : <TherapistHome />,
     Appointments: <Appointments />,
     Patients: <Patients />,
-    Messages: <Messages key={peer?.id} />,
+    Messages: <Messages key={peer?.id} initialText={messageDraft?.peerId === peer?.id ? messageDraft?.text : ''} />,
     Exercises: (
       <section className="panel">
         <h2>Daily plan</h2>
@@ -257,7 +273,7 @@ function App() {
     </a>
   )
   return (
-    <Studio.Provider value={{ patient, peer, setPeer, open, close, go, save, data }}>
+    <Studio.Provider value={{ patient, peer, setPeer: selectPeer, open, close, go, save, data }}>
       <div className="shell">
         <header className="mobile bar" inert={menu}>
           <Brand />

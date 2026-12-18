@@ -161,6 +161,23 @@ test('instant visits are video only, non-home addresses are discarded and cancel
   assert(p('book', request).bookings.some((b) => b.status === 'requested'))
 })
 
+test('retrying a delivered prescription preserves its original plan and any newer prescription', () => {
+  const { db, t, p } = fixture()
+  const first = { ...plan, requestId: crypto.randomUUID() }
+  const original = t('assign', first).plans[0]
+  assert.equal(original.receipt, undefined)
+  p('record', { ...sample, plan: original.id })
+  t('assign', first)
+  assert.equal(db.plans.length, 1)
+  rejected(db, 409, () => t('assign', { ...first, reps: 3 }))
+  t('assign', { ...first, reps: 3, requestId: crypto.randomUUID() })
+  t('assign', first)
+  assert.equal(db.plans.length, 2)
+  assert.equal(db.plans[0].active, 0)
+  assert.equal(db.plans[1].active, 1)
+  assert.equal(p().results[0].plan, original.id)
+})
+
 test('assignments require confirmed care, validate atomically and preserve prior history', () => {
   const { db, p, t, other } = fixture()
   rejected(db, 403, () => p('assign', plan))

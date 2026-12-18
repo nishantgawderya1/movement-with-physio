@@ -70,11 +70,8 @@ export function Auth({ authenticate, notice, invitationCode }) {
   return (
     <main className="connect-auth">
       <div className="connect-cover">
-        <Brand />
         <div className="cover-body">
-          <div className="cover-title">
-            Movement <em>Connect</em>
-          </div>
+          <Brand />
           <p>A shared space for your visits, exercises and progress.</p>
         </div>
         <div className="cover-image">

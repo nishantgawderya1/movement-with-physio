@@ -169,26 +169,33 @@ function commit(db, changes) {
 
 // A lost HTTP response may reach the server before the user retries. Keep the
 // receipt on the saved row so concurrent retries and later sign-ins agree.
+function receiptFor(actorId, requestId) {
+  if (requestId === undefined) return undefined
+  requireThat(
+    typeof requestId === 'string' && /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(requestId),
+    'Invalid request identifier.',
+  )
+  return actorId + ':' + requestId.toLowerCase()
+}
+
+function alreadySaved(rows, receipt, fields) {
+  if (!receipt) return false
+  const saved = rows.find((row) => row.receipt === receipt)
+  if (!saved) return false
+  requireThat(
+    Object.entries(fields).every(([key, value]) => saved[key] === value),
+    'This entry was already saved with different details. Check your history.',
+    409,
+  )
+  return true
+}
+
 function appendEntry(db, table, actorId, requestId, fields, now) {
   const rows = db[table]
+  const receipt = receiptFor(actorId, requestId)
+  if (alreadySaved(rows, receipt, fields)) return
   const entry = { ...fields, at: now, id: nextId(rows) }
-  if (requestId !== undefined) {
-    requireThat(
-      typeof requestId === 'string' &&
-        /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(requestId),
-      'Invalid request identifier.',
-    )
-    entry.receipt = actorId + ':' + requestId.toLowerCase()
-    const saved = rows.find((row) => row.receipt === entry.receipt)
-    if (saved) {
-      requireThat(
-        Object.entries(fields).every(([key, value]) => saved[key] === value),
-        'This entry was already saved with different details. Check your history.',
-        409,
-      )
-      return
-    }
-  }
+  if (receipt) entry.receipt = receipt
   commit(db, { [table]: [...rows, entry] })
 }
 
@@ -244,16 +251,17 @@ function assign(db, therapist, body, now) {
     ['curl', 'raise', 'knee'].includes(exercise) && integer(reps, 1, 30),
     'Choose an exercise and 1 to 30 repetitions.',
   )
-  const plan = {
-    id: nextId(db.plans),
+  const prescription = {
     patient,
     therapist,
     exercise,
     reps,
-    active: 1,
-    created: now,
     instructions: text(body.instructions, 300, true),
   }
+  const receipt = receiptFor(therapist, body.requestId)
+  if (alreadySaved(db.plans, receipt, prescription)) return
+  const plan = { ...prescription, id: nextId(db.plans), active: 1, created: now }
+  if (receipt) plan.receipt = receipt
   const plans = db.plans.map((p) =>
     pair(p, patient, therapist) && p.exercise === exercise && assigned(p) ? { ...p, active: 0 } : p,
   )
