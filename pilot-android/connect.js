@@ -39,7 +39,7 @@ function Connection({ retry }) {
   const slow = status === 'slow'
   return (
     <View style={styles.page}>
-      <StatusBar barStyle={status === 'ready' ? 'dark-content' : 'light-content'} />
+      <StatusBar barStyle="dark-content" />
       {status !== 'failed' && (
         <Portal
           style={styles.page}
