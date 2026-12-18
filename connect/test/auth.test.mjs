@@ -79,6 +79,37 @@ test('one use, invitation-derived roles, activation race and revocation', async 
   await assert.rejects(post('state', {}, again.token), { status: 401 })
 })
 
+test('private sign-in aliases resolve to the same account and remain reserved during activation', async (t) => {
+  const { post, person, runtime } = service(t)
+  const patient = person('patient')
+  await post('activate', patient)
+  const canonical = 'updated-login'
+  await runtime.store.transact(initialState, (db) => {
+    const auth = db.auth.find((row) => row.id === 1)
+    auth.previousUsername = auth.username
+    auth.username = canonical
+    return { changed: true }
+  })
+  for (const name of [canonical, patient.username.toUpperCase()]) {
+    const { token } = await post('login', { username: name, password: patient.password })
+    const state = await post('state', {}, token)
+    assert.equal(state.user.id, 1)
+    assert.equal(state.user.username, canonical)
+    assert(!JSON.stringify(state).includes(patient.username))
+  }
+  await assert.rejects(post('login', { username: patient.username, password: 'wrong-password' }), {
+    status: 401,
+  })
+  const therapist = (await post('activate', person('therapist'))).token
+  const { issuedInvitation } = await post('invite', { label: 'New participant' }, therapist)
+  for (const username of [patient.username, canonical]) {
+    await assert.rejects(post('activate', { ...patient, code: issuedInvitation.code, username }), {
+      status: 409,
+    })
+  }
+  assert(!JSON.stringify(await post('state', {}, therapist)).includes(patient.username))
+})
+
 test('patient invitations are issuer-bound and single use; enrolled patients see only their own care', async (t) => {
   const { post, person, runtime } = service(t)
   const therapist = (await post('activate', person('therapist'))).token
