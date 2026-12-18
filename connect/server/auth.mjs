@@ -1,9 +1,9 @@
 import { createHash, createHmac, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 import { promisify } from 'node:util'
 import { leaveRooms } from './care.mjs'
+import { encodeInvitation, findPatientInvitation, revokePatientInvitation } from './enrollment.mjs'
 
 const derive = promisify(scrypt)
-const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const sessionLifetime = 12 * 60 * 60 * 1000
 const roles = ['patient', 'therapist']
 
@@ -20,7 +20,7 @@ function equal(a, b) {
 // One high-entropy invitation per participant. Never store raw codes in the DB.
 export function invitation(key, role) {
   if (!roles.includes(role)) throw new TypeError('Invalid role')
-  return Array.from(mac(key, 'invite:v1:' + role).subarray(0, 16), (n) => alphabet[n & 31]).join('')
+  return encodeInvitation(mac(key, 'invite:v1:' + role))
 }
 
 export function initialState() {
@@ -82,9 +82,17 @@ export async function signIn(db, action, input, inviteKey, expires) {
     const code =
       typeof input.code === 'string' ? input.code.toUpperCase().replace(/[\s-]/g, '') : ''
     const role = roles.find((r) => equal(invitation(inviteKey, r), code))
-    const account = db.users.find((u) => u.role === role)
+    const now = Date.now()
+    const invite = role ? null : findPatientInvitation(db, code, now)
+    // The two reserved accounts retain the original operator-issued codes.
+    // Additional patients enroll only against an active therapist invitation.
+    const reserved =
+      role && db.users.find((u) => u.id === (role === 'patient' ? 1 : 2) && u.role === role)
     check(
-      Date.now() < expires && account && !db.auth.some((a) => a.id === account.id),
+      (reserved && now < expires && !db.auth.some((a) => a.id === reserved.id)) ||
+        (invite &&
+          db.auth.some((a) => a.id === invite.therapist) &&
+          db.users.some((u) => u.id === invite.therapist && u.role === 'therapist')),
       403,
       'This invitation is invalid, expired or already used. If you activated it, sign in.',
     )
@@ -96,21 +104,28 @@ export async function signIn(db, action, input, inviteKey, expires) {
       'Enter a screen name with 2 to 40 characters.',
     )
     const salt = randomBytes(24).toString('hex')
-    db.auth.push({ id: account.id, username, salt, hash: await passwordHash(password, salt) })
-    account.name = name
-    if (db.auth.length === 2) {
-      db.bookings.push({
-        id: 1,
-        patient: 1,
-        therapist: 2,
-        kind: 'video',
-        status: 'confirmed',
-        start: Date.now(),
-        reason: 'Two-phone video check',
-        address: '',
-        summary: '',
-      })
+    const hash = await passwordHash(password, salt)
+    let account = reserved
+    if (invite) {
+      const id = db.users.reduce((max, user) => Math.max(max, user.id), 0) + 1
+      check(
+        Number.isSafeInteger(id) && id <= 1_000_000_000,
+        409,
+        'No more accounts can be created.',
+      )
+      account = {
+        id,
+        role: 'patient',
+        name,
+        goal: '',
+        specialty: '',
+        therapistId: invite.therapist,
+      }
+      revokePatientInvitation(db, invite.therapist, invite.id, Date.now())
+      db.users.push(account)
     }
+    db.auth.push({ id: account.id, username, salt, hash })
+    account.name = name
     return issue(db, account.id)
   }
   check(action === 'login', 404, 'Action unavailable.')

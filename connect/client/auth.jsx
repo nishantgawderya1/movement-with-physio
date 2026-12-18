@@ -1,18 +1,7 @@
 import { useState } from 'react'
-import { Eye, EyeOff, ShieldCheck } from 'lucide-react'
+import { Eye, EyeOff } from 'lucide-react'
 import { api, Brand, Form } from '../../studio/src/common.jsx'
 import './auth.css'
-
-const activated = 'mwp.connect.activated'
-
-function firstVisit() {
-  if (new URLSearchParams(window.location.search).get('signin') === '1') return false
-  try {
-    return localStorage.getItem(activated) !== '1'
-  } catch {
-    return true
-  }
-}
 
 function credentials(fields, activating) {
   const username = fields.username.trim().toLowerCase()
@@ -22,7 +11,7 @@ function credentials(fields, activating) {
   if (activating && !/^[A-Z0-9]{16}$/.test(code))
     throw new Error('Enter all 16 letters and numbers from your invitation.')
   if (activating && (!name || name.length < 2 || name.length > 40))
-    throw new Error('Choose a screen name with 2 to 40 characters.')
+    throw new Error('Enter a display name with 2 to 40 characters.')
   if (!/^[a-z0-9_.-]{3,32}$/.test(username))
     throw new Error('Use 3 to 32 letters, numbers, dots, hyphens or underscores for your username.')
   if (password.length < 12 || password.length > 128)
@@ -39,8 +28,10 @@ function message(error, activating) {
   return 'Check the invitation code. If you already used it, sign in with your username.'
 }
 
-export function Auth({ authenticate, notice }) {
-  const [activating, setActivating] = useState(firstVisit)
+export function Auth({ authenticate, notice, invitationCode }) {
+  const [activating, setActivating] = useState(
+    () => Boolean(invitationCode) || new URLSearchParams(location.search).get('activate') === '1',
+  )
   const [visible, setVisible] = useState(false)
   const [busy, setBusy] = useState(false)
   const [info, setInfo] = useState(notice)
@@ -58,12 +49,6 @@ export function Auth({ authenticate, notice }) {
     try {
       const result = await api(activating ? 'activate' : 'login', body, null)
       if (!result?.token) throw new Error()
-      try {
-        // Remember only which form to show on this device.
-        localStorage.setItem(activated, '1')
-      } catch {
-        // Storage can be disabled in private browsing.
-      }
       try {
         await authenticate(result.token)
       } catch {
@@ -111,7 +96,7 @@ export function Auth({ authenticate, notice }) {
           <h1>{activating ? 'Set up your account' : 'Welcome back'}</h1>
           <p>
             {activating
-              ? 'Use your personal invitation to set up a screen name.'
+              ? 'Your invitation connects you to your care workspace.'
               : 'Sign in for video visits, exercise plans and live camera tracking.'}
           </p>
           {info && <p role="alert">{info}</p>}
@@ -127,6 +112,7 @@ export function Auth({ authenticate, notice }) {
                     Invitation code
                     <input
                       name="code"
+                      defaultValue={invitationCode}
                       className="invite-code"
                       autoCorrect="off"
                       autoCapitalize="characters"
@@ -138,14 +124,13 @@ export function Auth({ authenticate, notice }) {
                       maxLength={64}
                     />
                   </label>
-                  <small id="invite-hint">Use the 16-character code from your organizer.</small>
+                  <small id="invite-hint">Enter the 16-character code from your invitation.</small>
                 </div>
                 <label>
-                  Screen name
+                  Display name
                   <input
                     name="name"
-                    autoComplete="nickname"
-                    placeholder="Sam"
+                    autoComplete="name"
                     autoCorrect="off"
                     minLength={2}
                     maxLength={40}
@@ -200,13 +185,6 @@ export function Auth({ authenticate, notice }) {
               </div>
             </div>
           </Form>
-          <div className="pilot-note">
-            <ShieldCheck aria-hidden="true" />
-            <div>
-              <strong>Private pilot</strong>
-              <small>Use a screen name and keep medical history private.</small>
-            </div>
-          </div>
         </div>
       </div>
     </main>

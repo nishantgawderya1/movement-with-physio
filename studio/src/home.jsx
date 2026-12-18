@@ -12,7 +12,7 @@ import {
   byPeer,
 } from './common'
 import { Visit } from './appointments'
-import { completed, exercise, PlanList, Week } from './exercises'
+import { completed, exercise, PlanList, sourceLabel, Week } from './exercises'
 
 function Sweep({ ratio }) {
   return (
@@ -45,7 +45,8 @@ export function PatientHome() {
   const remaining = plans.filter((p) => !completed(p, data.results))
   const next = data.bookings.find((b) => active(b) && b.start + 30 * 60 * 1000 > Date.now())
   const count = plans.length - remaining.length
-  const canMessage = data.bookings.some((b) => ['confirmed', 'completed'].includes(b.status))
+  const canMessage = __CONNECTED_RELEASE__ ? !!data.contacts.length :
+    data.bookings.some((b) => ['confirmed', 'completed'].includes(b.status))
   const plan = plans.length ? (
     <section className="focus">
       <Sweep ratio={count / plans.length} />
@@ -166,7 +167,12 @@ export function TherapistHome() {
               <ChevronRight />
             </button>
           ))}
-          {!data.contacts.length && <Empty>Confirm a visit to add a patient.</Empty>}
+          {!data.contacts.length && (__CONNECTED_RELEASE__ ? (
+            <Empty>
+              Invite a patient to begin their care plan.
+              <button className="secondary" onClick={() => go('Patients')}>Manage invitations</button>
+            </Empty>
+          ) : <Empty>Confirm a visit to add a patient.</Empty>)}
         </section>
         <section className="panel">
           <h2>Recent practice</h2>
@@ -180,16 +186,12 @@ export function TherapistHome() {
               }}
             >
               <b>
-                {data.contacts.find((p) => p.id === r.patient)?.name} · {r.reps} reps
+                {data.contacts.find((p) => p.id === r.patient)?.name} · {r.reps}{' '}
+                {r.reps === 1 ? 'rep' : 'reps'}
               </b>
               <span>{exercise(r.exercise).name}</span>
               <small>
-                {fullDate(r.at)} ·{' '}
-                {r.source === 'sample'
-                  ? 'Example'
-                  : r.source === 'replay'
-                    ? 'Sample replay'
-                    : r.source}
+                {fullDate(r.at)} · {sourceLabel(r.source)}
               </small>
             </button>
           ))}
@@ -236,7 +238,7 @@ export function Profile() {
 }
 
 export function Messages() {
-  const { data, peer, setPeer, save, go } = useStudio()
+  const { data, peer, patient, setPeer, save, go } = useStudio()
   const [text, write] = useState('')
   const history = useRef()
   const msgs = data.messages.filter((m) => byPeer(m, peer?.id))
@@ -245,15 +247,24 @@ export function Messages() {
   }, [msgs.length, peer?.id])
   if (
     !peer ||
-    !data.bookings.some((b) => ['confirmed', 'completed'].includes(b.status) && byPeer(b, peer.id))
+    (!__CONNECTED_RELEASE__ &&
+      !data.bookings.some((b) => ['confirmed', 'completed'].includes(b.status) && byPeer(b, peer.id)))
   )
     return (
       <section className="panel">
         <Empty>
-          Messages open after the first appointment is confirmed.
-          <button className="link" onClick={() => go('Appointments')}>
-            View appointments
-          </button>
+          {__CONNECTED_RELEASE__ ? (
+            <>
+              {patient ? 'Your conversation will appear when your therapist joins.' :
+                'Your patients can message you once they accept their invitations.'}
+              {!patient && <button className="link" onClick={() => go('Patients')}>Manage invitations</button>}
+            </>
+          ) : (
+            <>
+              Messages open after the first appointment is confirmed.
+              <button className="link" onClick={() => go('Appointments')}>View appointments</button>
+            </>
+          )}
         </Empty>
       </section>
     )

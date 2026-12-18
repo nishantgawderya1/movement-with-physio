@@ -1,4 +1,9 @@
-import { WIDTH, HEIGHT, project } from './replay.js'
+export const WIDTH = 960
+export const HEIGHT = 540
+export const project = ([x, y], direction, distance) => [
+  x + Math.cos(direction) * distance,
+  y + Math.sin(direction) * distance,
+]
 
 const ink = '#103f38'
 const mint = '#d3f2e6'

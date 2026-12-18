@@ -60,10 +60,11 @@ test('each private file contains only the intended role code and activates the m
     const code = codes[0]
     assert(code.replaceAll('-', '') === invitation(master, role))
     assert(!body.includes(env.CONNECT_MASTER))
-    assert(body.includes(origin + '/\n'))
+    assert(body.includes(origin + '/?activate=1\n'))
     assert(body.includes('8 March ') && body.includes('14:30:00 UTC'))
-    assert(body.includes('pseudonyms') && body.includes('3 to 32') && body.includes('12 to 128'))
-    assert(body.includes('Join call') && body.includes('replay'))
+    assert(body.includes('3 to 32') && body.includes('12 to 128'))
+    assert(body.includes('request a visit') && body.includes('Join call'))
+    assert.doesNotMatch(body, /replay|fictional|sample|pilot is not/i)
     if (process.platform !== 'win32') assert.equal((await stat(path)).mode & 0o077, 0)
     const result = await signIn(
       db,
@@ -79,7 +80,7 @@ test('each private file contains only the intended role code and activates the m
     )
     assert.equal(result.role, role)
   }
-  assert.equal(db.bookings.length, 1)
+  assert.equal(db.bookings.length, 0)
 })
 
 test('existing files are never replaced and a missing companion is not created on collision', async (t) => {

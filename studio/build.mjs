@@ -4,6 +4,7 @@ await build({
   entryPoints: ['src/app.jsx'],
   bundle: true,
   jsx: 'automatic',
+  define: { __CONNECTED_RELEASE__: 'false' },
   format: 'esm',
   minify: true,
   legalComments: 'linked',

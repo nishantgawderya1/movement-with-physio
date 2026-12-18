@@ -188,7 +188,7 @@ test('assignments require confirmed care, validate atomically and preserve prior
   assert.equal(p().results.length, 1)
 })
 
-test('manual results omit sensor values, replay stays labeled, camera values are bounded', () => {
+test('manual results omit sensor values and only participant practice appears in history', () => {
   const { db, p, t } = fixture()
   t('assign', plan)
   rejected(db, 403, () => t('record', sample))
@@ -197,6 +197,7 @@ test('manual results omit sensor values, replay stays labeled, camera values are
     { reps: 1.1 },
     { pain: 11 },
     { source: 'sample' },
+    { source: 'replay' },
     { range: 181 },
     { tempo: NaN },
     { tempo: Infinity },
@@ -206,10 +207,17 @@ test('manual results omit sensor values, replay stays labeled, camera values are
   }
   p('record', { ...sample, range: 120, tempo: 3, pain: 2, at: 1, patient: 3 })
   p('record', { ...sample, source: 'camera', range: 95, tempo: 2.75, pain: 0 })
-  p('record', { ...sample, source: 'replay', range: 82, tempo: 3, pain: 9 })
-  const [replay, camera, manual] = t().results
-  assert.equal(replay.source, 'replay')
-  assert.equal(replay.pain, null)
+  db.results.push(
+    { ...db.results[0], id: 3, source: 'sample' },
+    { ...db.results[0], id: 4, source: 'replay' },
+  )
+  const [camera, manual] = t().results
+  assert.deepEqual(t().results, p().results)
+  assert.deepEqual(
+    t().results.map((r) => r.source),
+    ['camera', 'manual'],
+  )
+  assert.equal(db.results.length, 4)
   assert.equal(camera.range, 95)
   assert.equal(camera.tempo, 2.75)
   assert.equal(manual.range, null)
@@ -217,6 +225,53 @@ test('manual results omit sensor values, replay stays labeled, camera values are
   assert.equal(manual.patient, 1)
   assert.equal(manual.pain, 2)
   assert(manual.at > 1)
+})
+
+test('archived records and legacy enrollment visits never authorize, conflict with or appear in care', () => {
+  const { db, p, t } = fixture()
+  t('assign', plan)
+  p('record', sample)
+  db.plans[0].archived = true
+  rejected(db, 409, () => p('record', sample))
+  rejected(db, 404, () => t('retire', { id: 1 }))
+  // Preserve a genuine result if its prescription was archived later.
+  assert.deepEqual(p().plans, [])
+  assert.equal(p().results[0].target, 6)
+  const original = db.bookings[0]
+  original.archived = true
+  db.bookings.push({
+    ...original,
+    archived: undefined,
+    id: 1,
+    reason: 'Two-phone video check',
+    address: '',
+  })
+  assert.deepEqual(t().bookings, [])
+  assert.deepEqual(t().contacts, [])
+  assert.deepEqual(p().busy, [])
+  rejected(db, 403, () => t('message', { peer: 1, body: 'Hello' }))
+  rejected(db, 403, () => t('assign', plan))
+  for (const id of [1, 5]) {
+    rejected(db, 404, () => p('room', { id, op: 'join' }))
+    rejected(db, 404, () => t('status', { id, status: 'completed', summary: 'Notes' }))
+  }
+  const booked = p('book', { ...home, start: original.start })
+  assert.equal(booked.bookings[0].id, 6)
+  assert.equal(booked.busy.length, 1)
+})
+
+test('a genuine first requested video visit may have the same title as the historical fixture', () => {
+  const { db, p, t } = fixture()
+  db.bookings = []
+  const { bookings } = p('book', {
+    therapist: 2,
+    kind: 'video',
+    instant: true,
+    reason: 'Two-phone video check',
+  })
+  assert.equal(bookings[0].id, 1)
+  t('status', { id: 1, status: 'confirmed' })
+  assert.equal(p().bookings[0].status, 'confirmed')
 })
 
 test('retrying a saved message or exercise returns one entry scoped to its author', () => {

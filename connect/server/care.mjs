@@ -1,5 +1,11 @@
 // Each request runs against one authenticated JSON snapshot. The storage
 // layer must retry this whole operation on a revision conflict before replying.
+import {
+  issuePatientInvitation,
+  pendingInvitations,
+  revokePatientInvitation,
+} from './enrollment.mjs'
+
 const slot = 30 * 60_000
 const day = 24 * 60 * 60_000
 const historyLimit = 475_000
@@ -12,8 +18,24 @@ const integer = (v, min, max) => Number.isInteger(v) && within(v, min, max)
 const validId = (v) => integer(v, 1, 1_000_000_000)
 const active = (b) => b.status === 'requested' || b.status === 'confirmed'
 const linked = (b) => b.status === 'confirmed' || b.status === 'completed'
-const assigned = (p) => p.active === 1 || p.active === true
+const assigned = (p) => p.archived !== true && (p.active === 1 || p.active === true)
+const practiceSource = (source) => source === 'camera' || source === 'manual'
 const pair = (item, patient, therapist) => item.patient === patient && item.therapist === therapist
+
+// Older builds inserted this first video visit when the second invitation was
+// activated. Every real request on a new pair records the requesting user.
+export function careBookings(db) {
+  return db.bookings.filter((b) => {
+    const autoCreated =
+      b.id === 1 &&
+      pair(b, 1, 2) &&
+      b.requestedBy === undefined &&
+      b.kind === 'video' &&
+      b.reason === 'Two-phone video check' &&
+      b.address === ''
+    return b.archived !== true && !autoCreated
+  })
+}
 
 function requireThat(value, message = 'Check the request fields.', status = 400) {
   if (!value) throw Object.assign(new Error(message), { status })
@@ -37,14 +59,25 @@ function nextId(rows) {
   return id
 }
 
+function enrolledTherapist(db, patient) {
+  if (validId(patient.therapistId)) return patient.therapistId
+  if (patient.id === 1 && db.auth?.some((a) => a.id === 1) && db.auth.some((a) => a.id === 2))
+    return 2
+  return undefined
+}
+
 function related(db, patient, therapist) {
-  return (
-    validId(patient) &&
-    validId(therapist) &&
-    db.users.some((u) => u.id === patient && u.role === 'patient') &&
-    db.users.some((u) => u.id === therapist && u.role === 'therapist') &&
-    db.bookings.some((b) => pair(b, patient, therapist) && linked(b))
+  const person = db.users.find((u) => u.id === patient && u.role === 'patient')
+  if (
+    !validId(patient) ||
+    !validId(therapist) ||
+    !person ||
+    !db.users.some((u) => u.id === therapist && u.role === 'therapist')
   )
+    return false
+  const owner = enrolledTherapist(db, person)
+  if (owner) return owner === therapist
+  return careBookings(db).some((b) => pair(b, patient, therapist) && linked(b))
 }
 
 // Never serialize a whole storage row into a response. User records can contain
@@ -62,10 +95,16 @@ function snapshot(db, user, now) {
   const patient = user.role === 'patient'
   const peer = patient ? 'therapist' : 'patient'
   const mine = (row) => row[user.role] === user.id
+  const therapistId = patient && enrolledTherapist(db, user)
   const contacts = db.users
-    .filter((u) => u.role === peer && (patient || related(db, u.id, user.id)))
+    .filter(
+      (u) =>
+        u.role === peer &&
+        (patient ? !therapistId || u.id === therapistId : related(db, u.id, user.id)),
+    )
     .map((u) => fields(u, patient ? 'id role name specialty' : 'id role name specialty goal'))
-  const bookings = db.bookings
+  const visits = careBookings(db)
+  const bookings = visits
     .filter(mine)
     .map((b) => ({
       ...fields(b, 'id patient therapist start kind status reason address summary'),
@@ -73,13 +112,16 @@ function snapshot(db, user, now) {
         fields(db.users.find((u) => u.id === b[peer] && u.role === peer) ?? {}, 'name').name ?? '',
     }))
     .sort((a, b) => a.start - b.start || a.id - b.id)
-  const plans = db.plans
-    .filter(mine)
+  const myPlans = db.plans.filter(mine)
+  const plans = myPlans
+    .filter((p) => p.archived !== true)
     .map((p) => fields(p, 'id patient therapist exercise reps instructions created active'))
     .sort((a, b) => b.created - a.created || a.id - b.id)
-  const byPlan = new Map(plans.map((p) => [p.id, p]))
+  // Use the original prescription to retain genuine historical results even
+  // when the corresponding assignment has since been retired or archived.
+  const byPlan = new Map(myPlans.map((p) => [p.id, p]))
   const results = db.results
-    .filter((r) => byPlan.has(r.plan))
+    .filter((r) => byPlan.has(r.plan) && practiceSource(r.source))
     .map((r) => {
       const plan = byPlan.get(r.plan)
       return {
@@ -94,11 +136,14 @@ function snapshot(db, user, now) {
     .map((m) => fields(m, 'id patient therapist author body at'))
     .sort((a, b) => a.id - b.id)
   const busy = patient
-    ? db.bookings
-        .filter((b) => active(b) && b.start > now - slot)
+    ? visits
+        .filter(
+          (b) => active(b) && b.start > now - slot && (!therapistId || b.therapist === therapistId),
+        )
         .map((b) => fields(b, 'therapist start'))
     : []
   return {
+    ...(patient ? {} : { pendingInvitations: pendingInvitations(db, user.id, now) }),
     user: fields(user, 'id name role specialty email goal'),
     contacts,
     bookings,
@@ -116,7 +161,7 @@ function commit(db, changes) {
   const bytes = size({ users, bookings, plans, results, messages })
   requireThat(
     bytes <= historyLimit,
-    'Pilot history is full. Contact the organizer before adding more records.',
+    'Workspace storage is full. Contact your workspace administrator.',
     409,
   )
   Object.assign(db, changes)
@@ -129,7 +174,8 @@ function appendEntry(db, table, actorId, requestId, fields, now) {
   const entry = { ...fields, at: now, id: nextId(rows) }
   if (requestId !== undefined) {
     requireThat(
-      typeof requestId === 'string' && /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(requestId),
+      typeof requestId === 'string' &&
+        /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(requestId),
       'Invalid request identifier.',
     )
     entry.receipt = actorId + ':' + requestId.toLowerCase()
@@ -148,8 +194,11 @@ function appendEntry(db, table, actorId, requestId, fields, now) {
 
 function book(db, user, body, now) {
   const { kind, therapist, instant = false } = body
+  const assignedTherapist = enrolledTherapist(db, user)
   requireThat(
-    validId(therapist) && db.users.some((u) => u.role === 'therapist' && u.id === therapist),
+    validId(therapist) &&
+      (!assignedTherapist || assignedTherapist === therapist) &&
+      db.users.some((u) => u.role === 'therapist' && u.id === therapist),
     'Select a therapist.',
   )
   requireThat(['home', 'clinic', 'video'].includes(kind), 'Select a session type.')
@@ -164,7 +213,7 @@ function book(db, user, body, now) {
     requireThat(hour >= 9 && hour < 18 && start % slot === 0, 'Choose an available 30-minute slot.')
   }
   requireThat(
-    !db.bookings.some(
+    !careBookings(db).some(
       (b) =>
         active(b) &&
         Math.abs(b.start - start) < slot &&
@@ -175,6 +224,7 @@ function book(db, user, body, now) {
   )
   const visit = {
     id: nextId(db.bookings),
+    requestedBy: user.id,
     patient: user.id,
     therapist,
     start,
@@ -189,7 +239,7 @@ function book(db, user, body, now) {
 
 function assign(db, therapist, body, now) {
   const { patient, exercise, reps } = body
-  requireThat(related(db, patient, therapist), 'A confirmed appointment is required.', 403)
+  requireThat(related(db, patient, therapist), 'This patient is not linked to your workspace.', 403)
   requireThat(
     ['curl', 'raise', 'knee'].includes(exercise) && integer(reps, 1, 30),
     'Choose an exercise and 1 to 30 repetitions.',
@@ -220,10 +270,8 @@ function saveResult(db, patient, body, now) {
     'This assignment is no longer active.',
     409,
   )
-  requireThat(
-    ['camera', 'manual', 'replay'].includes(source) && integer(reps, 1, plan.reps),
-    'Check your repetition count.',
-  )
+  requireThat(practiceSource(source), 'Choose camera tracking or a manual entry.')
+  requireThat(integer(reps, 1, plan.reps), 'Check your repetition count.')
   requireThat(tempo === null || within(tempo, 0, 3600))
   requireThat(range === null || integer(range, 0, 180))
   requireThat(pain === null || integer(pain, 0, 10))
@@ -234,7 +282,7 @@ function saveResult(db, patient, body, now) {
     note: text(body.note, 300, true),
     tempo: source === 'manual' ? null : tempo,
     range: source === 'manual' ? null : range,
-    pain: source === 'replay' ? null : pain,
+    pain,
   }
   appendEntry(db, 'results', patient, body.requestId, result, now)
 }
@@ -363,7 +411,8 @@ export function handleCare(db, user, action, body = {}, sessionKey) {
     requireThat(actor.role === role, 'This action belongs to the other portal.', 403)
   const visit = () => {
     const item =
-      validId(body.id) && db.bookings.find((b) => b.id === body.id && b[actor.role] === actor.id)
+      validId(body.id) &&
+      careBookings(db).find((b) => b.id === body.id && b[actor.role] === actor.id)
     requireThat(item, 'Appointment unavailable.', 404)
     return item
   }
@@ -381,6 +430,15 @@ export function handleCare(db, user, action, body = {}, sessionKey) {
     case 'book':
       only('patient')
       book(db, actor, body, now)
+      break
+    case 'invite': {
+      only('therapist')
+      const issuedInvitation = issuePatientInvitation(db, actor.id, body.label, now)
+      return { ...snapshot(db, actor, now), issuedInvitation }
+    }
+    case 'revokeinvite':
+      only('therapist')
+      revokePatientInvitation(db, actor.id, body.id, now)
       break
     case 'status': {
       const item = visit()
@@ -420,7 +478,7 @@ export function handleCare(db, user, action, body = {}, sessionKey) {
     case 'message': {
       const p = patient ? actor.id : body.peer
       const t = patient ? body.peer : actor.id
-      requireThat(related(db, p, t), 'A confirmed appointment is required.', 403)
+      requireThat(related(db, p, t), 'This contact is not linked to your workspace.', 403)
       const message = {
         patient: p,
         therapist: t,

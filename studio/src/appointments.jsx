@@ -80,7 +80,7 @@ export function BookingForm() {
                 name="address"
                 maxLength="180"
                 required
-                placeholder="Use a fictional address"
+                placeholder={__CONNECTED_RELEASE__ ? 'Street address and area' : 'Use a fictional address'}
               />
             </label>
           )}

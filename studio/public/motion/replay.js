@@ -1,7 +1,7 @@
 import { exercises } from './counter.js'
+import { WIDTH, HEIGHT, project } from './render.js'
 
-export const WIDTH = 960
-export const HEIGHT = 540
+export { WIDTH, HEIGHT, project }
 export const CYCLE_MS = 4000
 
 // Authored landmarks in canvas pixels. The first point and tracked joint
@@ -35,11 +35,6 @@ const poses = {
     direction: -1,
   },
 }
-
-export const project = ([x, y], direction, distance) => [
-  x + Math.cos(direction) * distance,
-  y + Math.sin(direction) * distance,
-]
 
 export function samplePose(exerciseId, elapsedMs) {
   const { side, base, joint, length, from, to, direction } = poses[exerciseId]

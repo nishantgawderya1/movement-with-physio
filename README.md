@@ -1,8 +1,8 @@
 # Movement With Physios
 
-**December 2026 presentation build.** Open [Movement Connect on the web](https://mwp-react-pilot.vercel.app/?signin=1) with your private patient or therapist demo login. The signed Android Connect build uses the same service. See the [web deployment and recovery note](docs/WEB-CHECKPOINT.md) for the database, setup commands and verification.
+**Movement Connect** is the live patient and physiotherapist workspace. Sign in on the web or use the signed Android Connect app. A physiotherapist can invite patients, assign exercises, confirm appointments, exchange messages and review saved practice. [Open Movement Connect](https://movement-connect-care.vercel.app/) · [Setup and deployment](connect/README.md)
 
-**For two phones** use [Movement Connect](connect/README.md). Install the same Connect APK on both Android phones or open its deployed HTTPS address in the browser. Each participant needs their own one-time invitation. [Two-phone instructions](docs/TWO-PHONES.md) cover the video visit and the exercise handoff. Use fictional data.
+**For patients and therapists** the [account and care guide](docs/TWO-PHONES.md) covers joining by invitation, booking a visit and sharing a movement result.
 
 **For the laptop** use [Start Demo.cmd](studio/Start%20Demo.cmd). In this developer checkout, [Check live call.cmd](studio/Check%20live%20call.cmd) and [Check movement.cmd](studio/Check%20movement.cmd) start isolated Chrome rehearsals with two accounts. The camera requires your permission and the practice check waits for you to start. Review and save one rep to bring the therapist record forward. The test database only lives until that Chrome test closes. The guided scripts require the developer dependencies in Studio.
 

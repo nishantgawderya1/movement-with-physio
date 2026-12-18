@@ -112,7 +112,7 @@ const menus = async (page, name) => {
 const identifier = (role) => 'test_' + role
 const password = (role) => 'private-test-' + invitation(secret, role).slice(0, 9)
 async function bookVisit(patient, therapist) {
-  // A hosted rerun can contain the seed call and unfinished visits from prior attempts.
+  // A hosted rerun can contain unfinished visits from prior attempts.
   const reason = 'Video check ' + randomBytes(8).toString('hex')
   await click(patient, 'Book appointment')
   const form = patient.getByRole('dialog', { name: 'Book an appointment' })
@@ -161,6 +161,62 @@ async function desktopSnapshot(page, name) {
   await page.setViewportSize(phoneSize)
 }
 const errors = []
+async function verifyAdditionalPatient(patient, therapist, originalPlanNote) {
+  const name = 'Rowan ' + randomBytes(3).toString('hex')
+  const username = 'patient_' + randomBytes(6).toString('hex')
+  const passphrase = randomBytes(18).toString('base64url')
+  await menus(therapist, 'Patients')
+  await click(therapist, 'Invite patient')
+  const invite = therapist.getByRole('dialog')
+  await invite.getByLabel('Patient name or reference').fill(name)
+  await click(invite, 'Create invitation')
+  const link = new URL(await invite.getByLabel('Invitation link').inputValue())
+  assert.equal(link.origin, new URL(origin).origin)
+  assert.ok(link.hash.startsWith('#code='))
+  await click(invite, 'Done')
+
+  const context = await browser.newContext({ viewport: { width: 393, height: 852 }, isMobile: true })
+  try {
+    const second = await context.newPage()
+    second.setDefaultTimeout(20000)
+    await second.goto(link.href)
+    await btn(second, 'Activate invitation').waitFor()
+    assert.equal(new URL(second.url()).hash, '')
+    await second.locator('[name=name]').fill(name)
+    await second.locator('[name=username]').fill(username)
+    await second.locator('[name=password]').fill(passphrase)
+    await click(second, 'Activate invitation')
+    await second.getByRole('heading', { name: 'Hello, Rowan', exact: true }).waitFor()
+    await click(therapist, name)
+    await therapist.getByRole('heading', { name, exact: true }).waitFor()
+    assert.equal(await therapist.getByText(originalPlanNote, { exact: true }).count(), 0)
+    await click(therapist, 'Assign exercise')
+    await therapist.getByRole('combobox', { name: /Movement/ }).selectOption('curl')
+    await therapist.getByLabel('Daily repetitions').fill('2')
+    const secondPlanNote = 'Assignment for ' + name
+    await therapist.locator('textarea[name=instructions]').fill(secondPlanNote)
+    await click(therapist, 'Send to patient')
+    await second.getByText(secondPlanNote, { exact: true }).waitFor()
+    await menus(second, 'Exercises')
+    assert.equal(await second.getByText(originalPlanNote, { exact: true }).count(), 0)
+    await menus(patient, 'Exercises')
+    await patient.getByText(originalPlanNote, { exact: true }).waitFor()
+    assert.equal(await patient.getByText(secondPlanNote, { exact: true }).count(), 0)
+    await menus(second, 'Messages')
+    const message = 'Message from ' + name
+    await second.getByPlaceholder('Write a message').fill(message)
+    await click(second, 'Send')
+    await menus(therapist, 'Messages')
+    await click(therapist, name)
+    await therapist.getByText(message, { exact: true }).waitFor()
+    await menus(patient, 'Messages')
+    assert.equal(await patient.getByText(message, { exact: true }).count(), 0)
+    await menus(second, 'Sign out')
+    console.log('PASS therapist invitation, independent patient plans and private conversations')
+  } finally {
+    await context.close()
+  }
+}
 try {
   for (const role of roles) {
     const context = await browser.newContext({
@@ -230,12 +286,12 @@ try {
       { site: new URL(origin).origin, chromeDevices, role, relayOnly },
     )
     if (role === 'patient') {
-      await page.goto(new URL('/?signin=1', origin).href)
+      await page.goto(origin)
       await btn(page, 'Sign in').waitFor()
       await snapshot(page, 'sign-in')
       await desktopSnapshot(page, 'sign-in')
     }
-    await page.goto(origin)
+    await page.goto(new URL('/?activate=1', origin).href)
     await btn(page, 'Activate invitation').waitFor()
     await snapshot(page, 'activation')
     if (role === 'patient') await desktopSnapshot(page, 'activation')
@@ -255,6 +311,9 @@ try {
   }
   const [p, t] = pages
   await btn(p, 'Book appointment').waitFor()
+  if (!process.env.CONNECT_QA_RETURNING) {
+    for (const page of pages) assert.equal(await page.locator('article.visit').count(), 0)
+  }
   for (const [i, page] of pages.entries()) {
     await snapshot(page, roles[i])
     await desktopSnapshot(page, roles[i])
@@ -317,7 +376,11 @@ try {
   await click(t, 'Send to patient')
   await p.getByText(note, { exact: true }).waitFor()
   await click(p, 'Start shoulder raise')
+  const practice = p.getByRole('dialog')
+  await btn(practice, 'Start camera').waitFor()
+  assert.equal(await practice.getByRole('button', { name: /sample|replay|simulat/i }).count(), 0)
   await click(p, 'Log by hand')
+  await p.locator('input[name=reps]').fill('1')
   await p.locator('textarea[name=note]').fill('Saved ' + note)
   await click(p, 'Save result')
   await t.getByText('Saved ' + note, { exact: true }).waitFor()
@@ -327,6 +390,7 @@ try {
   await p.getByPlaceholder('Write a message').fill('Message ' + note)
   await click(p, 'Send')
   await t.getByText('Message ' + note, { exact: true }).waitFor()
+  await verifyAdditionalPatient(p, t, note)
   await menus(p, 'Sign out')
   await btn(p, 'Sign in').waitFor()
   await p.locator('[name=username]').fill(identifier('patient'))
