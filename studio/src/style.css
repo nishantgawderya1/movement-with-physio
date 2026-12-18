@@ -11,14 +11,16 @@
   src: url(/lora.woff2) format('woff2');
 }
 :root {
-  --ink: #15362f;
-  --sub: #526962;
-  --line: #d7e2dc;
-  --green: #10594b;
-  --mint: #e1f2e9;
-  --ground: #f5f8f4;
+  --ink: #1a392e;
+  --sub: #526256;
+  --line: #cbd3c2;
+  --green: #164f3d;
+  --mint: #e0ecda;
+  --ground: #eff0e5;
+  --paper: #fffef7;
+  --forest: #153f35;
   --danger: #a73529;
-  --lime: #dbef9f;
+  --lime: #d6ed91;
   --amber: #f8e7c2;
   color: var(--ink);
   background: var(--ground);
@@ -413,12 +415,33 @@ aside {
   padding: 33px 19px 22px;
   display: flex;
   flex-direction: column;
-  background: #fff;
-  border-right: 1px solid var(--line);
+  background: var(--forest);
+  color: var(--paper);
   gap: 28px;
 }
 aside .brand {
   padding-left: 12px;
+  color: var(--paper);
+}
+aside .brand img, .mobile .brand img {
+  border: 1px solid #658774;
+  border-radius: 13px;
+}
+aside .profile, aside .profile:hover {
+  background: #285245;
+  color: var(--paper);
+}
+aside small, aside .aside-foot .other {
+  color: #c2d2bd;
+}
+aside .icon, nav button, .aside-foot button {
+  color: #e2e9d9;
+}
+aside button:focus-visible, aside a:focus-visible, .mobile button:focus-visible {
+  outline-color: var(--lime);
+}
+aside .icon:hover, aside nav button:hover, aside .aside-foot button:hover, aside .profile:hover {
+  background: #355f50;
 }
 .profile,
 .person {
@@ -460,19 +483,19 @@ nav button,
   padding: 13px 15px;
   gap: 14px;
   justify-content: flex-start;
-  color: var(--sub);
   font-size: 0.97rem;
 }
 nav button[aria-current] {
-  color: var(--green);
-  background: var(--mint);
+  color: #1b3d2c;
+  background: var(--lime);
 }
+aside nav button[aria-current]:hover { background: #e4f6ab; }
 .aside-foot {
   margin-top: auto;
   gap: 14px;
 }
 .aside-foot > div {
-  border-top: 1px solid var(--line);
+  border-top: 1px solid #507265;
   padding: 14px 8px 0;
 }
 .aside-foot small {
@@ -493,16 +516,22 @@ footer,
 .page-title {
   margin-bottom: 32px;
   gap: 17px;
+  padding-bottom: 22px;
+  border-bottom: 1px solid var(--line);
 }
 .page-title p {
   margin-top: 6px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
 }
+.page-title p svg { width: 16px; height: 16px; }
 .panel,
 .focus {
   border-radius: 16px;
   padding: 26px 28px;
   min-width: 0;
-  background: white;
+  background: var(--paper);
 }
 .panel {
   border: 1px solid var(--line);
@@ -528,7 +557,7 @@ footer,
   margin: 0 10px 16px;
 }
 .focus {
-  background: #10594b;
+  background: var(--forest);
   color: white;
   position: relative;
   overflow: hidden;
@@ -540,6 +569,31 @@ footer,
   justify-content: center;
   padding: 32px;
 }
+.panel.pending-plan { background: #e2e9d4; }
+.pending-plan p { max-width: 36ch; }
+.pending-plan .link { margin-top: 16px; }
+.visit-empty { display: grid; justify-items: start; gap: 16px; margin-top: 16px; }
+.panel.visit-priority { color: var(--paper); background: var(--forest); border-color: var(--forest); }
+.visit-priority p { color: #d8e6d6; }
+.visit-priority .primary { color: #173f30; background: var(--lime); }
+.visit-priority .primary:hover { background: #e8f5b7; }
+.visit-priority .icon, .visit-priority .link { color: var(--lime); }
+.visit-priority .icon:hover { background: #315e4e; }
+.visit-priority :focus-visible { outline-color: var(--lime); }
+.schedule, .schedule-head { --panel-x: 28px; }
+.panel.schedule { padding: 0; overflow: hidden; }
+.schedule-head { background: var(--forest); color: var(--paper); padding: 24px var(--panel-x) 22px; }
+.schedule-head > svg { color: var(--lime); width: 25px; height: 25px; margin-bottom: 14px; }
+.schedule-head h2 { font-size: 1.85rem; }
+.schedule-head p { color: #deead6; margin-top: 5px; font-size: .92rem; }
+.schedule-head .link { color: var(--lime); }
+.schedule-head .link:focus-visible { outline-color: var(--lime); }
+.schedule .visit { margin: 0 var(--panel-x); }
+.schedule .visit:last-child { padding-bottom: 20px; }
+.next { background: #e2e9d4; border-color: #c3ceb5; }
+.dashboard > .panel:has(.week) { background: #f3ecdb; border-color: #d5cfb9; }
+.pairing { background: #e2e9d4; }
+.pairing .pair-icon { width: 36px; height: 36px; color: var(--green); }
 .focus h2 {
   font-size: 2rem;
 }
@@ -686,6 +740,7 @@ footer,
   gap: 6px;
   font-size: 0.83rem;
 }
+.plot.no-activity { height: auto; }
 .column {
   width: min(80%, 36px);
   background: #84c3a7;
@@ -737,6 +792,7 @@ dialog {
   border-radius: 17px;
   padding: 26px 28px;
   color: var(--ink);
+  background: var(--paper);
   box-shadow: 0 20px 65px #15151524;
 }
 dialog.wide {

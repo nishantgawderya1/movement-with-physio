@@ -1,5 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { openStore } from '../server/store.mjs'
 import { createApi } from '../server/care.mjs'
 import { start } from '../server.mjs'
@@ -31,6 +34,26 @@ function future() {
   local.setUTCHours(14, 0, 0, 0)
   return local.valueOf() - 19800000
 }
+
+test('offline demo upgrades only original sample names and preserves later profile edits', (ctx) => {
+  const dir = mkdtempSync(join(tmpdir(), 'studio-name-test-'))
+  ctx.after(() => rmSync(dir, { recursive: true }))
+  const file = join(dir, 'demo.sqlite')
+  let db = openStore(file)
+  const names = () => db.prepare('SELECT name FROM users ORDER BY id').all().map((u) => u.name)
+  assert.deepEqual(names(), ['Nishant', 'Doctor Ayush', 'Isha Sen'])
+  db.exec("UPDATE users SET name='Aarav Mehta' WHERE id IN (1,3)")
+  db.exec("UPDATE users SET name='My clinician' WHERE id=2")
+  db.exec('PRAGMA user_version = 0')
+  db.close()
+  db = openStore(file)
+  assert.deepEqual(names(), ['Nishant', 'My clinician', 'Aarav Mehta'])
+  db.exec("UPDATE users SET name='Aarav Mehta' WHERE id=1")
+  db.close()
+  db = openStore(file)
+  assert.equal(names()[0], 'Aarav Mehta')
+  db.close()
+})
 
 test('account roles persist, wrong portal and invalid credentials fail, logout revokes the ticket', (ctx) => {
   const { api, p, t, other } = fixture(ctx)

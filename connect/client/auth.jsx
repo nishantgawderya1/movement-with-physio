@@ -1,11 +1,12 @@
 import { useState } from 'react'
-import { Eye, EyeOff } from 'lucide-react'
+import { Eye, EyeOff, ShieldCheck } from 'lucide-react'
 import { api, Brand, Form } from '../../studio/src/common.jsx'
 import './auth.css'
 
 const activated = 'mwp.connect.activated'
 
 function firstVisit() {
+  if (new URLSearchParams(window.location.search).get('signin') === '1') return false
   try {
     return localStorage.getItem(activated) !== '1'
   } catch {
@@ -82,12 +83,37 @@ export function Auth({ authenticate, notice }) {
   }
 
   return (
-    <main className="signin connect-auth">
-      <div className="auth-side">
+    <main className="connect-auth">
+      <div className="connect-cover">
         <Brand />
+        <div className="cover-body">
+          <div className="cover-title">
+            Movement <em>Connect</em>
+          </div>
+          <p>A shared space for your visits, exercises and progress.</p>
+        </div>
+        <div className="cover-image">
+          <img
+            src="/therapy.webp"
+            alt="A physiotherapist guiding a shoulder exercise"
+            fetchPriority="high"
+          />
+        </div>
+      </div>
+      <div className="auth-side">
+        <div className="auth-switch">
+          {activating ? 'Already activated?' : 'Have an invitation?'}
+          <button className="link" disabled={busy} onClick={() => change(!activating)}>
+            {activating ? 'Sign in instead' : 'Use an invitation'}
+          </button>
+        </div>
         <div className="auth-form">
           <h1>{activating ? 'Set up your account' : 'Welcome back'}</h1>
-          <p>Use fictional test data only. Do not enter medical records.</p>
+          <p>
+            {activating
+              ? 'Use your personal invitation to set up a screen name.'
+              : 'Sign in for video visits, exercise plans and live camera tracking.'}
+          </p>
           {info && <p role="alert">{info}</p>}
           <Form
             key={activating ? 'activate' : 'login'}
@@ -112,7 +138,7 @@ export function Auth({ authenticate, notice }) {
                       maxLength={64}
                     />
                   </label>
-                  <small id="invite-hint">This one-time code sets your role.</small>
+                  <small id="invite-hint">Use the 16-character code from your organizer.</small>
                 </div>
                 <label>
                   Screen name
@@ -144,7 +170,9 @@ export function Auth({ authenticate, notice }) {
                 />
               </label>
               {activating && (
-                <small id="username-hint">Choose a unique username for signing in.</small>
+                <small id="username-hint">
+                  3–32 letters, numbers, periods, hyphens or underscores.
+                </small>
               )}
             </div>
             <div>
@@ -172,15 +200,15 @@ export function Auth({ authenticate, notice }) {
               </div>
             </div>
           </Form>
-          <div className="center">
-            {activating ? 'Already activated?' : 'Have a code?'}{' '}
-            <button className="link" disabled={busy} onClick={() => change(!activating)}>
-              {activating ? 'Sign in instead' : 'Use an invitation'}
-            </button>
+          <div className="pilot-note">
+            <ShieldCheck aria-hidden="true" />
+            <div>
+              <strong>Private pilot</strong>
+              <small>Use a screen name and keep medical history private.</small>
+            </div>
           </div>
         </div>
       </div>
-      <div className="art" role="img" aria-label="A physiotherapist guiding a shoulder exercise" />
     </main>
   )
 }

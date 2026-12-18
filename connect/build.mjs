@@ -56,6 +56,7 @@ const html = (await readFile(join(studio, 'public/index.html'), 'utf8')).replace
   'Movement Connect',
 )
 await writeFile(join(site, 'index.html'), html)
+await cp(join(root, 'client/therapy.webp'), join(site, 'therapy.webp'))
 for (const name of [
   'therapy.png',
   'lora.woff2',
@@ -73,4 +74,6 @@ delete manifest.devDependencies
 await writeFile(join(output, 'package.json'), JSON.stringify(manifest, null, 2))
 await cp(join(root, 'package-lock.json'), join(output, 'package-lock.json'))
 await cp(join(root, 'vercel.json'), join(output, 'vercel.json'))
+// Vercel link can create a local environment file in the staging directory.
+await writeFile(join(output, '.vercelignore'), '.env*\n.vercel\n.git*\nnode_modules\n')
 console.log('Prepared the connected client and isolated API deployment.')

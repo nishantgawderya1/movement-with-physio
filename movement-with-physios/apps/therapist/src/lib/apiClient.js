@@ -6,7 +6,7 @@
  * { success, data?, error?, status? } envelope.
  */
 
-import { tokenProvider } from './tokenProvider';
+import { tokenProvider } from './tokenProvider.js';
 
 const BASE_URL = (process.env.EXPO_PUBLIC_API_BASE_URL || '').replace(/\/$/, '');
 const API_PREFIX = '/api/v1';
@@ -57,16 +57,16 @@ async function request(method, path, opts) {
     try { json = await res.json(); } catch (e) {}
 
     if (!res.ok) {
-      const msg = (json && json.error) || ('Request failed with status ' + status);
-      return { success: false, error: msg, status };
+      const msg = typeof json?.error === 'string' ? json.error : 'Request failed with status ' + status;
+      return { success: false, error: msg, code: json?.code || json?.error?.code, status };
     }
 
-    if (json && typeof json === 'object' && 'success' in json) {
+    if (json && typeof json.success === 'boolean') {
       if (json.success) return { success: true, data: json.data, pagination: json.pagination, status };
       return { success: false, error: json.error || 'Unknown error', status };
     }
 
-    return { success: true, data: json, status };
+    return { success: false, error: 'The server returned an unexpected response. Refresh to check your changes.', status };
   } catch (err) {
     return { success: false, error: err && err.message ? err.message : 'Network error' };
   }

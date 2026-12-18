@@ -1,6 +1,8 @@
 'use strict';
 
 const Joi = require('joi');
+const { expoPushToken } = require('../../providers/notification/ExpoPushAdapter');
+const providers = require('../../config/providers');
 
 // FCM/expo tokens are opaque, URL-safe base64-ish identifiers issued by
 // the platform messaging service. Length is not formally capped by FCM;
@@ -24,7 +26,7 @@ const Joi = require('joi');
 const setFcmTokenSchema = Joi.object({
   fcmToken: Joi.string()
     .trim()
-    .pattern(/^[A-Za-z0-9_\-:]{32,512}$/)
+    .pattern(providers.notification === 'expo' ? expoPushToken : /^[A-Za-z0-9_\-:]{32,512}$/)
     .allow(null)
     .required(),
 }).unknown(false);

@@ -39,6 +39,12 @@ describe('chat.service — typed error codes (S-followup-15)', () => {
   describe('CHAT_ROOM_NOT_FOUND (404)', () => {
     const fakeId = new mongoose.Types.ObjectId();
 
+    test('a participant can close an active room and both participants lose access', async () => {
+      await chatService.deleteRoom(roomId, aliceId);
+      await expect(chatService.getRoom(roomId, bobId))
+        .rejects.toMatchObject({ statusCode: 404, code: 'CHAT_ROOM_NOT_FOUND' });
+    });
+
     test('getRoom with unknown roomId throws typed 404', async () => {
       await expect(chatService.getRoom(fakeId, aliceId))
         .rejects.toMatchObject({ statusCode: 404, code: 'CHAT_ROOM_NOT_FOUND' });

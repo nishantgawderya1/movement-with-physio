@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowRight, ChevronRight, Send } from 'lucide-react'
+import { ArrowRight, CalendarDays, ChevronRight, Send } from 'lucide-react'
 import {
   useStudio,
   Avatar,
@@ -43,67 +43,70 @@ export function PatientHome() {
   const { data, open, go } = useStudio()
   const plans = data.plans.filter((p) => p.active)
   const remaining = plans.filter((p) => !completed(p, data.results))
-  const next = data.bookings.find((b) => b.status === 'confirmed') || data.bookings.find(active)
+  const next = data.bookings.find((b) => active(b) && b.start + 30 * 60 * 1000 > Date.now())
   const count = plans.length - remaining.length
+  const canMessage = data.bookings.some((b) => ['confirmed', 'completed'].includes(b.status))
+  const plan = plans.length ? (
+    <section className="focus">
+      <Sweep ratio={count / plans.length} />
+      <h2>Today’s plan</h2>
+      <p>
+        {count} of {plans.length} exercises complete
+      </p>
+      <button
+        className="bright"
+        onClick={() => (remaining.length ? open('track', remaining[0]) : go('Progress'))}
+      >
+        {remaining.length
+          ? 'Start ' + exercise(remaining[0].exercise).name.toLowerCase()
+          : 'See progress'}
+        <ArrowRight />
+      </button>
+    </section>
+  ) : (
+    <section className="panel pending-plan">
+      <h2>Your exercise plan</h2>
+      <p>Your therapist can assign exercises after reviewing your movement goals.</p>
+      {canMessage && (
+        <button className="link" onClick={() => go('Messages')}>
+          Message your therapist <ArrowRight />
+        </button>
+      )}
+    </section>
+  )
+  const appointment = (
+    <section className={plans.length ? 'panel next' : 'panel next visit-priority'}>
+      <div className="bar">
+        <h2>Next appointment</h2>
+        <button className="icon" aria-label="View appointments" onClick={() => go('Appointments')}>
+          <ArrowRight />
+        </button>
+      </div>
+      {next ? (
+        <Visit featured item={next} />
+      ) : (
+        <div className="visit-empty">
+          <p>You have no upcoming appointments.</p>
+          <BookButton />
+        </div>
+      )}
+    </section>
+  )
   return (
     <div className="dashboard">
-      <section className="focus">
-        <Sweep ratio={plans.length ? count / plans.length : 0} />
-        <h2>Today’s plan</h2>
-        {plans.length ? (
-          <>
-            <p>
-              {count} of {plans.length} exercises complete
-            </p>
-            <button
-              className="bright"
-              onClick={() => (remaining.length ? open('track', remaining[0]) : go('Progress'))}
-            >
-              {remaining.length
-                ? 'Start ' + exercise(remaining[0].exercise).name.toLowerCase()
-                : 'See progress'}
-              <ArrowRight />
+      {plans.length ? plan : appointment}
+      {plans.length ? appointment : plan}
+      {plans.length > 0 && (
+        <section className="panel">
+          <div className="bar wrap">
+            <h2>Your exercises</h2>
+            <button className="link" onClick={() => go('Exercises')}>
+              View plan <ArrowRight />
             </button>
-          </>
-        ) : (
-          <>
-            <p>{next ? 'No exercises assigned yet.' : 'Plan your first visit.'}</p>
-            <button className="bright" onClick={() => (next ? go('Appointments') : open('book'))}>
-              {next ? 'See appointments' : 'Choose a time'}
-              <ArrowRight />
-            </button>
-          </>
-        )}
-      </section>
-      <section className="panel next">
-        <div className="bar">
-          <h2>Next appointment</h2>
-          <button
-            className="icon"
-            aria-label="View appointments"
-            onClick={() => go('Appointments')}
-          >
-            <ArrowRight />
-          </button>
-        </div>
-        {next ? (
-          <Visit featured item={next} />
-        ) : (
-          <Empty>
-            No appointments scheduled.
-            <BookButton />
-          </Empty>
-        )}
-      </section>
-      <section className="panel">
-        <div className="bar wrap">
-          <h2>Your exercises</h2>
-          <button className="link" onClick={() => go('Exercises')}>
-            View plan <ArrowRight />
-          </button>
-        </div>
-        <PlanList plans={plans} />
-      </section>
+          </div>
+          <PlanList plans={plans} />
+        </section>
+      )}
       <section className="panel">
         <Week results={data.results} />
       </section>
@@ -116,12 +119,19 @@ export function TherapistHome() {
   const visits = data.bookings.filter(active)
   return (
     <div className="dashboard doctor">
-      <section className="panel">
-        <div className="bar wrap">
-          <h2>Schedule</h2>
-          <button className="link" onClick={() => go('Appointments')}>
-            All visits <ArrowRight />
-          </button>
+      <section className="panel schedule">
+        <div className="schedule-head">
+          <CalendarDays aria-hidden="true" />
+          <div className="bar wrap">
+            <h2>Schedule</h2>
+            <button className="link" onClick={() => go('Appointments')}>
+              All visits <ArrowRight />
+            </button>
+          </div>
+          <p>
+            {visits.filter((b) => b.status === 'confirmed').length} confirmed ·{' '}
+            {visits.filter((b) => b.status === 'requested').length} awaiting confirmation
+          </p>
         </div>
         {visits.length ? (
           visits.slice(0, 4).map((b) => <Visit key={b.id} item={b} />)
@@ -183,7 +193,9 @@ export function TherapistHome() {
               </small>
             </button>
           ))}
-          {!data.results.length && <Empty>No results saved yet.</Empty>}
+          {!data.results.length && (
+            <Empty>Your patient’s saved exercise sessions will appear here.</Empty>
+          )}
         </section>
       </div>
     </div>
@@ -283,12 +295,14 @@ export function Messages() {
           className="compose"
           label="Send"
           icon={Send}
-          submit={async () => {
-            await save('message', { peer: peer.id, body: text })
-            write('')
+          retryable={typeof data.paired === 'boolean'}
+          submit={async ({ body }, requestId) => {
+            await save('message', { peer: peer.id, body, requestId })
+            write((draft) => (draft === body ? '' : draft))
           }}
         >
           <input
+            name="body"
             value={text}
             onChange={(e) => write(e.target.value)}
             required

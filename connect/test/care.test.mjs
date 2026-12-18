@@ -219,6 +219,25 @@ test('manual results omit sensor values, replay stays labeled, camera values are
   assert(manual.at > 1)
 })
 
+test('retrying a saved message or exercise returns one entry scoped to its author', () => {
+  const { db, p, t } = fixture()
+  const requestId = crypto.randomUUID()
+  const message = { peer: 2, body: 'Hi', requestId }
+  const first = p('message', message)
+  assert.deepEqual(p('message', message).messages, first.messages)
+  assert.equal(first.messages[0].receipt, undefined)
+  rejected(db, 409, () => p('message', { ...message, body: 'Other' }))
+  assert.equal(t('message', { ...message, peer: 1 }).messages.length, 2)
+
+  t('assign', plan)
+  const result = { ...sample, requestId }
+  const saved = p('record', result)
+  assert.deepEqual(p('record', result).results, saved.results)
+  assert.equal(saved.results[0].receipt, undefined)
+  rejected(db, 409, () => p('record', { ...result, reps: 3 }))
+  assert.equal(p('record', { ...result, requestId: crypto.randomUUID() }).results.length, 2)
+})
+
 test('only related participants can message and every table excludes private fields', () => {
   const { db, p, t, other } = fixture()
   rejected(db, 403, () => other('message', { peer: 2, body: 'Blocked' }))

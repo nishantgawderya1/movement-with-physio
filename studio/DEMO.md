@@ -8,7 +8,7 @@ Everything in the demo is fictional. The browser app is separate from the mobile
 
 1. Close other apps using the camera. Open the project in a normal browser window.
 2. Click **Open patient demo**. From the side menu, use **Open therapist portal**. In that new tab, click **Open therapist demo**. Leave both tabs open. Use the tabs or drag one into a second window.
-3. Confirm that Aarav Mehta and Dr Meera Rao see the same shoulder follow-up. If you previously completed or cancelled it, request another video visit and confirm it as the therapist. The rehearsal lets you join any confirmed video visit.
+3. Confirm that Nishant and Doctor Ayush see the same shoulder follow-up. If you previously completed or cancelled it, request another video visit and confirm it as the therapist. The rehearsal lets you join any confirmed video visit.
 4. Use the demo buttons to skip typing. To show manual sign-in, use these public, fictional accounts only.
 
 | Portal | Email | Demo password |
@@ -21,9 +21,9 @@ Everything in the demo is fictional. The browser app is separate from the mobile
 | Minute | Actions | Point to make |
 |---|---|---|
 | 0–1 | In the patient window, show today's plan. Choose **Book appointment → Home**. Use a fictional address, select a time, add a reason and request the visit. | A patient can request home, video or clinic care. Bookings use Indian time. |
-| 1–2 | In the therapist window, open **Appointments**. Confirm Aarav's new request. Return to the patient's Appointments to see it change. Send a message and show the reply. | Two accounts share the same visit. Updates normally arrive within a few seconds. |
+| 1–2 | In the therapist window, open **Appointments**. Confirm Nishant's new request. Return to the patient's Appointments to see it change. Send a message and show the reply. | Two accounts share the same visit. Updates normally arrive within a few seconds. |
 | 2–3 | Join the existing **video** visit from both portals. For maximum reliability choose **Join with test feed** in both windows. The moving timestamps cross a real WebRTC connection. To show live video, choose **Use camera and microphone** on one side and the test feed on the other. Leave the call before tracking. | The test feed is simulated. A real camera needs browser permission. Microphones and speakers start muted to avoid feedback. |
-| 3–4 | In **Patients**, select **Aarav Mehta → Assign exercise → Shoulder raise**, set 1 or 2 reps, add an instruction and send. Open the patient Home. Start the updated exercise. | The therapist can change a prescription and the patient gets it without reloading. |
+| 3–4 | In **Patients**, select **Nishant → Assign exercise → Shoulder raise**, set 1 or 2 reps, add an instruction and send. Open the patient Home. Start the updated exercise. | The therapist can change a prescription and the patient gets it without reloading. |
 | 4–5 | Choose **Start camera** with a willing demonstrator, or **Try sample replay** for a predictable demonstration. Review the result, add a note and save. Reopen the therapist's patient record. Show **Practice history**. | On-device pose estimation provides movement cues, count, range and pace. Replays use authored joint coordinates and never count toward the patient's daily goal. |
 
 **Show the actual model without a webcam.** On Shoulder raise, choose **Run pose model on one sample rep**. The model estimates the joints from the animation pixels. The result is recorded as a replay. **Try sample replay** uses predefined joint positions to show the counter and is the most predictable fallback.

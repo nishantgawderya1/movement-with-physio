@@ -9,6 +9,8 @@ import {
   LogOut,
   ExternalLink,
   Activity,
+  CalendarClock,
+  UserRoundCheck,
   Menu,
   X,
 } from 'lucide-react'
@@ -24,6 +26,7 @@ import './responsive.css'
 function App() {
   const [data, setData] = useState(null),
     [loading, load] = useState(!!sessionStorage.getItem('ticket'))
+  const [restoreError, setRestoreError] = useState('')
   const [notice, inform] = useState(''),
     [offline, warn] = useState(''),
     [toast, notify] = useState('')
@@ -33,6 +36,26 @@ function App() {
     [menu, expand] = useState(false)
   const version = useRef(0),
     timer = useRef()
+  const menuButton = useRef(null)
+  const menuClose = useRef(null)
+  useEffect(() => {
+    if (!menu) return
+    menuClose.current?.focus()
+    const onEscape = (event) => {
+      if (event.key === 'Escape') expand(false)
+    }
+    const desktop = window.matchMedia('(min-width: 1021px)')
+    const onResize = () => {
+      if (desktop.matches) expand(false)
+    }
+    document.addEventListener('keydown', onEscape)
+    desktop.addEventListener('change', onResize)
+    return () => {
+      document.removeEventListener('keydown', onEscape)
+      desktop.removeEventListener('change', onResize)
+      menuButton.current?.focus()
+    }
+  }, [menu])
   function go(page) {
     navigate(page)
     expand(false)
@@ -51,6 +74,7 @@ function App() {
     close()
     go('Home')
     setData(null)
+    setRestoreError('')
     setPeer(null)
     inform(message)
     warn('')
@@ -85,16 +109,29 @@ function App() {
         timer.current = setTimeout(() => notify(''), 3500)
       }
     } catch (e) {
-      if (e.status === 401) clear(e.message)
+      if (e.status === 401 && sessionStorage.getItem('ticket') === ticket) clear(e.message)
       throw e
     }
   }
-  useEffect(() => {
+  async function restore() {
     const token = sessionStorage.getItem('ticket')
     if (!token) return
-    authenticate(token)
-      .catch((e) => clear(e.message))
-      .finally(() => load(false))
+    load(true)
+    setRestoreError('')
+    try {
+      const state = await api('state', {}, token)
+      if (sessionStorage.getItem('ticket') === token) setData(state)
+    } catch (e) {
+      if (sessionStorage.getItem('ticket') !== token) return
+      if (e.status === 401) clear(e.message)
+      else
+        setRestoreError('Your workspace could not be loaded. Check your connection and try again.')
+    } finally {
+      load(false)
+    }
+  }
+  useEffect(() => {
+    restore()
   }, [])
   useEffect(() => {
     if (!data) return
@@ -114,9 +151,10 @@ function App() {
           warn('')
         }
       } catch (e) {
-        if (done || current !== version.current) return
-        if (e.status === 401) clear(e.message)
-        else warn('Sync paused. Trying to reconnect…')
+        if (!done && current === version.current) {
+          if (e.status === 401) clear(e.message)
+          else warn('Sync paused. Trying to reconnect…')
+        }
       }
       if (!done) refresh = setTimeout(poll, 2200)
     }
@@ -126,11 +164,23 @@ function App() {
       clearTimeout(refresh)
     }
   }, [data?.user.id])
-  if (loading)
+  if (loading || restoreError)
     return (
       <main className="loading">
         <Brand />
-        <p>Opening your workspace…</p>
+        {restoreError ? (
+          <>
+            <p role="alert">{restoreError}</p>
+            <button className="primary" onClick={restore}>
+              Try again
+            </button>
+            <button className="link" onClick={logout}>
+              Sign out
+            </button>
+          </>
+        ) : (
+          <p role="status">Opening your workspace…</p>
+        )}
       </main>
     )
   if (!data) return <Auth authenticate={authenticate} notice={notice} />
@@ -188,19 +238,52 @@ function App() {
   return (
     <Studio.Provider value={{ patient, peer, setPeer, open, close, go, save, data }}>
       <div className="shell">
-        <header className="mobile bar">
+        <header className="mobile bar" inert={menu}>
           <Brand />
           <button
             className="icon"
             aria-label="Menu"
             aria-expanded={menu}
+            aria-controls="workspace-menu"
+            ref={menuButton}
             onClick={() => expand(!menu)}
           >
             {menu ? <X /> : <Menu />}
           </button>
         </header>
-        <aside className={menu ? 'shown' : ''}>
-          <Brand />
+        <aside
+          id="workspace-menu"
+          className={menu ? 'shown' : ''}
+          role={menu ? 'dialog' : undefined}
+          aria-label={menu ? 'Workspace menu' : undefined}
+          aria-modal={menu || undefined}
+          onKeyDown={(event) => {
+            if (!menu || event.key !== 'Tab') return
+            const items = event.currentTarget.querySelectorAll('button:not(:disabled), a[href]')
+            const first = items[0],
+              last = items[items.length - 1]
+            if (event.shiftKey && document.activeElement === first) {
+              event.preventDefault()
+              last.focus()
+            } else if (!event.shiftKey && document.activeElement === last) {
+              event.preventDefault()
+              first.focus()
+            }
+          }}
+        >
+          <div className="bar">
+            <Brand />
+            {menu && (
+              <button
+                ref={menuClose}
+                className="icon"
+                aria-label="Close menu"
+                onClick={() => expand(false)}
+              >
+                <X />
+              </button>
+            )}
+          </div>
           <button className="profile row" onClick={() => open('profile')}>
             <Avatar name={user.name} />
             <span>
@@ -212,6 +295,7 @@ function App() {
             {Object.entries(tabs).map(([id, Icon]) => (
               <button
                 key={id}
+                disabled={data.paired === false && id !== 'Home'}
                 aria-current={id === page ? 'page' : undefined}
                 onClick={() => go(id)}
               >
@@ -228,15 +312,20 @@ function App() {
             <div>
               {otherPortal}
               <small>
-                {linked ? 'Private test · Use fictional data' : 'Local demo · Fictional data'}
+                {linked ? 'Private pilot · Keep medical history private' : 'Local demo · Fictional data'}
               </small>
             </div>
           </div>
         </aside>
         {menu && (
-          <button className="backdrop" aria-label="Close menu" onClick={() => expand(false)} />
+          <button
+            className="backdrop"
+            tabIndex={-1}
+            aria-hidden="true"
+            onClick={() => expand(false)}
+          />
         )}
-        <main className="workspace">
+        <main className="workspace" inert={menu}>
           <header className="bar wrap page-title">
             <div>
               <h1>
@@ -244,13 +333,16 @@ function App() {
                   ? 'Hello, ' + (patient ? user.name.split(' ')[0] : user.name)
                   : page}
               </h1>
-              <p>{longDate(Date.now())} · IST</p>
+              <p>
+                <CalendarClock aria-hidden="true" /> {longDate(Date.now())} · IST
+              </p>
             </div>
             {patient && data.paired !== false && <BookButton />}
           </header>
           {offline && <p role="alert">{offline}</p>}
           {data.paired === false ? (
-            <section className="panel stack" role="status">
+            <section className="panel stack pairing" role="status">
+              <UserRoundCheck className="pair-icon" aria-hidden="true" />
               <h2>Waiting for your {patient ? 'therapist' : 'patient'}</h2>
               <p>
                 You’re signed in as the {user.role}. When the other person activates their own
@@ -269,7 +361,7 @@ function App() {
           <footer>
             {otherPortal}
             <small>
-              {linked ? 'Private test · Use fictional data' : 'Local demo · Fictional data'}
+              {linked ? 'Private pilot · Keep medical history private' : 'Local demo · Fictional data'}
             </small>
           </footer>
         </main>

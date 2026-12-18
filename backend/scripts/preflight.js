@@ -9,7 +9,7 @@ const { getBullMQConnection } = require('../src/core/jobs/jobQueue');
 const profiles = ['staging', 'production'];
 const adapters = {
   AUTH_PROVIDER: 'clerk', STORAGE_PROVIDER: 's3', SMS_PROVIDER: 'msg91',
-  NOTIFICATION_PROVIDER: 'fcm', VIDEO_PROVIDER: 'webrtc', MESSAGING_PROVIDER: 'socketio',
+  VIDEO_PROVIDER: 'webrtc', MESSAGING_PROVIDER: 'socketio',
   EMAIL_PROVIDER: 'resend',
 };
 
@@ -62,7 +62,7 @@ function check(profile, input, options = {}) {
     const service = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT);
     const disabled = service && !Array.isArray(service) && typeof service === 'object' &&
       Object.keys(service).length === 0;
-    need('FIREBASE_SERVICE_ACCOUNT', (!options.push && disabled) ||
+    need('FIREBASE_SERVICE_ACCOUNT', ((!options.push || env.NOTIFICATION_PROVIDER === 'expo') && disabled) ||
       (service?.project_id && service.client_email && service.private_key));
   } catch {
     issues.add('FIREBASE_SERVICE_ACCOUNT');

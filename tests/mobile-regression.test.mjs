@@ -7,11 +7,27 @@ import * as patient from '../movement-with-physios-patient/src/lib/accountPolicy
 import * as therapist from '../movement-with-physios/apps/therapist/src/lib/accountPolicy.js';
 import { tokenProvider as patientTokens } from '../movement-with-physios-patient/src/lib/tokenProvider.js';
 import { tokenProvider as therapistTokens } from '../movement-with-physios/apps/therapist/src/lib/tokenProvider.js';
+import { apiClient as patientApi } from '../movement-with-physios-patient/src/lib/apiClient.js';
+import { apiClient as therapistApi } from '../movement-with-physios/apps/therapist/src/lib/apiClient.js';
 import { attachCall as patientCall } from '../movement-with-physios-patient/src/lib/callSignaling.js';
 import { attachCall as therapistCall } from '../movement-with-physios/apps/therapist/src/lib/callSignaling.js';
 import { nextSet, hasStarted } from '../movement-with-physios-patient/src/lib/planSession.js';
 
 const identity = 'account-a';
+
+for (const [name, client, provider] of [['patient', patientApi, patientTokens], ['therapist', therapistApi, therapistTokens]]) {
+  test(name + ' requires an API acknowledgement before reporting a successful update', async t => {
+    provider.setTokenFetcher(async () => 'local-session');
+    t.after(() => provider.setTokenFetcher(null));
+    const send = t.mock.method(globalThis, 'fetch');
+    for (const body of ['<html>Login</html>', '{}', '{"success":"false"}']) {
+      send.mock.mockImplementation(async () => new Response(body));
+      assert.equal((await client.patch('/assignments/fixture/complete', {})).success, false);
+    }
+    send.mock.mockImplementation(async () => Response.json({ success: true, data: { saved: true } }));
+    assert.deepEqual((await client.patch('/assignments/fixture/complete', {})).data, { saved: true });
+  });
+}
 const response = (role, extra = {}) => ({
   success: true, data: { user: {
     _id: 'mongo-id', clerkId: identity, role, isVerified: true, onboardingCompleted: true, ...extra,

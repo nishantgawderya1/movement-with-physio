@@ -52,4 +52,8 @@ const updateAvailability = Joi.object({
   return value;
 }, 'cross-window overlap check');
 
-module.exports = { updateProfile, listTherapists, updateAvailability };
+const instantAvailability = Joi.object({
+  availableNow: Joi.boolean().required(),
+}).required();
+
+module.exports = { updateProfile, listTherapists, updateAvailability, instantAvailability };

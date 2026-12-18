@@ -7,7 +7,7 @@ const rbac = require('../../core/middleware/rbac');
 const { defaultLimiter } = require('../../core/middleware/rateLimiter');
 const auditLog = require('../../core/middleware/auditLog');
 const validate = require('../../core/middleware/validate');
-const { updateProfile, listTherapists, updateAvailability } = require('./therapist.validation');
+const { updateProfile, listTherapists, updateAvailability, instantAvailability } = require('./therapist.validation');
 
 const router = Router();
 
@@ -99,6 +99,7 @@ router.patch(
   '/me/instant-availability',
   authMiddleware,
   rbac('therapist'),
+  validate(instantAvailability),
   auditLog('SET_INSTANT_AVAILABILITY', 'therapist'),
   controller.setInstantAvailability
 );

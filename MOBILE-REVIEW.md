@@ -4,6 +4,8 @@ The two mobile projects are separate Expo SDK 54 apps using React 19.1, React Na
 
 ## What changed
 
+For these Expo apps, set `NOTIFICATION_PROVIDER=expo` in the native API. Each app needs its own linked EAS project with Android FCM or iOS APNs credentials. If enhanced push security is enabled, supply `EXPO_PUSH_ACCESS_TOKEN` on the API server. The adapter checks Expo's acceptance ticket. Physical delivery and receipt processing still need verification before native release. The Connect browser preview uses its own notification flow. [Expo push service](https://docs.expo.dev/push-notifications/sending-notifications/)
+
 | Area | Legacy behavior | Current behavior |
 | --- | --- | --- |
 | Account boundary | A missing JWT, HTTP error or role conflict could mark the therapist bridge ready. Bootstrap defaulted to Dashboard, even while the conflict alert waited for confirmation. The pending review UI also offered a development shortcut. | A session-keyed gate checks the signed-in Clerk id, Mongo id and exact role from /auth/me/init. Only an approved therapist can mount the clinical stack or incoming-call modal. Failures lead to retry or sign-out. |

@@ -139,7 +139,7 @@ export function Retire({ plan }) {
 }
 
 export function Tracker({ plan }) {
-  const { close, save } = useStudio()
+  const { data, close, save } = useStudio()
   const item = exercise(plan.exercise)
   const [mode, setMode] = useState(''),
     [stats, report] = useState({}),
@@ -230,11 +230,13 @@ export function Tracker({ plan }) {
         <Form
           label={replay ? 'Save as replay' : 'Save result'}
           icon={Check}
-          submit={async (f) => {
+          retryable={typeof data.paired === 'boolean'}
+          submit={async (f, requestId) => {
             await save(
               'record',
               {
                 plan: plan.id,
+                requestId,
                 reps: stats.reps || +f.reps,
                 tempo: stats.tempo,
                 range: stats.range,
@@ -346,11 +348,12 @@ export function Week({ results }) {
       .reduce((sum, r) => sum + r.reps, 0),
   )
   const peak = Math.max(...totals, 1)
+  const hasPractice = totals.some(Boolean)
   return (
     <div className="week">
       <h2>Weekly activity</h2>
-      <p>Repetitions over the last seven days</p>
-      <div className="plot" aria-label="Repetitions by day">
+      <p>{hasPractice ? 'Repetitions over the last seven days' : 'Your saved repetitions will appear here as you practice.'}</p>
+      <div className={'plot' + (hasPractice ? '' : ' no-activity')} aria-label="Repetitions by day">
         {days.map((d, i) => (
           <div key={d} className={i === 6 ? 'current' : ''}>
             <b>{totals[i]}</b>

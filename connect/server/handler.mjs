@@ -19,7 +19,7 @@ export default async function handler(req, res) {
   return handleRequest(req, res, () => (production ??= configure(process.env)))
 }
 
-export async function handleRequest(req, res, getRuntime) {
+export async function handleRequest(req, res, getRuntime, expectedOrigin = 'https://' + req.headers.host) {
   res.setHeader('Cache-Control', 'private, no-store, max-age=0')
   res.setHeader('X-Content-Type-Options', 'nosniff')
   res.setHeader('Content-Type', 'application/json; charset=utf-8')
@@ -32,7 +32,7 @@ export async function handleRequest(req, res, getRuntime) {
     check(typeof action === 'string' && /^[a-z]{1,20}$/.test(action), 404, 'Unknown action.')
     check(req.method === 'POST', 405, 'Use POST.')
     check(
-      !req.headers.origin || req.headers.origin === 'https://' + req.headers.host,
+      !req.headers.origin || req.headers.origin === expectedOrigin,
       403,
       'Invalid origin.',
     )

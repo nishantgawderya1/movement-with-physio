@@ -7,6 +7,8 @@
     "node": "24.x"
   },
   "scripts": {
+    "predev": "npm run build",
+    "dev": "node scripts/dev.mjs",
     "build": "node build.mjs",
     "test": "node --test test/*.test.mjs"
   },

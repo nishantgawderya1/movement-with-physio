@@ -10,7 +10,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { invitation } from '../server/auth.mjs'
 
 const repository = realpathSync(fileURLToPath(new URL('../../', import.meta.url)))
@@ -23,7 +23,7 @@ function outside(path) {
   return isAbsolute(part) || part === '..' || part.startsWith('..' + sep)
 }
 
-function destination(path) {
+export function privateDirectory(path) {
   if (
     !isAbsolute(path) ||
     /^[\\/]{2}/.test(path) ||
@@ -46,11 +46,16 @@ function destination(path) {
 }
 
 function letter(role, origin, code, until) {
+  const loopback = new URL(origin).hostname === '127.0.0.1'
   const local = /^(?:10\.|192\.168\.|172\.(?:1[6-9]|2[0-9]|3[01])\.)/.test(new URL(origin).hostname)
   const access = local
     ? 'Install Movement LAN on an Android phone. Join the same Wi-Fi as the host laptop. The organizer must start the LAN server first. No system certificate installation is needed.'
     : origin + '/'
-  const first = local ? 'Open Movement LAN.' : 'Open the link on your phone.'
+  const first = local
+    ? 'Open Movement LAN.'
+    : loopback
+      ? 'Open the link on this computer.'
+      : 'Open the link in your browser.'
   const exercise =
     role === 'Patient'
       ? 'Open Exercises after the therapist assigns a movement. Choose Try sample replay, then Save as replay. You can test this without doing the exercise.'
@@ -102,11 +107,18 @@ function publish(files) {
   }
 }
 
-function issue([address, folder, ...extra]) {
-  if (!address || !folder || extra.length || !/^https:\/\/[^/\\?#@\s]+\/?$/i.test(address))
+export function issueInvitations(address, folder, env) {
+  if (
+    !address ||
+    !folder ||
+    !(
+      /^https:\/\/[^/\\?#@\s]+\/?$/i.test(address) ||
+      /^http:\/\/127\.0\.0\.1:\d{1,5}\/?$/.test(address)
+    )
+  )
     throw new Error()
   const { origin } = new URL(address)
-  const { CONNECT_MASTER: master, CONNECT_INVITE_UNTIL: expiry } = process.env
+  const { CONNECT_MASTER: master, CONNECT_INVITE_UNTIL: expiry } = env
   const expires = Number(expiry)
   if (
     !/^[a-f0-9]{64}$/i.test(master || '') ||
@@ -121,7 +133,7 @@ function issue([address, folder, ...extra]) {
     timeZone: 'UTC',
   }).format(expires)
   const key = Buffer.from(master, 'hex')
-  const root = destination(folder)
+  const root = privateDirectory(folder)
   publish(
     roles.map((role) => ({
       path: join(root, role + '-Invitation.txt'),
@@ -130,16 +142,19 @@ function issue([address, folder, ...extra]) {
   )
 }
 
-try {
-  issue(process.argv.slice(2))
-  console.log(
-    'Created Patient-Invitation.txt and Therapist-Invitation.txt. Share each file privately.',
-  )
-} catch {
-  // Never print raw exceptions, input paths, URLs, codes or environment values.
-  console.error(usage)
-  console.error(
-    'Check CONNECT_MASTER, CONNECT_INVITE_UNTIL, the HTTPS origin and a writable directory outside the repository. Existing invitations cannot be overwritten.',
-  )
-  process.exitCode = 1
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try {
+    if (process.argv.length !== 4) throw new Error()
+    issueInvitations(process.argv[2], process.argv[3], process.env)
+    console.log(
+      'Created Patient-Invitation.txt and Therapist-Invitation.txt. Share each file privately.',
+    )
+  } catch {
+    // Never print raw exceptions, input paths, URLs, codes or environment values.
+    console.error(usage)
+    console.error(
+      'Check CONNECT_MASTER, CONNECT_INVITE_UNTIL, the HTTPS origin and a writable directory outside the repository. Existing invitations cannot be overwritten.',
+    )
+    process.exitCode = 1
+  }
 }
