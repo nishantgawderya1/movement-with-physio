@@ -1,5 +1,5 @@
 import { check, getSession, initialState, mac, revoke, signIn } from './auth.mjs'
-import { handleCare } from './care.mjs'
+import { careBookings, handleCare } from './care.mjs'
 
 const minute = 60_000
 const direct = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }]
@@ -53,24 +53,25 @@ export async function execute({ store, secret, expires, env }, action, body, tok
     }
     if (action === 'ice') {
       check(
-        db.auth.length === 2 &&
-          db.bookings.some(
-            (b) => b[user.role] === user.id && b.kind === 'video' && b.status === 'confirmed',
-          ),
+        careBookings(db).some(
+          (b) => b[user.role] === user.id && b.kind === 'video' && b.status === 'confirmed',
+        ),
         403,
         'Confirm a video visit first.',
       )
       return { changed: false, value: null }
     }
+    const paired =
+      user.role === 'therapist' || db.auth.some((a) => a.id === (user.therapistId ?? 2))
     check(
-      action === 'state' || action === 'profile' || db.auth.length === 2,
+      action === 'state' || action === 'profile' || paired,
       409,
-      'Both invitations must be activated first.',
+      'Your therapist needs to activate their account first.',
     )
     const rooms = db.rooms
     const value = handleCare(db, user, action, body, key)
     if (value.user) {
-      value.paired = db.auth.length === 2
+      value.paired = paired
       value.user.username = db.auth.find((a) => a.id === user.id).username
       if (!value.paired) value.contacts = []
     }

@@ -1,0 +1,148 @@
+import { createCounter } from './counter.js'
+import { drawCamera, WIDTH, HEIGHT } from './render.js'
+
+export { exercises } from './counter.js'
+const CAMERA_STALL_MS = 1200
+
+export async function loadModel() {
+  const { FilesetResolver, PoseLandmarker } = await import('./vendor/vision_bundle.mjs')
+  const vendor = new URL('./vendor', import.meta.url).href
+  const vision = await FilesetResolver.forVisionTasks(vendor)
+  return PoseLandmarker.createFromOptions(vision, {
+    baseOptions: { modelAssetPath: vendor + '/pose_landmarker_lite.task', delegate: 'CPU' },
+    runningMode: 'VIDEO',
+    numPoses: 1,
+    minPoseDetectionConfidence: 0.6,
+    minPosePresenceConfidence: 0.6,
+    minTrackingConfidence: 0.6,
+  })
+}
+
+// The handle is available while permission and model loading are pending.
+export function startMotion({ video, canvas, exercise, mode, target, onFrame, onError }) {
+  if (mode !== 'camera') throw new RangeError('Choose live camera tracking.')
+  const update = createCounter(exercise, target)
+  canvas.width = WIDTH
+  canvas.height = HEIGHT
+  const ctx = canvas.getContext('2d')
+  const videoCallbacks = typeof video.requestVideoFrameCallback === 'function'
+  let stopped = false
+  let stream, model, frame, stallTimer
+  let lastVideoTime = -1
+  let lastDecodedFrame = 0
+  let lastTick = -Infinity
+  let lastReport = -Infinity
+
+  function stop() {
+    if (stopped) return
+    stopped = true
+    window.removeEventListener('pagehide', stop)
+    document.removeEventListener('visibilitychange', checkVisibility)
+    clearTimeout(stallTimer)
+    if (frame !== undefined) {
+      if (videoCallbacks) video.cancelVideoFrameCallback(frame)
+      else cancelAnimationFrame(frame)
+    }
+    stream?.getTracks().forEach((track) => track.stop())
+    if (stream && video.srcObject === stream) {
+      video.pause()
+      video.srcObject = null
+      ctx.clearRect(0, 0, WIDTH, HEIGHT)
+    }
+    model?.close()
+  }
+
+  function fail(message) {
+    if (stopped) return
+    stop()
+    onError(message)
+  }
+
+  function checkVisibility() {
+    if (document.hidden) fail('Camera stopped while the tab was hidden. Start again when ready.')
+  }
+
+  function scheduleFrame() {
+    frame = videoCallbacks ? video.requestVideoFrameCallback(tick) : requestAnimationFrame(tick)
+  }
+
+  function watchCamera() {
+    clearTimeout(stallTimer)
+    stallTimer = setTimeout(() => {
+      if (stopped) return
+      const { joints, ...metrics } = update(undefined, 0, 0, lastVideoTime * 1000 + CAMERA_STALL_MS)
+      ctx.clearRect(0, 0, WIDTH, HEIGHT)
+      onFrame({ ...metrics, mode, cue: 'Camera feed paused. Check your camera or stop the set.' })
+    }, CAMERA_STALL_MS)
+  }
+
+  function tick(now, metadata) {
+    if (stopped) return
+    const mediaTime = metadata?.mediaTime ?? video.currentTime
+    const decodedFrame = !metadata && video.getVideoPlaybackQuality?.().totalVideoFrames
+    if (now - lastTick < 55 || video.readyState < 2 || mediaTime <= lastVideoTime ||
+        (decodedFrame > 0 && decodedFrame === lastDecodedFrame)) {
+      scheduleFrame()
+      return
+    }
+    try {
+      lastTick = now
+      lastVideoTime = mediaTime
+      lastDecodedFrame = decodedFrame
+      const capturedAt = mediaTime * 1000
+      const { landmarks } = model.detectForVideo(video, capturedAt)
+      const result = update(landmarks[0], video.videoWidth, video.videoHeight, capturedAt)
+      drawCamera(ctx, video, result)
+      watchCamera()
+      if (result.done || now - lastReport >= 100) {
+        lastReport = now
+        const { joints, ...metrics } = result
+        onFrame({ ...metrics, mode })
+      }
+      if (result.done) stop()
+      if (!stopped) scheduleFrame()
+    } catch {
+      fail('Tracking stopped. Please restart the exercise.')
+    }
+  }
+
+  async function start() {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      fail('Camera access requires a secure connection. Open the workspace over HTTPS or log by hand.')
+      return
+    }
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user', width: { ideal: 960 }, height: { ideal: 540 } },
+        audio: false,
+      })
+      if (stopped) {
+        stream.getTracks().forEach((track) => track.stop())
+        return
+      }
+      stream.getVideoTracks()[0].onended = () => fail('Camera disconnected. Reconnect it and start again.')
+      video.muted = true
+      video.playsInline = true
+      video.srcObject = stream
+      await video.play()
+    } catch (error) {
+      fail(error.name === 'NotAllowedError'
+        ? 'Camera permission was denied. Allow camera access in your device settings or log by hand.'
+        : 'Camera unavailable. Close other camera apps and try again, or log by hand.')
+      return
+    }
+    if (stopped) return
+    try {
+      model = await loadModel()
+      if (stopped) return model.close()
+      watchCamera()
+      scheduleFrame()
+    } catch {
+      fail('The motion tracker could not start. Update your browser or Android System WebView and try again, or log by hand.')
+    }
+  }
+  window.addEventListener('pagehide', stop)
+  document.addEventListener('visibilitychange', checkVisibility)
+  start()
+  return { stop }
+}

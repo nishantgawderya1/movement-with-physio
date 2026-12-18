@@ -16,9 +16,17 @@ import {
 } from 'lucide-react'
 import { exercises, startMotion } from '/motion/index.js'
 import { Avatar, dayStart, dayKey, Empty, Form, fullDate, Modal, today, useStudio, when } from './common'
+import { InvitationList } from './invitations'
 
 const icons = { curl: BicepsFlexed, raise: PersonStanding, knee: Armchair }
 export const exercise = (id) => exercises.find((item) => item.id === id)
+export function sourceLabel(source) {
+  if (source === 'camera') return 'Camera'
+  if (source === 'manual') return 'Manual'
+  if (!__CONNECTED_RELEASE__ && source === 'replay') return 'Sample replay'
+  if (!__CONNECTED_RELEASE__ && source === 'sample') return 'Example'
+  return 'Unknown source'
+}
 export const completed = (plan, results) =>
   results.some((r) => r.plan === plan.id && today(r.at) && r.reps >= plan.reps && r.source !== 'replay')
 export function PlanList({ plans }) {
@@ -138,6 +146,22 @@ export function Retire({ plan }) {
   )
 }
 
+// Rehearsal assets and copy are dropped from the connected release.
+function rehearsalMode(mode) {
+  if (__CONNECTED_RELEASE__ || (mode !== 'inference' && mode !== 'replay')) return null
+  const model = mode === 'inference'
+  return {
+    title: model ? 'Sample analysis' : null,
+    source: 'replay',
+    canvas: 'Sample motion replay',
+    status: model ? 'Pose model · Sample animation' : 'Sample replay',
+    review: model ? 'Model estimate from animation' : 'Sample replay',
+    submit: 'Save as replay',
+    saved: 'Replay saved separately',
+    notice: 'Excluded from daily completion and personal results.',
+  }
+}
+
 export function Tracker({ plan }) {
   const { data, close, save } = useStudio()
   const item = exercise(plan.exercise)
@@ -158,7 +182,7 @@ export function Tracker({ plan }) {
     let active = true
     const tracker = startMotion({
       exercise: item.id,
-      target: mode === 'inference' ? 1 : plan.reps,
+      target: !__CONNECTED_RELEASE__ && mode === 'inference' ? 1 : plan.reps,
       video: video.current,
       canvas: canvas.current,
       mode,
@@ -182,13 +206,12 @@ export function Tracker({ plan }) {
       window.removeEventListener('pagehide', stop)
     }
   }, [mode, review, error, plan.id, item.id])
-  const modelSample = mode === 'inference'
-  const replay = mode === 'replay' || modelSample
+  const rehearsal = rehearsalMode(mode)
   return (
     <Modal
       title={
-        modelSample && !error
-          ? item.name + ' · Sample analysis'
+        rehearsal?.title && !error
+          ? item.name + ' · ' + rehearsal.title
           : item.name + ' · ' + plan.reps + (plan.reps === 1 ? ' rep' : ' reps')
       }
       close={close}
@@ -204,31 +227,35 @@ export function Tracker({ plan }) {
           )}
           <p>{item.setup}</p>
           <p className="muted">
-            The camera estimates movement on this device. No video is saved. This prototype cannot assess
-            safety or diagnose injuries.
+            The camera estimates movement on your device. You choose which results to share with
+            your therapist. Video is never saved.
           </p>
           <button className="primary" onClick={() => reset('camera')}>
             <Camera />
             Start camera
           </button>
-          <button className="secondary" onClick={() => reset('replay')}>
-            <Play />
-            Try sample replay
-          </button>
-          {item.id === 'raise' && (
-            <button className="secondary" onClick={() => reset('inference')}>
-              <ScanLine />
-              Run pose model on one sample rep
-            </button>
+          {!__CONNECTED_RELEASE__ && (
+            <>
+              <button className="secondary" onClick={() => reset('replay')}>
+                <Play />
+                Try sample replay
+              </button>
+              {item.id === 'raise' && (
+                <button className="secondary" onClick={() => reset('inference')}>
+                  <ScanLine />
+                  Run pose model on one sample rep
+                </button>
+              )}
+            </>
           )}
-          <button className="link" onClick={() => reset('manual')}>
+          <button className={__CONNECTED_RELEASE__ ? 'secondary' : 'link'} onClick={() => reset('manual')}>
             <PenLine />
             Log by hand
           </button>
         </div>
       ) : review ? (
         <Form
-          label={replay ? 'Save as replay' : 'Save result'}
+          label={rehearsal?.submit || 'Save result'}
           icon={Check}
           retryable={typeof data.paired === 'boolean'}
           submit={async (f, requestId) => {
@@ -240,19 +267,18 @@ export function Tracker({ plan }) {
                 reps: stats.reps || +f.reps,
                 tempo: stats.tempo,
                 range: stats.range,
-                source: replay ? 'replay' : mode,
+                source: rehearsal?.source || mode,
                 pain: f.pain ? +f.pain : null,
                 note: f.note,
               },
-              replay ? 'Replay saved separately' : 'Practice saved',
+              rehearsal?.saved || 'Practice saved',
             )
             close()
           }}
         >
-          {replay && (
+          {rehearsal && (
             <p className="notice">
-              {modelSample ? 'Model estimate from animation' : 'Sample replay'} · Excluded from daily
-              completion and personal results.
+              {rehearsal.review} · {rehearsal.notice}
             </p>
           )}
           {mode === 'manual' ? (
@@ -263,14 +289,15 @@ export function Tracker({ plan }) {
                 name="reps"
                 min="1"
                 max={plan.reps}
-                defaultValue={plan.reps}
+                defaultValue={__CONNECTED_RELEASE__ ? undefined : plan.reps}
+                placeholder={__CONNECTED_RELEASE__ ? 'Enter your count' : undefined}
                 required
               />
             </label>
           ) : (
             <Readings stats={stats} />
           )}
-          {!replay && (
+          {!rehearsal && (
             <label>
               Pain after practice <small>(optional, 0 to 10)</small>
               <input type="number" name="pain" min="0" max="10" />
@@ -294,7 +321,7 @@ export function Tracker({ plan }) {
               width="960"
               height="540"
               aria-label={
-                (replay ? 'Sample motion replay' : 'Live movement tracking') +
+                (rehearsal?.canvas || 'Live movement tracking') +
                 (stats.angle == null ? '' : ', angle ' + stats.angle + ' degrees')
               }
             />
@@ -302,7 +329,7 @@ export function Tracker({ plan }) {
           <div className="bar wrap">
             <b>{stats.cue || 'Preparing the tracker…'}</b>
             <small>
-              {modelSample ? 'Pose model · Sample animation' : replay ? 'Sample replay' : 'Live camera'}
+              {rehearsal?.status || 'Live camera'}
             </small>
           </div>
           <Readings stats={stats} live />
@@ -378,14 +405,7 @@ export function History({ results }) {
             <div className="bar wrap">
               <h3>{exercise(r.exercise).name}</h3>
               <small>
-                {fullDate(r.at)} ·{' '}
-                {r.source === 'replay'
-                  ? 'Sample replay'
-                  : r.source === 'sample'
-                    ? 'Example'
-                    : r.source === 'camera'
-                      ? 'Camera'
-                      : 'Manual'}
+                {fullDate(r.at)} · {sourceLabel(r.source)}
               </small>
             </div>
             <p>
@@ -403,24 +423,45 @@ export function History({ results }) {
 }
 export function Patients() {
   const { data, peer, setPeer, open, go } = useStudio()
-  if (!peer) return <Empty>Confirm a patient’s first appointment to start their care plan.</Empty>
+  if (__CONNECTED_RELEASE__ && !peer)
+    return (
+      <div className="stack">
+        <InvitationList />
+        <section className="panel">
+          <h2>Patient list</h2>
+          <Empty>Your patients will appear here when they accept their invitations.</Empty>
+        </section>
+      </div>
+    )
+  if (!peer)
+    return (
+      <section className="panel">
+        <Empty>
+          Confirm a patient’s first appointment to start their care plan.
+          <button className="link" onClick={() => go('Appointments')}>View appointments</button>
+        </Empty>
+      </section>
+    )
   const plans = data.plans.filter((p) => p.patient === peer.id && p.active)
   const results = data.results.filter((r) => r.patient === peer.id)
   return (
     <div className="directory">
-      <div className="panel compact">
-        <h2>Patients</h2>
-        {data.contacts.map((c) => (
-          <button
-            key={c.id}
-            className="person"
-            aria-pressed={peer.id === c.id}
-            onClick={() => setPeer(c.id)}
-          >
-            <Avatar name={c.name} />
-            {c.name}
-          </button>
-        ))}
+      <div className="stack patient-roster">
+        <div className="panel compact">
+          <h2>Patients</h2>
+          {data.contacts.map((c) => (
+            <button
+              key={c.id}
+              className="person"
+              aria-pressed={peer.id === c.id}
+              onClick={() => setPeer(c.id)}
+            >
+              <Avatar name={c.name} />
+              {c.name}
+            </button>
+          ))}
+        </div>
+        {__CONNECTED_RELEASE__ && <InvitationList />}
       </div>
       <div className="stack">
         <section className="panel">

@@ -3,7 +3,7 @@ import { strict as assert } from 'node:assert'
 import { randomBytes } from 'node:crypto'
 import { createClient } from '@libsql/client'
 import { createStore } from '../server/store.mjs'
-import { invitation } from '../server/auth.mjs'
+import { initialState, invitation } from '../server/auth.mjs'
 import { execute } from '../server/service.mjs'
 
 function service(t) {
@@ -21,6 +21,23 @@ function service(t) {
   })
   return { person, post, runtime }
 }
+
+async function scheduleVideo(post, patient, therapist) {
+  const state = await post(
+    'book',
+    {
+      instant: true,
+      therapist: 2,
+      kind: 'video',
+      reason: 'Exercise review',
+    },
+    patient,
+  )
+  const { id } = state.bookings[0]
+  await post('status', { id, status: 'confirmed' }, therapist)
+  return id
+}
+
 test('one use, invitation-derived roles, activation race and revocation', async (t) => {
   const { post, person } = service(t)
   const p = person('patient'),
@@ -42,7 +59,14 @@ test('one use, invitation-derived roles, activation race and revocation', async 
   const pair = await post('state', {}, next.token)
   assert.equal(pair.paired, true)
   assert.equal(pair.contacts[0].name, p.name)
-  assert.equal(pair.bookings[0].status, 'confirmed')
+  assert.deepEqual(pair.bookings, [])
+  assert.equal((await post('state', {}, actual.token)).contacts[0].name, th.name)
+  assert.equal(
+    (await post('assign', { patient: 1, exercise: 'raise', reps: 2 }, next.token)).plans.length,
+    1,
+  )
+  await scheduleVideo(post, actual.token, next.token)
+  assert.equal((await post('state', {}, next.token)).contacts[0].name, p.name)
   assert.equal(JSON.stringify(pair).includes(p.username), false)
   await assert.rejects(post('assign', { patient: 1, exercise: 'raise', reps: 2 }, actual.token), {
     status: 403,
@@ -53,6 +77,85 @@ test('one use, invitation-derived roles, activation race and revocation', async 
   await assert.rejects(post('state', {}, actual.token), { status: 401 })
   await post('logout', {}, again.token)
   await assert.rejects(post('state', {}, again.token), { status: 401 })
+})
+
+test('patient invitations are issuer-bound and single use; enrolled patients see only their own care', async (t) => {
+  const { post, person, runtime } = service(t)
+  const therapist = (await post('activate', person('therapist'))).token
+  assert.deepEqual((await post('state', {}, therapist)).contacts, [])
+  await assert.rejects(post('invite', { label: '' }, therapist), { status: 400 })
+  const { issuedInvitation } = await post('invite', { label: 'Second participant' }, therapist)
+  const p1 = (await post('activate', person('patient'))).token
+  await assert.rejects(post('invite', { label: 'Private' }, p1), { status: 403 })
+  await assert.rejects(post('revokeinvite', { id: issuedInvitation.id }, p1), { status: 403 })
+  const p1State = await post('state', {}, p1)
+  assert.equal(p1State.pendingInvitations, undefined)
+  const state = await post('state', {}, therapist)
+  assert.equal(state.pendingInvitations.length, 1)
+  assert.equal(state.issuedInvitation, undefined)
+  assert(!JSON.stringify(state).includes(issuedInvitation.code))
+  await runtime.store.transact(initialState, (db) => {
+    assert(!JSON.stringify(db).includes(issuedInvitation.code))
+    return { changed: false }
+  })
+  const fields = {
+    ...person('patient'),
+    username: 'another',
+    name: 'Second patient',
+    role: 'therapist',
+    therapistId: 999,
+    code: issuedInvitation.code.match(/.{4}/g).join('-'),
+  }
+  await assert.rejects(post('activate', { ...fields, username: 'ex-patient' }), { status: 409 })
+  // Freshly issued therapist invitations remain usable after the operator's original deadline.
+  runtime.expires = 1
+  const attempts = await Promise.allSettled([post('activate', fields), post('activate', fields)])
+  assert.equal(attempts.filter((a) => a.status === 'fulfilled').length, 1)
+  const enrolled = attempts.find((a) => a.status === 'fulfilled').value
+  const p2 = enrolled.token
+  assert.equal(enrolled.role, 'patient')
+  assert.equal((await post('state', {}, p2)).user.id, 3)
+  assert.deepEqual(
+    (await post('state', {}, therapist)).contacts.map((c) => c.id),
+    [1, 3],
+  )
+  assert.deepEqual((await post('state', {}, therapist)).pendingInvitations, [])
+  const id = await scheduleVideo(post, p1, therapist)
+  await post('assign', { patient: 1, exercise: 'raise', reps: 1 }, therapist)
+  await post('record', { plan: 1, source: 'manual', reps: 1 }, p1)
+  await post('message', { peer: 1, body: 'Visible only to first patient' }, therapist)
+  const second = await post('state', {}, p2)
+  assert.deepEqual(
+    second.contacts.map((c) => c.id),
+    [2],
+  )
+  for (const field of ['bookings', 'plans', 'results', 'messages'])
+    assert.deepEqual(second[field], [])
+  assert.deepEqual(Object.keys(second.busy[0]).sort(), ['start', 'therapist'])
+  await assert.rejects(post('room', { id, op: 'join' }, p2), { status: 404 })
+  await assert.rejects(post('ice', {}, p2), { status: 403 })
+  assert.equal(
+    (await post('assign', { patient: 3, exercise: 'curl', reps: 1 }, therapist)).plans.length,
+    2,
+  )
+  assert.equal((await post('state', {}, p1)).plans.length, 1)
+})
+
+test('unused patient invitations can be revoked and expired codes cannot be redeemed', async (t) => {
+  const { post, person, runtime } = service(t)
+  const therapist = (await post('activate', person('therapist'))).token
+  const data = { ...person('patient'), username: 'new-member' }
+  const first = (await post('invite', { label: 'First' }, therapist)).issuedInvitation
+  const removed = await post('revokeinvite', { id: first.id }, therapist)
+  assert.deepEqual(removed.pendingInvitations, [])
+  await assert.rejects(post('activate', { ...data, code: first.code }), { status: 403 })
+  const second = (await post('invite', { label: 'Second' }, therapist)).issuedInvitation
+  await runtime.store.transact(initialState, (db) => {
+    db.invitations[0].expires = Date.now() - 1
+    return { changed: true }
+  })
+  await assert.rejects(post('activate', { ...data, code: second.code }), { status: 403 })
+  assert.deepEqual((await post('state', {}, therapist)).pendingInvitations, [])
 })
 test('rejects unknown, missing, expired and over-limit signups', async (t) => {
   const { post, person, runtime } = service(t)
@@ -68,13 +171,14 @@ test('signaling and plan history survive separate server calls and revoke on lea
   const { post, person } = service(t)
   const p = (await post('activate', person('patient'))).token
   const th = (await post('activate', person('therapist'))).token
-  const room = { op: 'join', id: 1 }
+  const id = await scheduleVideo(post, p, th)
+  const room = { op: 'join', id }
   const { key } = await post('room', room, p)
   const other = await post('room', room, th)
   assert.equal(other.key, key)
   assert.ok((await post('ice', {}, p)).iceServers.length)
   await post('logout', {}, th)
-  assert.equal((await post('room', { id: 1, op: 'poll', key }, p)).ended, true)
+  assert.equal((await post('room', { id, op: 'poll', key }, p)).ended, true)
 })
 
 test('authorized ICE requests use temporary relay credentials and tolerate an outage', async (t) => {
@@ -82,7 +186,9 @@ test('authorized ICE requests use temporary relay credentials and tolerate an ou
   const patient = (await post('activate', person('patient'))).token
   runtime.env = { TURN_KEY_ID: 'fixture', TURN_KEY_API_TOKEN: 'server-only' }
   await assert.rejects(post('ice', {}, patient), { status: 403 })
-  await post('activate', person('therapist'))
+  const therapist = (await post('activate', person('therapist'))).token
+  await assert.rejects(post('ice', {}, patient), { status: 403 })
+  await scheduleVideo(post, patient, therapist)
   const iceServers = [
     { urls: ['turn:relay.invalid:3478'], username: 'temporary', credential: 'short-lived' },
   ]

@@ -128,26 +128,6 @@
 .connect-auth .auth-form .primary:hover {
   background: #0c342b;
 }
-.pilot-note {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-top: 20px;
-  border-top: 1px solid #cbd2c1;
-  padding-top: 16px;
-  color: #385641;
-}
-.pilot-note svg {
-  width: 22px;
-  height: 22px;
-}
-.pilot-note small,
-.pilot-note strong {
-  display: block;
-}
-.pilot-note strong {
-  font-size: 0.86rem;
-}
 @media (min-width: 1400px) {
   .connect-auth {
     grid-template-columns: minmax(0, 1fr) minmax(510px, 0.87fr);

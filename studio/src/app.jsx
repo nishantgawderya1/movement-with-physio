@@ -20,10 +20,17 @@ import { Appointments, BookingForm, StatusForm } from './appointments'
 import { PatientHome, TherapistHome, Messages, Profile } from './home'
 import { Assignment, History, Patients, PlanList, Retire, Tracker, Week } from './exercises'
 import { Call } from './call'
+import { InvitePatient, RevokeInvitation } from './invitations'
 import './style.css'
 import './responsive.css'
 
 function App() {
+  const [invitationCode, setInvitationCode] = useState(() =>
+    __CONNECTED_RELEASE__ ? new URLSearchParams(location.hash.slice(1)).get('code') || '' : '',
+  )
+  useEffect(() => {
+    if (invitationCode) history.replaceState(history.state, '', location.pathname + location.search)
+  }, [invitationCode])
   const [data, setData] = useState(null),
     [loading, load] = useState(!!sessionStorage.getItem('ticket'))
   const [restoreError, setRestoreError] = useState('')
@@ -83,6 +90,14 @@ function App() {
   async function authenticate(token) {
     const state = await api('state', {}, token)
     sessionStorage.setItem('ticket', token)
+    setInvitationCode('')
+    if (__CONNECTED_RELEASE__) {
+      const url = new URL(location.href)
+      if (url.searchParams.has('activate')) {
+        url.searchParams.delete('activate')
+        history.replaceState(history.state, '', url.pathname + url.search)
+      }
+    }
     setData(state)
     inform('')
   }
@@ -101,13 +116,16 @@ function App() {
       const result = await api(action, fields, ticket)
       if (sessionStorage.getItem('ticket') !== ticket) return
       version.current++
-      setData(result)
+      // The invitation code belongs only in the issuing dialog until it is dismissed.
+      const { issuedInvitation, ...workspace } = result
+      setData(workspace)
       warn('')
       if (message) {
         notify(message)
         clearTimeout(timer.current)
         timer.current = setTimeout(() => notify(''), 3500)
       }
+      return issuedInvitation
     } catch (e) {
       if (e.status === 401 && sessionStorage.getItem('ticket') === ticket) clear(e.message)
       throw e
@@ -183,7 +201,7 @@ function App() {
         )}
       </main>
     )
-  if (!data) return <Auth authenticate={authenticate} notice={notice} />
+  if (!data) return <Auth authenticate={authenticate} notice={notice} invitationCode={invitationCode} />
   const { user, contacts } = data
   const patient = user.role === 'patient',
     other = patient ? 'therapist' : 'patient'
@@ -200,7 +218,7 @@ function App() {
     Home: patient ? <PatientHome /> : <TherapistHome />,
     Appointments: <Appointments />,
     Patients: <Patients />,
-    Messages: <Messages />,
+    Messages: <Messages key={peer?.id} />,
     Exercises: (
       <section className="panel">
         <h2>Daily plan</h2>
@@ -226,9 +244,12 @@ function App() {
     retire: <Retire plan={item} />,
     track: <Tracker plan={item} />,
     call: <Call item={item} />,
+    ...(__CONNECTED_RELEASE__ && !patient && {
+      invite: <InvitePatient />,
+      revokeinvite: <RevokeInvitation invitation={item} />,
+    }),
   }
-  const linked = typeof data.paired === 'boolean'
-  const otherPortal = linked ? (
+  const otherPortal = __CONNECTED_RELEASE__ ? (
     <strong>{patient ? 'Patient' : 'Therapist'} workspace</strong>
   ) : (
     <a className="other" href={'/?portal=' + other} target="_blank" rel="noopener noreferrer">
@@ -311,9 +332,7 @@ function App() {
             </button>
             <div>
               {otherPortal}
-              <small>
-                {linked ? 'Private pilot · Keep medical history private' : 'Local demo · Fictional data'}
-              </small>
+              {!__CONNECTED_RELEASE__ && <small>Local demo · Fictional data</small>}
             </div>
           </div>
         </aside>
@@ -340,13 +359,20 @@ function App() {
             {patient && data.paired !== false && <BookButton />}
           </header>
           {offline && <p role="alert">{offline}</p>}
+          {__CONNECTED_RELEASE__ && invitationCode && (
+            <section className="panel stack" role="status">
+              <p>You’re signed in as {user.name}. To activate this invitation, sign out of this account first.</p>
+              <button className="secondary" onClick={logout}>Sign out to use invitation</button>
+            </section>
+          )}
           {data.paired === false ? (
             <section className="panel stack pairing" role="status">
               <UserRoundCheck className="pair-icon" aria-hidden="true" />
               <h2>Waiting for your {patient ? 'therapist' : 'patient'}</h2>
               <p>
-                You’re signed in as the {user.role}. When the other person activates their own
-                invitation, your shared video visit will appear here automatically.
+                {patient
+                  ? 'Once your therapist accepts their invitation, you can request your first appointment.'
+                  : 'Once your patient accepts their invitation, they can request an appointment for you to confirm.'}
               </p>
               <p>
                 Keep your username <b>{user.username}</b> for the next time you sign in.
@@ -360,9 +386,7 @@ function App() {
           )}
           <footer>
             {otherPortal}
-            <small>
-              {linked ? 'Private pilot · Keep medical history private' : 'Local demo · Fictional data'}
-            </small>
+            {!__CONNECTED_RELEASE__ && <small>Local demo · Fictional data</small>}
           </footer>
         </main>
       </div>

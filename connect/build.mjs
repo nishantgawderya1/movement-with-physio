@@ -1,5 +1,5 @@
 import { build } from 'esbuild'
-import { cp, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { cp, mkdir, readFile, realpath, unlink, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -22,6 +22,7 @@ await build({
   entryPoints: ['client/entry.jsx'],
   outfile: join(site, 'app.js'),
   jsx: 'automatic',
+  define: { __CONNECTED_RELEASE__: 'true' },
   minify: true,
   external: ['/motion/*', '/*.woff2', '/*.png'],
   target: 'es2022',
@@ -38,10 +39,10 @@ await build({
 })
 const client = await readFile(join(site, 'app.js'), 'utf8')
 if (
-  /Open patient demo|@example\.test|Aarav-demo|Meera-demo|Join with test feed/.test(client) ||
+  /Open patient demo|@example\.test|Aarav-demo|Meera-demo|Join with test feed|Try sample replay|Save as replay|Sample analysis|Private pilot|Use a fictional address|Local demo/i.test(client) ||
   !client.includes('Activate invitation')
 ) {
-  throw new Error('Wrong authentication or video module in connected build')
+  throw new Error('Connected client is missing enrollment or includes a rehearsal control.')
 }
 await build({
   ...options,
@@ -64,10 +65,36 @@ for (const name of [
   'lora-LICENSE.txt',
   'nunito-LICENSE.txt',
   'mark.svg',
-  'motion',
 ]) {
   await cp(join(studio, 'public', name), join(site, name), { recursive: true })
 }
+const motion = join(site, 'motion')
+const motionSource = join(studio, 'public/motion')
+await mkdir(motion, { recursive: true })
+// Previous Connect releases copied these Studio modules as individual files.
+// Only clean known build products in the default dist. Custom destinations
+// with previous assets must use a fresh staging directory.
+for (const legacy of ['replay.js', 'render.js', 'counter.js']) {
+  const old = join(motion, legacy)
+  try {
+    await realpath(old)
+  } catch (err) {
+    if (err.code === 'ENOENT') continue
+    throw err
+  }
+  if (await realpath(motion) !== join(await realpath(root), 'dist/public/motion'))
+    throw new Error('Use a fresh staging directory for the connected release.')
+  await unlink(old)
+}
+await build({
+  ...options,
+  entryPoints: [join(motionSource, 'camera.js')],
+  outfile: join(motion, 'index.js'),
+  external: ['./vendor/*'],
+  minify: true,
+  target: 'es2022',
+})
+await cp(join(motionSource, 'vendor'), join(motion, 'vendor'), { recursive: true })
 const manifest = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
 delete manifest.scripts
 delete manifest.devDependencies

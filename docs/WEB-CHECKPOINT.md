@@ -1,5 +1,7 @@
 # Movement Connect · web checkpoint
 
+Historical record of the December 18 presentation build. For the current deployed workspace, use the [account and care guide](TWO-PHONES.md) and [Connect deployment notes](../connect/README.md).
+
 December 18, 2026. The [presentation site](https://mwp-react-pilot.vercel.app/?signin=1) has two invited presentation profiles. Nishant is the patient and Doctor Ayush is the therapist. Each role has a separate username, password and workspace. Their credentials are in the owner's private handoff. The two exercise assignments and appointment schedule are prepared for the walkthrough. The hosted measurement history starts empty and fills as the patient saves results.
 
 ## What runs where

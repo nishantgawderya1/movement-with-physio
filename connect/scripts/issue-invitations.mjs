@@ -50,7 +50,7 @@ function letter(role, origin, code, until) {
   const local = /^(?:10\.|192\.168\.|172\.(?:1[6-9]|2[0-9]|3[01])\.)/.test(new URL(origin).hostname)
   const access = local
     ? 'Install Movement LAN on an Android phone. Join the same Wi-Fi as the host laptop. The organizer must start the LAN server first. No system certificate installation is needed.'
-    : origin + '/'
+    : origin + '/?activate=1'
   const first = local
     ? 'Open Movement LAN.'
     : loopback
@@ -58,11 +58,11 @@ function letter(role, origin, code, until) {
       : 'Open the link in your browser.'
   const exercise =
     role === 'Patient'
-      ? 'Open Exercises after the therapist assigns a movement. Choose Try sample replay, then Save as replay. You can test this without doing the exercise.'
-      : 'Open Patients, select the test patient and choose Assign exercise. Set a fictional repetition target. Ask the other tester to save a sample replay and check the result is labeled as a replay.'
-  return `Movement With Physios | ${role} invitation
+      ? 'Once your therapist assigns an exercise, open Exercises. Choose camera tracking or log your repetitions by hand. Review your entry, then choose Save result to share it with your therapist.'
+      : 'Open Patients to invite a patient. Once they activate their account, select their name and choose Assign exercise. You can review their saved sessions in the patient record.'
+  return `Movement Connect | ${role} invitation
 
-Private two-phone test only. Keep this code to yourself. Use pseudonyms and fictional details. Do not enter medical records or real home addresses.
+Keep this invitation private. It grants access to your personal workspace.
 
 ${access}
 
@@ -75,11 +75,11 @@ Activate before ${until} UTC.
 2. Paste the code. Choose a screen name of 2 to 40 characters and a unique username of 3 to 32 characters. Use English letters, numbers, dots, underscores or hyphens for the username.
 3. Choose a unique password of 12 to 128 characters. Tap Activate invitation. Keep your login details private. Next time, sign in with your username and password.
 
-After both testers activate, open Appointments and choose Join call for the confirmed test visit. With both testers' consent, tap Use camera and microphone. The camera, microphone and speaker start on. Use headphones if the phones are nearby.
+Once both accounts are active, the patient can request a visit in Appointments and the therapist can confirm it. For a confirmed video visit, both participants can choose Join call.
 
 ${exercise}
 
-Sign out after testing. This pilot is not for clinical care.
+Sign out when you finish on a shared device.
 `
 }
 

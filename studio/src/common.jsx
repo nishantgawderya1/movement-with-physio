@@ -26,6 +26,9 @@ export async function api(action, payload = {}, token = sessionStorage.getItem('
     const message = data?.error || 'The service did not respond. Please try again.'
     throw Object.assign(new Error(message), { status: res.ok ? 502 : res.status })
   }
+  if (__CONNECTED_RELEASE__ && Array.isArray(data.results)) {
+    data.results = data.results.filter((r) => r.source === 'camera' || r.source === 'manual')
+  }
   return data
 }
 
@@ -36,7 +39,7 @@ export function Brand() {
       <span>
         Movement
         <br />
-        With Physios
+        {__CONNECTED_RELEASE__ ? 'Connect' : 'With Physios'}
       </span>
     </div>
   )

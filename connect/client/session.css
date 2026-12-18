@@ -48,3 +48,24 @@ dialog[open] {
 .panel[role='status'] .secondary {
   justify-self: start;
 }
+.patient-roster {
+  align-content: start;
+  min-width: 0;
+}
+.invitations ul {
+  padding: 0;
+  margin: 12px 0 0;
+  list-style: none;
+}
+.invitations li {
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.invitations li > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.invitations small {
+  display: block;
+  color: var(--sub);
+}
