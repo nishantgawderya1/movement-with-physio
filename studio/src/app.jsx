@@ -226,17 +226,18 @@ function App() {
   const lastMessageId = useRef(0)
   lastMessageId.current = data?.messages.at(-1)?.id || 0
   const chatOpen = __CONNECTED_RELEASE__ && page === 'Messages'
+  const inboxOpen = chatOpen && !chatId
   useEffect(() => {
     if (!data) return
     const token = currentTicket()
-    let done = false, inFlight = false, timer, lastFull = Date.now(), failures = 0
+    let done = false, inFlight = false, timer, lastFull = inboxOpen ? 0 : Date.now(), failures = 0
     const interval = chatOpen ? 650 : 2200
     async function poll() {
       clearTimeout(timer)
       if (done || document.hidden || inFlight) return
       inFlight = true
       const current = version.current
-      const delta = chatOpen && Date.now() - lastFull < 30000
+      const delta = chatOpen && Date.now() - lastFull < (inboxOpen ? 10000 : 30000)
       try {
         let next = delta
           ? await api('inbox', { after: lastMessageId.current }, token)
@@ -276,7 +277,7 @@ function App() {
       document.removeEventListener('visibilitychange', poll)
       window.removeEventListener('online', poll)
     }
-  }, [data?.user.id, chatOpen])
+  }, [data?.user.id, chatOpen, inboxOpen])
   if (loading || restoreError)
     return (
       <main className="loading">

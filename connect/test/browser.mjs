@@ -254,11 +254,18 @@ async function verifyNearbyTherapist(patient, lead) {
     await colleague.getByLabel('City (optional)').fill('Pune')
     await colleague.getByLabel('Username', { exact:true }).fill('local_clinician')
     await colleague.locator('[name=password]').fill(randomBytes(16).toString('hex'))
+    const activation = colleague.waitForResponse(r => r.url().endsWith('/api/activate'))
     await click(colleague, 'Activate invitation')
+    assert.equal((await activation).status(), 200)
+    await colleague.getByRole('heading', {name:'Hello, Local clinician', exact:true}).waitFor()
     await menus(patient, 'Messages')
     await click(patient, 'Edit city and area')
     await patient.getByLabel('City', {exact:true}).fill('Pune')
+    const saving = patient.waitForResponse(r => r.url().endsWith('/api/profile'))
     await click(patient, 'Save changes')
+    const saved = await (await saving).json()
+    assert.equal(saved.user.city, 'Pune')
+    assert.ok(saved.directory.some(person => person.name === 'Local clinician'))
     await click(patient, 'Message Local clinician')
     await patient.getByLabel('Message', {exact:true}).fill('Checking my visit')
     await click(patient, 'Send')
@@ -378,6 +385,7 @@ async function run() {
     console.log('PASS account', role)
   }
   const [p, t] = pages
+  if (process.env.CONNECT_QA_DIRECTORY_ONLY) return verifyNearbyTherapist(p, t)
   await btn(p, 'Book appointment').waitFor()
   if (!process.env.CONNECT_QA_RETURNING) {
     for (const page of pages) assert.equal(await page.locator('article.visit').count(), 0)
