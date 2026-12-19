@@ -14,6 +14,14 @@ npm run dev --prefix connect
 
 Open the local address printed in the terminal. The server binds to loopback and creates a persistent private SQLite database, an environment file and two bootstrap invitations. Keep the database with its matching environment file. The therapist can issue additional patient invitations from **Patients** after activation.
 
+## First consultation
+
+New patients can share their concern, main body area, affected side, current pain, age, relevant medical history and goals on activation or later from Home. The assigned therapist and therapists with a confirmed or completed visit can open the latest intake from the patient's profile.
+
+During a confirmed video visit, the therapist can open **Consultation questions** beside the live video. The server selects the interview from the main body area. The first saved answer preserves the intake and questionnaire used for this visit. The treating therapist can revisit the answers in **Patients** after the call. Completing the visit can open that patient's exercise plan, where the therapist selects a movement, daily repetition target and instructions. The patient receives the plan after the therapist sends it.
+
+The starter interview collects patient-reported information for clinician review. The bank is in `server/consultation.mjs`. Have the practice's clinical lead review the wording, choices and suitability for remote use before collecting real clinical histories.
+
 ## Verify a release
 
 ```sh

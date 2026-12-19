@@ -1,5 +1,6 @@
 // Each request runs against one authenticated JSON snapshot. The storage
 // layer must retry this whole operation on a revision conflict before replying.
+import { regions, interviewFor, validateIntake } from './consultation.mjs'
 import {
   issuePatientInvitation,
   pendingInvitations,
@@ -156,6 +157,7 @@ function snapshot(db, user, now) {
   return {
     ...(patient ? {} : { pendingInvitations: pendingInvitations(db, user.id, now) }),
     user: fields(user, 'id name role specialty email goal city area'),
+    ...(patient && { hasIntake: Boolean(user.intake) }),
     contacts,
     chatContacts: [...contacts, ...db.users.filter(u => chatLink(db, user.id, u.id) && !contacts.some(c => c.id === u.id)).map(u => fields(u, 'id role name specialty city area'))],
     directory: user.city ? db.users.filter(u => u.role === 'therapist' && u.id !== user.id && u.city?.toLowerCase() === user.city.toLowerCase() && db.auth?.some(a => a.id === u.id))
@@ -455,6 +457,38 @@ export function handleCare(db, user, action, body = {}, sessionKey) {
       const users = db.users.map((u) => (u === actor ? { ...u, name, goal, city, area } : u))
       commit(db, { users })
       break
+    }
+    case 'intakeview': {
+      const person = patient ? actor : db.users.find(u => u.id === body.patient && u.role === 'patient' && related(db, u.id, actor.id))
+      requireThat(person, 'Patient intake unavailable.', 403)
+      const visits = patient ? [] : careBookings(db).filter(b => b.patient === person.id && b.therapist === actor.id && b.interview)
+        .map(b => ({ visit: b.id, start: b.start, interview: b.interview })).sort((a,b) => b.start - a.start)
+      return { intake: person.intake || null, regions: Object.keys(regions), visits }
+    }
+    case 'intakesave': {
+      only('patient')
+      const intake = validateIntake(body, actor.intake)
+      commit(db, { users: db.users.map(u => u.id === actor.id ? { ...u, intake } : u) })
+      break
+    }
+    case 'interview':
+    case 'answer': {
+      only('therapist')
+      const b = visit()
+      requireThat(b.kind === 'video' && b.status === 'confirmed', 'This video appointment must be confirmed.', 409)
+      const person = db.users.find(u => u.id === b.patient)
+      const record = b.interview || interviewFor(person?.intake)
+      if (action === 'interview') return record
+      requireThat(record.region === body.region && record.intakeRevision === body.intakeRevision,
+        'The intake changed. Reload the questions before saving.', 409)
+      const q = record.questions.find(q => q.id === body.question)
+      requireThat(q && q.options.includes(body.value), 'Choose an available answer.')
+      const previous = record.answers[q.id] ?? null
+      if (previous === body.value) return record
+      requireThat(previous === body.previous, 'This answer changed. Reload the saved answers.', 409)
+      const interview = { ...record, answers: { ...record.answers, [q.id]: body.value }, updated: now }
+      commit(db, { bookings: db.bookings.map(row => row.id === b.id ? { ...row, interview } : row) })
+      return interview
     }
     case 'book':
       only('patient')

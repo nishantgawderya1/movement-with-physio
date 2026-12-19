@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import { api, currentTicket, saveTicket, forgetTicket, useStudio, Avatar, BookButton, Brand, SessionPending, longDate, Studio } from './common'
 import { Auth } from './auth'
+import { IntakePrompt, PatientIntake } from './consultation'
 import { Appointments, BookingForm, StatusForm } from './appointments'
 import { PatientHome, TherapistHome, Messages, Profile } from './home'
 import { Assignment, History, Patients, PlanList, Retire, Tracker, Week } from './exercises'
@@ -153,7 +154,7 @@ function App() {
     warn('')
     notify('')
   }
-  async function authenticate(token) {
+  async function authenticate(token, newAccount = false) {
     const state = await api('state', {}, token)
     saveTicket(token)
     setInvitationCode('')
@@ -165,6 +166,7 @@ function App() {
       }
     }
     setData(state)
+    if (__CONNECTED_RELEASE__ && newAccount && state.user.role === 'patient' && !state.hasIntake) open('intake')
     inform('')
   }
   async function logout() {
@@ -341,6 +343,7 @@ function App() {
   const item = dialog?.item
   const dialogs = {
     profile: <Profile />,
+    intake: __CONNECTED_RELEASE__ && patient && <PatientIntake />,
     book: <BookingForm selected={item} />,
     assign: <Assignment peer={item} />,
     retire: <Retire plan={item} />,
@@ -451,6 +454,7 @@ function App() {
             </div>
             {patient && data.paired !== false && <BookButton />}
           </header>
+          {__CONNECTED_RELEASE__ && patient && page === 'Home' && <IntakePrompt />}
           {offline && <p role="alert">{offline}</p>}
           {__CONNECTED_RELEASE__ && invitationCode && (
             <section className="panel stack" role="status">

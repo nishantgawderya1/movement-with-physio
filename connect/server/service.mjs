@@ -79,7 +79,7 @@ export async function execute({ store, secret, expires, env }, action, body, tok
     const paired =
       user.role === 'therapist' || db.auth.some((a) => a.id === (user.therapistId ?? 2))
     check(
-      action === 'state' || action === 'profile' || paired,
+      ['state', 'profile', 'intakeview', 'intakesave'].includes(action) || paired,
       409,
       'Your therapist needs to activate their account first.',
     )
@@ -90,7 +90,7 @@ export async function execute({ store, secret, expires, env }, action, body, tok
       value.user.username = db.auth.find((a) => a.id === user.id).username
       if (!value.paired) value.contacts = []
     }
-    return { value, changed: action === 'room' ? db.rooms !== rooms : action !== 'state' && action !== 'inbox' }
+    return { value, changed: action === 'room' ? db.rooms !== rooms : !['state', 'inbox', 'intakeview', 'interview'].includes(action) }
   })
   if (action !== 'ice') return result
   check(

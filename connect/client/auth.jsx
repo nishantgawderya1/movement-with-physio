@@ -51,7 +51,7 @@ export function Auth({ authenticate, notice, invitationCode }) {
       const result = await api(activating ? 'activate' : 'login', body, null)
       if (!result?.token) throw new Error()
       try {
-        await authenticate(result.token)
+        await authenticate(result.token, activating)
       } catch {
         // Activation consumed the invitation even if the workspace fetch failed.
         change(

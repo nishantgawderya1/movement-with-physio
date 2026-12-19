@@ -219,7 +219,7 @@ function Details() {
 }
 
 export function StatusForm({ mode, item }) {
-  const { close, save } = useStudio()
+  const { close, save, go, setPeer } = useStudio()
   const [note, writeNote] = useState('')
   const [reschedule, setReschedule] = useState(false)
   const [status, title] = {
@@ -233,8 +233,12 @@ export function StatusForm({ mode, item }) {
         label={title}
         icon={mode === 'cancel' ? X : Check}
         submit={async (fields) => {
-          await save('status', { ...fields, id: item.id, status }, 'Appointment ' + status)
+          await save('status', { summary: fields.summary, id: item.id, status }, 'Appointment ' + status)
           close()
+          if (__CONNECTED_RELEASE__ && status === 'completed' && fields.reviewPlan === 'on') {
+            setPeer(item.patient)
+            go('Patients')
+          }
         }}
       >
         <p>
@@ -254,6 +258,9 @@ export function StatusForm({ mode, item }) {
             <label>Notes shared with the patient
               <textarea required name="summary" maxLength="800" value={note} onChange={e => writeNote(e.target.value)}/>
             </label>
+            {__CONNECTED_RELEASE__ && !reschedule && <label className="intake-consent">
+              <input type="checkbox" name="reviewPlan" />Open this patient’s exercise plan after completing the visit
+            </label>}
           </>
         )}
         {mode === 'cancel' && (

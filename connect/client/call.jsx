@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Camera, Mic, MicOff, Video, VideoOff, Volume2, VolumeX, PhoneOff } from 'lucide-react'
 import { api, currentTicket, fullDate, Modal, useStudio } from '../../studio/src/common.jsx'
+import { VisitInterview } from '../../studio/src/consultation.jsx'
 import { connect } from './rtc.js'
 import './call.css'
 
@@ -18,6 +19,7 @@ const initial = {
 export function Call({ item }) {
   const { close, data } = useStudio()
   const [active, setActive] = useState(false)
+  const [showQuestions, setQuestions] = useState(false)
   const [error, setError] = useState('')
   const [call, setCall] = useState(initial)
   const local = useRef(null)
@@ -59,7 +61,7 @@ export function Call({ item }) {
   }
 
   return (
-    <Modal title={'Video visit with ' + item.partner} close={leave} wide={active}>
+    <Modal title={'Video visit with ' + item.partner} close={leave} fullScreen={active}>
       {!active ? (
         <div className="stack">
           {error && <p role="alert">{error}</p>}
@@ -80,6 +82,7 @@ export function Call({ item }) {
         </div>
       ) : (
         <div className="visit-call">
+          <div className={'visit-layout' + (showQuestions && role === 'therapist' ? ' with-questions' : '')}>
           <div className="visit-screen">
             <video
               className="remote"
@@ -105,7 +108,12 @@ export function Call({ item }) {
               </span>
             )}
           </div>
-          <div className="bar wrap">
+          {role === 'therapist' && showQuestions && <VisitInterview visit={item.id} />}
+          </div>
+          <div className="call-toolbar">
+          <div className="visit-state">
+            {role === 'therapist' && <button className="secondary interview-toggle" aria-expanded={showQuestions}
+              onClick={() => setQuestions(shown => !shown)}>{showQuestions ? 'Hide questions' : 'Consultation questions'}</button>}
             <b role="status">{call.status}</b>
             {call.status === 'Connected' && call.path && <small>{call.path}</small>}
             {call.ready && <small>{call.audio ? 'Mic on' : 'Mic muted'}</small>}
@@ -142,6 +150,7 @@ export function Call({ item }) {
               <PhoneOff />
               Leave
             </button>
+          </div>
           </div>
         </div>
       )}

@@ -1,3 +1,4 @@
+import { PatientBrief } from './consultation'
 import { useState, useEffect, useRef } from 'react'
 import {
   Play,
@@ -102,7 +103,8 @@ export function Assignment({ peer }) {
         </div>
         <label>
           Movement
-          <select name="exercise" defaultValue="curl">
+          <select name="exercise" required defaultValue={__CONNECTED_RELEASE__ ? '' : 'curl'}>
+            {__CONNECTED_RELEASE__ && <option disabled value="">Choose a movement</option>}
             {exercises.map((x) => (
               <option key={x.id} value={x.id}>
                 {x.name}
@@ -112,7 +114,7 @@ export function Assignment({ peer }) {
         </label>
         <label>
           Daily repetitions
-          <input name="reps" type="number" min="1" max="30" required defaultValue="4" />
+          <input name="reps" type="number" min="1" max="30" required defaultValue={__CONNECTED_RELEASE__ ? '' : '4'} />
         </label>
         <label>
           Instructions <small>(optional)</small>
@@ -573,6 +575,7 @@ export function Patients() {
             </button>
           </div>
           {peer.goal && <p>Goal · {peer.goal}</p>}
+          {__CONNECTED_RELEASE__ && <PatientBrief key={peer.id} patient={peer.id} />}
           <div className="bar wrap divided">
             <h3>Current plan</h3>
             <button className="primary small" onClick={() => open('assign', peer)}>
