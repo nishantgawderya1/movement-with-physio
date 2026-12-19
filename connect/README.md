@@ -52,7 +52,7 @@ For a new installation, supply its master and deadline privately and run `node s
 
 ## Data and operation
 
-- The original clinician is provisioned by the operator. Only the clinician can create or revoke a patient enrollment invitation. One-time invitation codes are generated on the server, shown on creation and stored as digests. Patients join under the issuing therapist. The invitation reference is for the therapist's list.
+- The original clinician is provisioned by the operator. The lead clinician can invite additional therapists. Each therapist can create and revoke their own enrollment invitations for patients. One-time invitation codes are generated on the server, shown on creation and stored as digests. Patients join under the issuing therapist. The invitation reference is for the therapist's list.
 - Browser sessions expire after twelve hours. Android Connect 1.3 and later can restore a session on the same device for 30 days after sign-in. The device keeps its session secret in a first-party Secure, HttpOnly cookie. Signing out or signing in again retires the previous session on the server. Access checks scope plans, history, messages, appointment details and video rooms to their participants. Other patients' booked slots appear only as unavailable times.
 - The exercise model and tracking runtime use content-versioned asset URLs so repeat sessions can reuse the device HTTP cache. Private API responses use `no-store`.
 - New workspaces start without appointments, plans or recorded movement. The server accepts camera and manual entries. Historical synthetic results stay outside activity totals and visible history. Archived fixtures retain their provenance in storage.

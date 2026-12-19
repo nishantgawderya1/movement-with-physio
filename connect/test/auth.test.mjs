@@ -258,3 +258,29 @@ test('a confirmed visit gets an expiring private TURN credential without exposin
   const second = await post('ice', { id }, therapist)
   assert.notEqual(second.iceServers[1].username, username)
 })
+
+test('colleague invitations, city discovery, separate chat threads and durable unread cursors', async t => {
+  const { post, person } = service(t)
+  const p = (await post('activate', { ...person('patient'), city: 'Pune', area: 'East' })).token
+  const lead = (await post('activate', { ...person('therapist'), city: 'Pune' })).token
+  const invite = (await post('invite', { label: 'Colleague', role: 'therapist' }, lead)).issuedInvitation
+  const colleague = (await post('activate', { ...person('therapist'), code: invite.code, username: 'colleague', city: 'pune', area: 'East' })).token
+  const before = await post('state', {}, p)
+  const id = (await post('state', {}, colleague)).user.id
+  assert.equal(before.directory[0].id, id)
+  assert.ok(!before.contacts.some(c => c.id === id))
+  await assert.rejects(post('invite', { role: 'therapist', label:'Other' }, colleague), {status:403})
+  await post('startchat', { peer:id }, p)
+  const first = (await post('message',{peer:1,body:'Hi there'},colleague)).messages[0]
+  assert.deepEqual((await post('state',{},lead)).messages,[])
+  await post('markread',{peer:id,id:first.id},p)
+  assert.equal((await post('state',{},p)).readThrough[id],first.id)
+  await post('startchat',{peer:id},lead)
+  await post('message',{peer:id,body:'Clinician conversation'},lead)
+  assert.equal((await post('state',{},p)).messages.length,1)
+  const visit = (await post('book',{therapist:id,kind:'video',instant:true,reason:'Consultation'},p)).bookings[0]
+  await post('status',{id:visit.id,status:'confirmed'},colleague)
+  await post('status',{id:visit.id,status:'reschedule requested',summary:'Please select another time.'},colleague)
+  assert.equal((await post('state',{},p)).bookings[0].status,'reschedule requested')
+  assert.equal((await post('state',{},lead)).bookings.length,0)
+})

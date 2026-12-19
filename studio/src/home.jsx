@@ -90,6 +90,7 @@ export function PatientHome() {
         <div className="visit-empty">
           <p>You have no upcoming appointments.</p>
           <BookButton />
+          {__CONNECTED_RELEASE__ && <button className="link" onClick={() => go('Messages')}>Find a therapist nearby</button>}
         </div>
       )}
     </section>
@@ -227,6 +228,11 @@ export function Profile() {
           Name
           <input name="name" defaultValue={data.user.name} maxLength="60" required />
         </label>
+        {__CONNECTED_RELEASE__ && <>
+          <label>City<input name="city" maxLength="64" defaultValue={data.user.city} autoComplete="address-level2"/></label>
+          <label>Area or neighbourhood<input name="area" maxLength="64" defaultValue={data.user.area}/></label>
+          {!patient && <small>Adding your city lists your name and practice area for other members in that city. Clear the city to hide your listing.</small>}
+        </>}
         {patient && (
           <label>
             Movement goal
@@ -238,14 +244,33 @@ export function Profile() {
   )
 }
 
-export function Messages({ initialText = '' }) {
-  const { data, peer, patient, setPeer, save, go } = useStudio()
+export function Messages({ initialText = '', chatPeer, back }) {
+  const { data, patient, setPeer, save, go, open } = useStudio()
+  const peer = chatPeer
   const [text, write] = useState(initialText)
   const history = useRef()
   const follow = useRef(true)
   const [pending, setPending] = useState(null)
   const [below, setBelow] = useState(false)
-  const msgs = data.messages.filter((m) => byPeer(m, peer?.id))
+  const msgs = data.messages.filter((m) => (byPeer(m, peer?.id) || m.author === peer?.id || m.recipient === peer?.id))
+  const incoming = msgs.filter(m => m.author === peer?.id).at(-1)?.id
+  const seen = data.readThrough?.[peer?.id] || 0
+  const saveRef = useRef(save)
+  saveRef.current = save
+  useEffect(() => {
+    if (!__CONNECTED_RELEASE__ || !incoming || incoming <= seen) return
+    let done = false, retry, busy = false
+    async function read() {
+      if (done || busy || document.hidden) return
+      busy = true
+      try { await saveRef.current('markread', { peer: peer.id, id: incoming }) }
+      catch { if (!done) retry = setTimeout(read, 4000) }
+      finally { busy = false }
+    }
+    read()
+    document.addEventListener('visibilitychange', read)
+    return () => { done = true; clearTimeout(retry); document.removeEventListener('visibilitychange', read) }
+  }, [peer?.id, incoming, seen])
   useEffect(() => {
     if (!history.current) return
     if (follow.current) history.current.scrollTop = history.current.scrollHeight
@@ -293,8 +318,8 @@ export function Messages({ initialText = '' }) {
       </section>
     )
   return (
-    <div className="chat-layout">
-      <section aria-label="Conversations" className={'thread-list' + (data.contacts.length === 1 ? ' single' : '')}>
+    <div className={back ? "chat-layout open-thread" : "chat-layout"}>
+      {!back && <section aria-label="Conversations" className={'thread-list' + (data.contacts.length === 1 ? ' single' : '')}>
         <h2>Conversations</h2>
         {data.contacts.map((c) => (
           <button className="person" key={c.id} aria-label={c.name} aria-pressed={c.id === peer.id}
@@ -302,11 +327,13 @@ export function Messages({ initialText = '' }) {
             <Avatar name={c.name} /><span>{c.name}</span>
           </button>
         ))}
-      </section>
+      </section>}
       <section className="thread">
         <header className="thread-head">
+          {back && <button className="secondary small" onClick={back} aria-label="Back to conversations">← Inbox</button>}
           <Avatar name={peer.name} />
-          <div><h2>{peer.name}</h2><small>{patient ? 'Physiotherapist' : 'Patient'}</small></div>
+          <div><h2>{peer.name}</h2><small>{peer.role === 'therapist' ? 'Physiotherapist' : 'Patient'}</small></div>
+          {back && patient && <button className="link" onClick={() => open('book', peer)}>Book visit</button>}
         </header>
         <div className="thread-body">
           <div ref={history} className="messages" role="log" aria-label={'Conversation with ' + peer.name}

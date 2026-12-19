@@ -567,7 +567,7 @@ export function Patients() {
         <section className="panel">
           <div className="bar wrap">
             <h2>{peer.name}</h2>
-            <button className="link" onClick={() => go('Messages')}>
+            <button className="link" onClick={() => go('Messages', { peerId: peer.id, text: '' })}>
               <MessageCircle />
               Message
             </button>

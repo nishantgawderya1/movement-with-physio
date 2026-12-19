@@ -16,7 +16,7 @@ function credentials(fields, activating) {
     throw new Error('Use 3 to 32 letters, numbers, dots, hyphens or underscores for your username.')
   if (password.length < 12 || password.length > 128)
     throw new Error('Your password must be 12 to 128 characters.')
-  return activating ? { code, name, username, password } : { username, password }
+  return activating ? { code, name, username, password, city: fields.city, area: fields.area } : { username, password }
 }
 
 function message(error, activating) {
@@ -91,6 +91,7 @@ export function Auth({ authenticate, notice, invitationCode }) {
               ? 'Your invitation connects you to your care workspace.'
               : 'Sign in for video visits, exercise plans and live camera tracking.'}
           </p>
+          {activating && <p>Patients get a code from their therapist. New therapists get a colleague invitation from the lead therapist.</p>}
           {info && <p role="alert">{info}</p>}
           <Form
             key={activating ? 'activate' : 'login'}
@@ -129,6 +130,9 @@ export function Auth({ authenticate, notice, invitationCode }) {
                     required
                   />
                 </label>
+                <label>City (optional)<input name="city" autoComplete="address-level2" maxLength="64" /></label>
+                <label>Area or neighbourhood (optional)<input name="area" maxLength="64" /></label>
+                <small>Patients can find therapists by city. For therapist accounts, entering a city lists your name and practice area there.</small>
               </>
             )}
             <div>

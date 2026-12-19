@@ -15,14 +15,15 @@ import {
   when,
 } from './common'
 
-export function BookingForm() {
+export function BookingForm({ selected }) {
   const { data, save, close, go } = useStudio()
   const [kind, choose] = useState('video'),
     [instant, now] = useState(false)
   const [day, date] = useState(dayStart() + 86400000),
     [start, slot] = useState(0)
-  const [therapist, setTherapist] = useState(data.contacts[0].id)
-  const peer = data.contacts.find((c) => c.id === therapist)
+  const options = selected && !data.contacts.some(c => c.id === selected.id) ? [...data.contacts, selected] : data.contacts
+  const [therapist, setTherapist] = useState(selected?.id ?? options[0].id)
+  const peer = options.find((c) => c.id === therapist)
   const slots = Array.from({ length: 18 }, (_, i) => day + (18 + i) * 1800000)
   const unavailable = (t) =>
     t <= Date.now() ||
@@ -49,7 +50,7 @@ export function BookingForm() {
           <label>
             Physiotherapist
             <select value={therapist} onChange={(e) => setTherapist(+e.target.value)}>
-              {data.contacts.map((c) => (
+              {options.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
                 </option>
@@ -219,10 +220,12 @@ function Details() {
 
 export function StatusForm({ mode, item }) {
   const { close, save } = useStudio()
+  const [note, writeNote] = useState('')
+  const [reschedule, setReschedule] = useState(false)
   const [status, title] = {
     cancel: ['cancelled', 'Cancel appointment'],
     accept: ['confirmed', 'Confirm appointment'],
-    summary: ['completed', 'Complete visit'],
+    summary: reschedule ? ['reschedule requested', 'Request new time'] : ['completed', 'Complete visit'],
   }[mode]
   return (
     <Modal title={title} close={close}>
@@ -242,10 +245,16 @@ export function StatusForm({ mode, item }) {
         </div>
         {item.address && <div>{item.address}</div>}
         {mode === 'summary' && (
-          <label>
-            Notes shared with the patient
-            <textarea required name="summary" maxLength="800" />
-          </label>
+          <>
+            {__CONNECTED_RELEASE__ && <fieldset className="visit-outcomes"><legend>Visit outcome</legend>
+              {[['Visit completed', 'Consultation completed.'], ['Follow-up needed', 'Consultation completed. Please arrange a follow-up visit.'], ['Reschedule', 'Please request a new appointment time.']].map(([label, value]) =>
+                <button type="button" key={label} className="secondary small" onClick={() => { setReschedule(label === 'Reschedule'); writeNote(value) }}>{label}</button>)}
+            </fieldset>}
+            {reschedule && <p>This releases the original time. The patient can book a new appointment.</p>}
+            <label>Notes shared with the patient
+              <textarea required name="summary" maxLength="800" value={note} onChange={e => writeNote(e.target.value)}/>
+            </label>
+          </>
         )}
         {mode === 'cancel' && (
           <p>This releases the time for both people and closes any open call.</p>

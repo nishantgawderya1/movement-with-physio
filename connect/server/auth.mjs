@@ -106,6 +106,8 @@ export async function signIn(db, action, input, inviteKey, expires, device = fal
       400,
       'Enter a screen name with 2 to 40 characters.',
     )
+    const city = input.city ?? '', area = input.area ?? ''
+    check([city, area].every(v => typeof v === 'string' && v.length <= 64), 400, 'Enter a valid city and area.')
     const salt = randomBytes(24).toString('hex')
     const hash = await passwordHash(password, salt)
     let account = reserved
@@ -118,17 +120,18 @@ export async function signIn(db, action, input, inviteKey, expires, device = fal
       )
       account = {
         id,
-        role: 'patient',
+        role: invite.role === 'therapist' ? 'therapist' : 'patient',
         name,
         goal: '',
-        specialty: '',
-        therapistId: invite.therapist,
+        specialty: invite.role === 'therapist' ? 'Physiotherapy' : '',
+        ...(invite.role !== 'therapist' && { therapistId: invite.therapist }),
       }
       revokePatientInvitation(db, invite.therapist, invite.id, Date.now())
       db.users.push(account)
+      if (invite.role === 'therapist') db.chatLinks = [...(db.chatLinks ?? []), [invite.therapist, id]]
     }
     db.auth.push({ id: account.id, username, salt, hash })
-    account.name = name
+    Object.assign(account, { name, city: city.trim(), area: area.trim() })
     return issue(db, account.id, device)
   }
   check(action === 'login', 404, 'Action unavailable.')

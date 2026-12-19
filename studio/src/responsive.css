@@ -590,3 +590,20 @@ dialog.practice-screen[open] {
   .thread-head { padding: 10px 14px; }
   .thread .compose { padding: 8px 10px; }
 }
+
+.chat-layout.open-thread { grid-template-columns: 1fr; }
+.inbox-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; background: var(--paper); padding: clamp(16px, 3vw, 28px); }
+.inbox-list h3 { margin: 28px 0 6px; }
+.inbox-list > .link { margin: 4px 0 10px; }
+.inbox-person { display:flex; align-items:center; gap:12px; text-align:left; width:100%; min-height:64px; padding:10px 4px; border-bottom:1px solid var(--line); border-radius:0; }
+.inbox-person > span:not(.avatar) { min-width:0; flex:1; }
+.inbox-person strong, .inbox-person small { display:block; text-overflow:ellipsis; white-space:nowrap; overflow:hidden; }
+.inbox-person small { color:#52675d; }
+.unread-count { display:inline-grid; place-items:center; min-width:22px; height:22px; border-radius:12px; font:700 .75rem/1 Nunito,sans-serif; padding:0 5px; background:#d5ed98; color:#153f35; }
+.bottom-tabs button { position:relative; }
+.bottom-tabs .unread-count { position:absolute; top:1px; left:53%; background:#174c40; color:white; height:18px; min-width:18px; }
+.visit-outcomes { display:flex; flex-wrap:wrap; gap:8px; border:0; padding:0; }
+.visit-outcomes legend { margin-bottom:7px; }
+
+.open-thread .thread-head > .link { margin-inline-start: auto; flex-shrink: 0; }
+@media (max-width: 430px) { .open-thread .thread-head { gap: 8px; } .open-thread .thread-head > .avatar { display: none; } }

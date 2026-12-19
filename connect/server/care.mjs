@@ -76,7 +76,7 @@ function related(db, patient, therapist) {
   )
     return false
   const owner = enrolledTherapist(db, person)
-  if (owner) return owner === therapist
+  if (owner === therapist) return true
   return careBookings(db).some((b) => pair(b, patient, therapist) && linked(b))
 }
 
@@ -91,11 +91,14 @@ function fields(row, keys) {
   return result
 }
 
+const participant = (m, id) => m.author === id || m.recipient === id || m.patient === id || m.therapist === id
+const publicMessage = m => fields(m, 'id patient therapist recipient author body at')
+const chatLink = (db, a, b) => (db.chatLinks ?? []).some(([x,y]) => (x === a && y === b) || (x === b && y === a))
 function inboxAfter(db, actor, after) {
   requireThat(Number.isSafeInteger(after) && after >= 0, 'Invalid message cursor.')
   return { messages: db.messages
-    .filter((m) => m[actor.role] === actor.id && m.id > after)
-    .map((m) => fields(m, 'id patient therapist author body at'))
+    .filter((m) => participant(m, actor.id) && m.id > after)
+    .map(publicMessage)
     .sort((a, b) => a.id - b.id) }
 }
 
@@ -108,7 +111,7 @@ function snapshot(db, user, now) {
     .filter(
       (u) =>
         u.role === peer &&
-        (patient ? !therapistId || u.id === therapistId : related(db, u.id, user.id)),
+        (patient ? (therapistId ? related(db, user.id, u.id) : u.id === 2 || related(db, user.id, u.id)) : related(db, u.id, user.id)),
     )
     .map((u) => fields(u, patient ? 'id role name specialty' : 'id role name specialty goal'))
   const visits = careBookings(db)
@@ -140,20 +143,24 @@ function snapshot(db, user, now) {
     })
     .sort((a, b) => b.at - a.at || b.id - a.id)
   const messages = db.messages
-    .filter(mine)
-    .map((m) => fields(m, 'id patient therapist author body at'))
+    .filter(m => participant(m, user.id))
+    .map(publicMessage)
     .sort((a, b) => a.id - b.id)
   const busy = patient
     ? visits
         .filter(
-          (b) => active(b) && b.start > now - slot && (!therapistId || b.therapist === therapistId),
+          (b) => active(b) && b.start > now - slot && (contacts.some(c => c.id === b.therapist) || chatLink(db, user.id, b.therapist)),
         )
         .map((b) => fields(b, 'therapist start'))
     : []
   return {
     ...(patient ? {} : { pendingInvitations: pendingInvitations(db, user.id, now) }),
-    user: fields(user, 'id name role specialty email goal'),
+    user: fields(user, 'id name role specialty email goal city area'),
     contacts,
+    chatContacts: [...contacts, ...db.users.filter(u => chatLink(db, user.id, u.id) && !contacts.some(c => c.id === u.id)).map(u => fields(u, 'id role name specialty city area'))],
+    directory: user.city ? db.users.filter(u => u.role === 'therapist' && u.id !== user.id && u.city?.toLowerCase() === user.city.toLowerCase() && db.auth?.some(a => a.id === u.id))
+      .map(u => fields(u, 'id name city area specialty')).sort((a,b) => Number(Boolean(user.area) && b.area?.toLowerCase() === user.area.toLowerCase()) - Number(Boolean(user.area) && a.area?.toLowerCase() === user.area.toLowerCase()) || a.name.localeCompare(b.name)) : [],
+    readThrough: db.readThrough?.[user.id] ?? {},
     bookings,
     plans,
     results,
@@ -212,7 +219,7 @@ function book(db, user, body, now) {
   const assignedTherapist = enrolledTherapist(db, user)
   requireThat(
     validId(therapist) &&
-      (!assignedTherapist || assignedTherapist === therapist) &&
+      (!assignedTherapist || related(db, user.id, therapist) || chatLink(db, user.id, therapist)) &&
       db.users.some((u) => u.role === 'therapist' && u.id === therapist),
     'Select a therapist.',
   )
@@ -444,7 +451,8 @@ export function handleCare(db, user, action, body = {}, sessionKey) {
     case 'profile': {
       const name = text(body.name, 60)
       const goal = patient ? text(body.goal, 180, true) : ''
-      const users = db.users.map((u) => (u === actor ? { ...u, name, goal } : u))
+      const city = text(body.city ?? actor.city ?? '', 64, true), area = text(body.area ?? actor.area ?? '', 64, true)
+      const users = db.users.map((u) => (u === actor ? { ...u, name, goal, city, area } : u))
       commit(db, { users })
       break
     }
@@ -454,7 +462,9 @@ export function handleCare(db, user, action, body = {}, sessionKey) {
       break
     case 'invite': {
       only('therapist')
-      const issuedInvitation = issuePatientInvitation(db, actor.id, body.label, now)
+      const role = body.role ?? 'patient'
+      requireThat(role === 'patient' || (role === 'therapist' && actor.id === 2), 'Only the lead therapist can invite a colleague.', 403)
+      const issuedInvitation = issuePatientInvitation(db, actor.id, body.label, now, role)
       return { ...snapshot(db, actor, now), issuedInvitation }
     }
     case 'revokeinvite':
@@ -467,14 +477,14 @@ export function handleCare(db, user, action, body = {}, sessionKey) {
       if (status !== 'cancelled') only('therapist')
       const allowed = {
         requested: ['confirmed', 'cancelled'],
-        confirmed: ['cancelled', 'completed'],
+        confirmed: ['cancelled', 'completed', 'reschedule requested'],
       }
       requireThat(
         allowed[item.status]?.includes(status),
         'This appointment has already changed.',
         409,
       )
-      const summary = status === 'completed' ? text(body.summary, 800) : ''
+      const summary = ['completed', 'reschedule requested'].includes(status) ? text(body.summary, 800) : ''
       commit(db, { bookings: db.bookings.map((b) => (b === item ? { ...b, status, summary } : b)) })
       removeRoom(db, item.id)
       break
@@ -496,15 +506,29 @@ export function handleCare(db, user, action, body = {}, sessionKey) {
       only('patient')
       saveResult(db, actor.id, body, now)
       break
+    case 'startchat': {
+      const target = db.users.find(u => u.id === body.peer && u.id !== actor.id && u.role === 'therapist')
+      requireThat(target && actor.city && target.city?.toLowerCase() === actor.city.toLowerCase() && db.auth.some(a => a.id === target.id), 'Therapist unavailable in this city.', 403)
+      if (!chatLink(db, actor.id, target.id)) db.chatLinks = [...(db.chatLinks ?? []), [actor.id, target.id]]
+      break
+    }
+    case 'markread': {
+      const m = db.messages.find(m => m.id === body.id && m.author === body.peer && m.author !== actor.id && participant(m, actor.id))
+      requireThat(m, 'Message unavailable.', 404)
+      db.readThrough ??= {}
+      const read = db.readThrough[actor.id] ??= {}
+      read[m.author] = Math.max(read[m.author] || 0, m.id)
+      return { through: read[m.author] }
+    }
     case 'inbox':
       return inboxAfter(db, actor, body.after)
     case 'message': {
       const p = patient ? actor.id : body.peer
       const t = patient ? body.peer : actor.id
-      requireThat(related(db, p, t), 'This contact is not linked to your workspace.', 403)
+      const carePair = related(db, p, t)
+      requireThat(carePair || chatLink(db, actor.id, body.peer), 'This contact is not linked to your workspace.', 403)
       const message = {
-        patient: p,
-        therapist: t,
+        ...(carePair ? { patient: p, therapist: t } : { recipient: body.peer }),
         author: actor.id,
         body: text(body.body, 1000),
       }

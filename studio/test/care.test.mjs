@@ -30,7 +30,7 @@ function fails(fn, status) {
   assert.throws(fn, (e) => e.status === status)
 }
 function future() {
-  const local = new Date(Date.now() + 19800000 + 86400000)
+  const local = new Date(Date.now() + 19800000 + 5 * 86400000)
   local.setUTCHours(14, 0, 0, 0)
   return local.valueOf() - 19800000
 }

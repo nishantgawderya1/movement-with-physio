@@ -14,7 +14,7 @@ import {
   Ellipsis,
   X,
 } from 'lucide-react'
-import { api, currentTicket, saveTicket, forgetTicket, Avatar, BookButton, Brand, SessionPending, longDate, Studio } from './common'
+import { api, currentTicket, saveTicket, forgetTicket, useStudio, Avatar, BookButton, Brand, SessionPending, longDate, Studio } from './common'
 import { Auth } from './auth'
 import { Appointments, BookingForm, StatusForm } from './appointments'
 import { PatientHome, TherapistHome, Messages, Profile } from './home'
@@ -29,6 +29,46 @@ function appendMessages(state, incoming) {
   const cursor = state.messages.at(-1)?.id || 0
   const newer = incoming.filter((message) => message.id > cursor)
   return newer.length ? { ...state, messages: [...state.messages, ...newer] } : state
+}
+
+function unreadFor(data, id) {
+  return data.messages.filter(m => m.author !== data.user.id && (!id || m.author === id) && m.id > (data.readThrough?.[m.author] || 0)).length
+}
+function ConversationList({ openThread }) {
+  const { data, save, open } = useStudio()
+  const contacts = data.chatContacts || data.contacts
+  const [error, setError] = useState('')
+  const latest = new Map()
+  for (const m of data.messages) {
+    const id = m.author !== data.user.id ? m.author : m.recipient ?? (m.patient === data.user.id ? m.therapist : m.patient)
+    latest.set(id, m)
+  }
+  async function start(person) {
+    try {
+      await save('startchat', { peer: person.id })
+      openThread(person.id)
+    } catch (e) { setError(e.message) }
+  }
+  return <section className="inbox-list">
+    <h2>Conversations</h2>
+    {[...contacts].sort((a,b) => (latest.get(b.id)?.id || 0) - (latest.get(a.id)?.id || 0)).map(person => {
+      const count = unreadFor(data, person.id)
+      return <button className="inbox-person" aria-label={person.name} key={person.id} onClick={() => openThread(person.id)}>
+        <Avatar name={person.name} /><span><strong>{person.name}</strong><small>{latest.get(person.id)?.body || (person.role === 'patient' ? 'Patient' : 'Physiotherapist')}</small></span>
+        {count > 0 && <b className="unread-count">{count}</b>}
+      </button>
+    })}
+    {!contacts.length && <p>No conversations yet.</p>}
+    <h3>Find a therapist nearby</h3>
+    <p>{data.user.city ? 'Showing therapists in ' + data.user.city : 'Add your city to find local therapists.'}</p>
+    <button className="link" onClick={() => open('profile')}>Edit city and area</button>
+    {data.user.city && !data.directory?.length && <p>No therapists are listed in this city yet.</p>}
+    {data.directory?.map(person => <button className="inbox-person" key={person.id}
+      aria-label={'Message ' + person.name} onClick={() => contacts.some(c => c.id === person.id) ? openThread(person.id) : start(person)}>
+      <Avatar name={person.name}/><span><strong>{person.name}</strong><small>{[person.area,person.city].filter(Boolean).join(', ')}</small></span>
+    </button>)}
+    {error && <p role="alert">{error}</p>}
+  </section>
 }
 
 function App() {
@@ -57,6 +97,7 @@ function App() {
     [dialog, show] = useState(null),
     [peerId, setPeer] = useState(null),
     [menu, expand] = useState(false)
+  const [chatId, openThread] = useState(null)
   const [messageDraft, setMessageDraft] = useState(null)
   const version = useRef(0),
     timer = useRef()
@@ -85,6 +126,7 @@ function App() {
     setPeer(id)
   }
   function go(page, draft = null) {
+    openThread(draft?.peerId ?? null)
     setMessageDraft(draft)
     if (draft) setPeer(draft.peerId)
     navigate(page)
@@ -106,6 +148,7 @@ function App() {
     setData(null)
     setRestoreError('')
     setPeer(null)
+    openThread(null)
     inform(message)
     warn('')
     notify('')
@@ -143,7 +186,10 @@ function App() {
       version.current++
       // The invitation code belongs only in the issuing dialog until it is dismissed.
       const { issuedInvitation, ...workspace } = result
-      if (delta) setData((state) => appendMessages(state, result.messages))
+      if (action === 'markread') {
+        setData(state => state && ({ ...state, readThrough: { ...state.readThrough,
+          [fields.peer]: Math.max(state.readThrough?.[fields.peer] || 0, result.through) } }))
+      } else if (delta) setData((state) => appendMessages(state, result.messages))
       else setData(workspace)
       warn('')
       if (message) {
@@ -192,11 +238,13 @@ function App() {
       const current = version.current
       const delta = chatOpen && Date.now() - lastFull < 30000
       try {
-        const next = delta
+        let next = delta
           ? await api('inbox', { after: lastMessageId.current }, token)
           : await api('state', {}, token)
+        const missingContact = delta && next.messages.some(m => m.author !== data.user.id && !(data.chatContacts || data.contacts).some(c => c.id === m.author))
+        if (missingContact) next = await api('state', {}, token)
         if (!done && current === version.current) {
-          if (!delta) {
+          if (!delta || missingContact) {
             setData(next)
             lastFull = Date.now()
           } else if (next.messages.length) {
@@ -266,7 +314,10 @@ function App() {
     Home: patient ? <PatientHome /> : <TherapistHome />,
     Appointments: <Appointments />,
     Patients: <Patients />,
-    Messages: <Messages key={peer?.id} initialText={messageDraft?.peerId === peer?.id ? messageDraft?.text : ''} />,
+    Messages: __CONNECTED_RELEASE__ && !chatId ? (
+      <ConversationList openThread={openThread} />
+    ) : <Messages key={__CONNECTED_RELEASE__ ? chatId : peer?.id} chatPeer={__CONNECTED_RELEASE__ ? (data.chatContacts || contacts).find(c => c.id === chatId) : peer}
+        back={__CONNECTED_RELEASE__ ? () => { setMessageDraft(null); openThread(null) } : null} initialText={messageDraft?.peerId === chatId ? messageDraft?.text : ''} />,
     Exercises: (
       <section className="panel">
         <h2>Daily plan</h2>
@@ -284,16 +335,18 @@ function App() {
       </div>
     ),
   }
+  const unread = __CONNECTED_RELEASE__ ? unreadFor(data) : 0
+  const badge = unread > 0 ? <b className="unread-count" aria-label={unread + ' unread messages'}>{unread}</b> : null
   const item = dialog?.item
   const dialogs = {
     profile: <Profile />,
-    book: <BookingForm />,
+    book: <BookingForm selected={item} />,
     assign: <Assignment peer={item} />,
     retire: <Retire plan={item} />,
     track: <Tracker plan={item} />,
     call: <Call item={item} />,
     ...(__CONNECTED_RELEASE__ && !patient && {
-      invite: <InvitePatient />,
+      invite: <InvitePatient colleague={Boolean(item?.colleague)} />,
       revokeinvite: <RevokeInvitation invitation={item} />,
     }),
   }
@@ -354,12 +407,13 @@ function App() {
             {Object.entries(tabs).map(([id, Icon]) => (
               <button
                 key={id}
+                aria-label={id === 'Messages' ? 'Messages' : undefined}
                 disabled={data.paired === false && id !== 'Home'}
                 aria-current={id === page ? 'page' : undefined}
                 onClick={() => go(id)}
               >
                 <Icon />
-                {id}
+                {id}{id === 'Messages' && badge}
               </button>
             ))}
           </nav>
@@ -433,12 +487,13 @@ function App() {
             return (
               <button
                 key={id}
+                aria-label={id === 'Messages' ? 'Messages' : undefined}
                 disabled={data.paired === false && id !== 'Home'}
                 aria-current={id === page ? 'page' : undefined}
                 onClick={() => go(id)}
               >
                 <Icon aria-hidden="true" />
-                <span>{id === 'Appointments' ? 'Visits' : id}</span>
+                <span>{id === 'Appointments' ? 'Visits' : id}</span>{id === 'Messages' && badge}
               </button>
             )
           })}
