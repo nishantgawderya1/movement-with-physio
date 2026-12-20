@@ -156,9 +156,9 @@ export function Visit({ item, featured = false }) {
   return (
     <article className={featured ? 'feature' : 'visit'}>
       <div className="row">
-        <div className={'type-icon ' + item.kind}>
-          <Icon />
-        </div>
+        {__CONNECTED_RELEASE__ ? <div className="visit-date" aria-hidden="true">
+          <span>{when(item.start, {month:'short'})}</span><b>{when(item.start, {day:'numeric'})}</b>
+        </div> : <div className={'type-icon ' + item.kind}><Icon /></div>}
         <div className="grow">
           <h3>{item.partner}</h3>
           <p>{label}</p>

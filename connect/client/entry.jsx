@@ -1,5 +1,6 @@
 import '../../studio/src/app.jsx'
 import './session.css'
+import './care-design.css'
 
 function measureViewport() {
   const height = window.innerHeight || document.documentElement.clientHeight
@@ -21,6 +22,11 @@ window.dismissTop = () => {
   const dismiss = document.querySelector('dialog[open] [aria-label="Close"],button.backdrop')
   if (dismiss) {
     dismiss.click()
+    return true
+  }
+  const inbox = document.querySelector('button[aria-label="Back to conversations"]')
+  if (inbox) {
+    inbox.click()
     return true
   }
   const home = document.querySelector('nav button:first-child')

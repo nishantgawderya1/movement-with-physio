@@ -73,12 +73,12 @@ export function Auth({ authenticate, notice, invitationCode }) {
       <div className="connect-cover" inert={busy}>
         <div className="cover-body">
           <Brand />
-          <p>A shared space for your visits, exercises and progress.</p>
+          <p>Physiotherapy at home</p>
         </div>
         <div className="cover-image">
           <img
             src="/therapy.webp"
-            alt="A physiotherapist guiding a shoulder exercise"
+            alt="A woman practising a shoulder movement at home with a tablet nearby"
             fetchPriority="high"
           />
         </div>

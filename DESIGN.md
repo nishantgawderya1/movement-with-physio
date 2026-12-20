@@ -1,24 +1,42 @@
-# Movement With Physios interface
+# Movement Connect interface
 
-The browser workspace extends the patient Home, therapist Dashboard and shared sign-in flows. Keep the original Lora and Nunito pairing. Use the quieter therapist green on high-contrast actions for both portals. Role names, the signed-in person's name and the menu distinguish the workspaces independently of colour.
+Patients use Movement Connect to meet a therapist and carry out an assigned plan at home. Therapists use it to review intake, conduct a consultation, prescribe exercises and respond to progress. The connected Android APK opens the same hosted interface as the browser. The offline Studio edition also includes clearly labeled rehearsal tools.
 
-## Identity
+## Patient journey
 
-The Movement mark shows a side lunge and an overhead reach. The open space above the bent knee keeps the two movements legible at launcher size. Set the pine figure (#153f35) on citron (#d6ed91). Use the shared SVG for the browser mark and favicon and the same silhouette for Android’s launcher and themed icon. In the lockup, set Movement in Lora with the edition name underneath in spaced Nunito capitals.
-
-## Layout
-
-Desktop keeps navigation and the signed-in role visible. On smaller screens the menu opens a keyboard-accessible drawer. Before the first exercise assignment, the patient's next appointment takes priority. Once exercises are assigned, today's plan leads with the first unfinished exercise. The therapist starts with their schedule, requested visits and patient list. Booking, joining a call, assigning an exercise and reviewing a result each have a focused dialog.
-
-## System
-
-| Purpose | Treatment |
+| Moment | Patient action |
 |---|---|
-| Reading | Nunito for body, controls, chart labels and measurements. Lora for headings. Tabular numerals for changing values. |
-| Surface | Forest navigation (#153f35), warm ivory work areas (#fffef7) and pale sage panels. Primary actions use dark green (#164f3d) on light surfaces and lime (#d6ed91) on dark surfaces. |
-| Status | Confirmed in mint, requests in amber, inactive in muted grey, cancellation in red. Keep the text labels. |
-| Practice | The sweep on the plan echoes a range of motion. Only the chart and tracking readouts represent actual quantities. |
-| Interaction | Use native form controls, visible focus, named actions and keyboard Escape on dialogs. Prefer a specific error and retry over automatic navigation. |
-| Privacy | The sample replay and test video have explicit source labels. Camera input starts on request. Results require review before sharing. |
+| Before the first visit | Open the intake and record symptoms, history and a personal goal. Review what the therapist will see. |
+| Consultation | Request a visit, see its status and join from Home when a confirmed video visit is due. Microphone, camera and Leave stay within the call view. |
+| At home | Start the first unfinished exercise from Home. Find the full prescription and the To do and Completed filters in Exercises. Review a camera session before sharing it. |
+| Between appointments | Review the last seven days of practice, open a conversation or find therapists listed in the patient's city. |
 
-The generated sign-in illustration depicts a fictional session. The local font packages and browser icons are bundled. No asset requests go to a third party during presentation.
+The Home action follows the care state. A confirmed video visit in its joining window takes priority over a daily plan. A patient with a daily plan can start practice or review progress after completing it. Before an exercise is assigned, intake and upcoming appointments determine the action. Empty states explain how to get started.
+
+## Therapist journey
+
+| Moment | Therapist action |
+|---|---|
+| Start the day | Filter the visit queue to open requests or confirmed appointments. Use the patient count to open the roster. |
+| First consultation | Open the intake and use the body-part questions during the video visit. The therapist records the patient's responses and selects the exercises. |
+| Prescribing and follow-up | Search the patient roster, open an individual file, assign a plan or discuss a saved result. |
+| Messages | Use the unread counts and searchable conversation list. A laptop can display the list and selected thread together. Android Back returns from a thread to the list. |
+
+## Visual and interaction choices
+
+- Keep the side-lunge Movement mark centered on the phone header. Its pine and citron silhouette also appears in the Android launcher and browser favicon.
+- Use Lora for page titles and Nunito for instructions, controls and measurements. Deep teal frames the main task, citron highlights the action and text identifies each visit status.
+- Use labeled bottom tabs on phones, a navigation rail on tablets and a sidebar on wider screens. Keep touch controls easy to reach with one hand and preserve visible keyboard focus, text scaling and the system colour preference.
+- Show the consent and camera controls before recording a practice result. Label camera and manual sessions at review. Charts and exercise counts use saved data.
+- The sign-in and patient home photograph depicts a fictional home-practice session. The app bundles the photograph, logo and fonts.
+
+The Android layout follows guidance on navigation, accessibility and touch targets from the project-reviewed mobile-design skill. The revision is pinned so a future design review can use the same guidance. [Skill and references on GitHub](https://github.com/RubenGlez/mobile-design/tree/fac8ab400594e278c1580e8e8e8c7deece1f161a)
+
+## Next pilot priorities
+
+| Proposed addition | Who benefits | What to validate before wider rollout |
+|---|---|---|
+| Optional practice reminders | A patient chooses a reminder time and can pause reminders or turn them off. | Can patients adjust the schedule independently? Track first assigned exercise to first saved session with consent. |
+| Follow-up worklist | A therapist sees patients with missed planned check-ins and can contact them from the list. | Agree on the check-in rule with pilot therapists. Show the reason and latest activity for each entry and keep clinical decisions with the therapist. |
+
+For the first usability sessions, observe a patient getting from an invitation to the first consultation and a therapist getting from a visit request to a saved exercise assignment. Record where either person needs assistance.

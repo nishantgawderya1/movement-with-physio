@@ -31,7 +31,7 @@ await build({
     {
       name: 'connected-workspace',
       setup(builder) {
-        builder.onResolve({ filter: /^\.\/(call|auth)$/ }, (args) => ({
+        builder.onResolve({ filter: /^\.\/(call|auth|home)$/ }, (args) => ({
           path: join(root, 'client', args.path + '.jsx'),
         }))
       },

@@ -81,6 +81,25 @@ export function PlanList({ plans }) {
   )
 }
 
+export function ExercisePlan() {
+  const { data, go } = useStudio()
+  const [filter, setFilter] = useState('All')
+  const plans = data.plans.filter(p => p.active)
+  const finished = plans.filter(p => completed(p, data.results))
+  const visible = filter === 'All' ? plans : plans.filter(p => completed(p, data.results) === (filter === 'Completed'))
+  return <section className="panel exercise-library">
+    <div className="section-head"><h2>Daily plan</h2>
+      <button className="link" onClick={() => go('Progress')}>Practice history <ChevronRight/></button>
+    </div>
+    {plans.length > 0 && <>
+      <p>{finished.length} of {plans.length} exercises completed today.</p>
+      <div className="queue-filters" aria-label="Filter exercises">{['All','To do','Completed'].map(value =>
+        <button key={value} aria-pressed={filter === value} onClick={() => setFilter(value)}>{value}</button>)}</div>
+    </>}
+    {plans.length && !visible.length ? <Empty>{filter === 'Completed' ? 'No exercises completed today.' : 'Your daily plan is complete.'}</Empty> : <PlanList plans={visible}/>}
+  </section>
+}
+
 export function Assignment({ peer }) {
   const { close, save } = useStudio()
   return (
@@ -467,7 +486,11 @@ export function Week({ results }) {
     <div className="week">
       <h2>Weekly activity</h2>
       <p>{hasPractice ? 'Repetitions over the last seven days' : 'Your saved repetitions will appear here as you practice.'}</p>
-      <div className={'plot' + (hasPractice ? '' : ' no-activity')} aria-label="Repetitions by day">
+      {__CONNECTED_RELEASE__ && hasPractice && <div className="week-totals">
+        <span><strong>{totals.reduce((sum,n) => sum+n, 0)}</strong> reps</span>
+        <span><strong>{totals.filter(n => n > 0).length} / 7</strong> days practised</span>
+      </div>}
+      {(!__CONNECTED_RELEASE__ || hasPractice) && <div className={'plot' + (hasPractice ? '' : ' no-activity')} aria-label="Repetitions by day">
         {days.map((d, i) => (
           <div key={d} className={i === 6 ? 'current' : ''}>
             <b>{totals[i]}</b>
@@ -475,7 +498,7 @@ export function Week({ results }) {
             <small>{when(d, { weekday: 'short' })}</small>
           </div>
         ))}
-      </div>
+      </div>}
     </div>
   )
 }
@@ -525,6 +548,8 @@ export function History({ results }) {
 }
 export function Patients() {
   const { data, peer, setPeer, open, go } = useStudio()
+  const [query, setQuery] = useState('')
+  const roster = data.contacts.filter(c => c.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
   if (__CONNECTED_RELEASE__ && !peer)
     return (
       <div className="stack">
@@ -550,8 +575,10 @@ export function Patients() {
     <div className="directory">
       <div className="stack patient-roster">
         <div className="panel compact">
-          <h2>Patients</h2>
-          {data.contacts.map((c) => (
+          <h2>{__CONNECTED_RELEASE__ ? 'Patient roster' : 'Patients'}</h2>
+          {__CONNECTED_RELEASE__ && data.contacts.length > 1 && <input className="care-search" type="search" aria-label="Search patients" placeholder="Search patients" value={query} onChange={e => setQuery(e.target.value)} />}
+          {!roster.length && <p role="status">No matching patients.</p>}
+          {roster.map((c) => (
             <button
               key={c.id}
               className="person"

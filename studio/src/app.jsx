@@ -19,7 +19,7 @@ import { Auth } from './auth'
 import { IntakePrompt, PatientIntake } from './consultation'
 import { Appointments, BookingForm, StatusForm } from './appointments'
 import { PatientHome, TherapistHome, Messages, Profile } from './home'
-import { Assignment, History, Patients, PlanList, Retire, Tracker, Week } from './exercises'
+import { Assignment, ExercisePlan, History, Patients, PlanList, Retire, Tracker, Week } from './exercises'
 import { Call } from './call'
 import { InvitePatient, RevokeInvitation } from './invitations'
 import './style.css'
@@ -35,10 +35,16 @@ function appendMessages(state, incoming) {
 function unreadFor(data, id) {
   return data.messages.filter(m => m.author !== data.user.id && (!id || m.author === id) && m.id > (data.readThrough?.[m.author] || 0)).length
 }
-function ConversationList({ openThread }) {
+function ConversationList({ openThread, selected, discover }) {
   const { data, save, open } = useStudio()
   const contacts = data.chatContacts || data.contacts
   const [error, setError] = useState('')
+  const [query, setQuery] = useState('')
+  const directoryHeading = useRef(null)
+  useEffect(() => {
+    if (discover && !selected) directoryHeading.current?.focus()
+  }, [discover, selected])
+  const matching = contacts.filter(c => c.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
   const latest = new Map()
   for (const m of data.messages) {
     const id = m.author !== data.user.id ? m.author : m.recipient ?? (m.patient === data.user.id ? m.therapist : m.patient)
@@ -52,15 +58,17 @@ function ConversationList({ openThread }) {
   }
   return <section className="inbox-list">
     <h2>Conversations</h2>
-    {[...contacts].sort((a,b) => (latest.get(b.id)?.id || 0) - (latest.get(a.id)?.id || 0)).map(person => {
+    {contacts.length > 1 && <input className="care-search" type="search" aria-label="Search conversations" placeholder="Search conversations" value={query} onChange={e => setQuery(e.target.value)} />}
+    {contacts.length > 0 && !matching.length && <p role="status">No conversations match your search.</p>}
+    {matching.sort((a,b) => (latest.get(b.id)?.id || 0) - (latest.get(a.id)?.id || 0)).map(person => {
       const count = unreadFor(data, person.id)
-      return <button className="inbox-person" aria-label={person.name} key={person.id} onClick={() => openThread(person.id)}>
+      return <button className="inbox-person" aria-current={selected === person.id ? "true" : undefined} aria-label={person.name} key={person.id} onClick={() => openThread(person.id)}>
         <Avatar name={person.name} /><span><strong>{person.name}</strong><small>{latest.get(person.id)?.body || (person.role === 'patient' ? 'Patient' : 'Physiotherapist')}</small></span>
         {count > 0 && <b className="unread-count">{count}</b>}
       </button>
     })}
     {!contacts.length && <p>No conversations yet.</p>}
-    <h3>Find a therapist nearby</h3>
+    <h3 ref={directoryHeading} tabIndex={-1}>Find a therapist nearby</h3>
     <p>{data.user.city ? 'Showing therapists in ' + data.user.city : 'Add your city to find local therapists.'}</p>
     <button className="link" onClick={() => open('profile')}>Edit city and area</button>
     {data.user.city && !data.directory?.length && <p>No therapists are listed in this city yet.</p>}
@@ -99,6 +107,14 @@ function App() {
     [peerId, setPeer] = useState(null),
     [menu, expand] = useState(false)
   const [chatId, openThread] = useState(null)
+  const [splitInbox, setSplitInbox] = useState(() => window.matchMedia('(min-width: 1021px)').matches)
+  useEffect(() => {
+    if (!__CONNECTED_RELEASE__) return
+    const desktop = window.matchMedia('(min-width: 1021px)')
+    const update = () => setSplitInbox(desktop.matches)
+    desktop.addEventListener('change', update)
+    return () => desktop.removeEventListener('change', update)
+  }, [])
   const [messageDraft, setMessageDraft] = useState(null)
   const version = useRef(0),
     timer = useRef()
@@ -129,7 +145,7 @@ function App() {
   function go(page, draft = null) {
     openThread(draft?.peerId ?? null)
     setMessageDraft(draft)
-    if (draft) setPeer(draft.peerId)
+    if (draft?.peerId) setPeer(draft.peerId)
     navigate(page)
     expand(false)
     window.scrollTo(0, 0)
@@ -317,11 +333,19 @@ function App() {
     Home: patient ? <PatientHome /> : <TherapistHome />,
     Appointments: <Appointments />,
     Patients: <Patients />,
-    Messages: __CONNECTED_RELEASE__ && !chatId ? (
-      <ConversationList openThread={openThread} />
-    ) : <Messages key={__CONNECTED_RELEASE__ ? chatId : peer?.id} chatPeer={__CONNECTED_RELEASE__ ? (data.chatContacts || contacts).find(c => c.id === chatId) : peer}
-        back={__CONNECTED_RELEASE__ ? () => { setMessageDraft(null); openThread(null) } : null} initialText={messageDraft?.peerId === chatId ? messageDraft?.text : ''} />,
-    Exercises: (
+    Messages: __CONNECTED_RELEASE__ ? (
+      <div className={'message-workspace' + (chatId ? ' has-thread' : '')}>
+        {(!chatId || splitInbox) && <ConversationList selected={chatId} discover={messageDraft?.directory} openThread={id => {
+          setMessageDraft(null)
+          openThread(id)
+        }}/>}
+        {chatId ? <Messages key={chatId} chatPeer={(data.chatContacts || contacts).find(c => c.id === chatId)}
+          back={() => { setMessageDraft(null); openThread(null) }}
+          initialText={messageDraft?.peerId === chatId ? messageDraft.text : ''} /> :
+          <div className="conversation-placeholder"><MessageCircle aria-hidden="true"/><h2>Select a conversation</h2></div>}
+      </div>
+    ) : <Messages key={peer?.id} chatPeer={peer}/>,
+    Exercises: __CONNECTED_RELEASE__ ? <ExercisePlan /> : (
       <section className="panel">
         <h2>Daily plan</h2>
         <PlanList plans={data.plans.filter((p) => p.active)} />
@@ -366,6 +390,7 @@ function App() {
       <div className={page === 'Messages' ? 'shell chat-shell' : 'shell'}>
         <header className="mobile bar" inert={menu}>
           <Brand />
+          {__CONNECTED_RELEASE__ && <button className="mobile-profile" aria-label="My profile" onClick={() => open('profile')}><Avatar name={user.name}/></button>}
         </header>
         <aside
           id="workspace-menu"
@@ -448,13 +473,13 @@ function App() {
                   ? 'Hello, ' + (patient ? user.name.split(' ')[0] : user.name)
                   : page}
               </h1>
-              <p>
+              {(!__CONNECTED_RELEASE__ || page === 'Home' || page === 'Appointments') && <p>
                 <CalendarClock aria-hidden="true" /> {longDate(Date.now())} · IST
-              </p>
+              </p>}
             </div>
-            {patient && data.paired !== false && <BookButton />}
+            {patient && data.paired !== false && (!__CONNECTED_RELEASE__ || page === 'Appointments') && <BookButton />}
           </header>
-          {__CONNECTED_RELEASE__ && patient && page === 'Home' && <IntakePrompt />}
+          {__CONNECTED_RELEASE__ && patient && data.paired === false && page === 'Home' && <IntakePrompt />}
           {offline && <p role="alert">{offline}</p>}
           {__CONNECTED_RELEASE__ && invitationCode && (
             <section className="panel stack" role="status">

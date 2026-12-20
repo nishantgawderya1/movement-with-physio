@@ -51,6 +51,7 @@ export function PatientIntake() {
       close()
     }}>
       <p>Describe your main concern in your own words. You can return to this form from Home.</p>
+      <fieldset className="intake-group"><legend>Your symptoms</legend>
       <label>What brings you to physiotherapy?<textarea name="concern" required maxLength={600} defaultValue={intake.concern} /></label>
       <div className="intake-pair"><label>Main body area<select required name="region" defaultValue={intake.region || ''}>
         <option value="" disabled>Choose an area</option>
@@ -67,8 +68,11 @@ export function PatientIntake() {
         </select></label>
         <label>Age in years (optional)<input type="number" name="age" inputMode="numeric" min="0" max="120" step="1" defaultValue={intake.age ?? ''} /></label>
       </div>
+      </fieldset>
+      <fieldset className="intake-group"><legend>Background and goals</legend>
       <label>Relevant medical history (optional)<textarea name="history" maxLength={1000} placeholder="Previous injuries, operations or conditions you want to mention" defaultValue={intake.history} /></label>
       <label>What would you like to do more easily? (optional)<input name="goal" maxLength={300} defaultValue={intake.goal} /></label>
+      </fieldset>
       <label className="intake-consent"><input type="checkbox" required name="share" />
         Share this intake with my assigned therapist and therapists who have confirmed or completed a visit with me.</label>
     </Form>}
