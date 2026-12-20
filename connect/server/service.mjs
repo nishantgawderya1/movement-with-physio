@@ -1,5 +1,6 @@
 import { createHmac, randomUUID } from 'node:crypto'
 import { check, getSession, initialState, mac, revoke, signIn } from './auth.mjs'
+import { google } from './google.mjs'
 import { careBookings, handleCare } from './care.mjs'
 
 const minute = 60_000
@@ -45,9 +46,11 @@ async function getIce(env) {
   return privateRelay(env)
 }
 
-export async function execute({ store, secret, expires, env }, action, body, token, ip, device = false) {
+export async function execute(runtime, action, body, token, ip, device = false) {
+  const {store,secret,expires,env} = runtime
   const auth = action === 'activate' || action === 'login'
   check(body && !Array.isArray(body) && typeof body === 'object', 400, 'Send a JSON object.')
+  if (action.startsWith('google')) return google(runtime,action,body,token,ip,device)
   if (auth) {
     const key = mac(secret, 'limit:' + ip).toString('hex')
     check(
@@ -87,6 +90,7 @@ export async function execute({ store, secret, expires, env }, action, body, tok
     const value = handleCare(db, user, action, body, key)
     if (value.user) {
       value.paired = paired
+      value.user.googleLinked = db.auth.some(a => a.id === user.id && a.googleSub)
       value.user.username = db.auth.find((a) => a.id === user.id).username
       if (!value.paired) value.contacts = []
     }

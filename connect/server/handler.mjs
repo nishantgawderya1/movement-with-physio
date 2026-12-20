@@ -60,7 +60,7 @@ export async function handleRequest(req, res, getRuntime, expectedOrigin = 'http
       .split(',')[0]
       .trim()
     const deviceHeader = req.headers['x-movement-session']
-    const signingIn = action === 'login' || action === 'activate'
+    const signingIn = ['login','activate','googlefinish'].includes(action)
     const remember = signingIn && deviceHeader === 'remember'
     const cookies = String(req.headers.cookie || '').split(/;\s*/)
     let token = req.headers.authorization?.match(/^Bearer ([\w-]{43})$/)?.[1]

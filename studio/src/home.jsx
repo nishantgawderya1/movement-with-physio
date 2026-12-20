@@ -206,7 +206,7 @@ export function TherapistHome() {
   )
 }
 
-export function ProfilePage({ logout }) {
+export function ProfilePage({ logout, googleAccess }) {
   const { data, patient, open, go, save } = useStudio()
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -244,6 +244,7 @@ export function ProfilePage({ logout }) {
       </select>
       {error && <p role="alert">{error}</p>}
     </section>}
+    {googleAccess}
     <button className="profile-exit" onClick={logout}><LogOut aria-hidden="true"/>Sign out</button>
   </div>
 }

@@ -4,7 +4,13 @@ import { Avatar, BookButton, Empty, active, fullDate, useStudio } from '../../st
 import { completed, exercise, PlanList, sourceLabel, Week } from '../../studio/src/exercises.jsx'
 import { Visit } from '../../studio/src/appointments.jsx'
 
-export { Messages, Profile, ProfilePage } from '../../studio/src/home.jsx'
+export { Messages, Profile } from '../../studio/src/home.jsx'
+import { ProfilePage as Settings } from '../../studio/src/home.jsx'
+import { GoogleAccess } from './google.jsx'
+export function ProfilePage(props) {
+  const {data} = useStudio()
+  return <Settings {...props} googleAccess={<GoogleAccess mode="link" linked={data.user.googleLinked}/>}/>
+}
 
 export function PatientHome() {
   const { data, open, go } = useStudio()

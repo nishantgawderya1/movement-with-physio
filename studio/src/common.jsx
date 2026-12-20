@@ -23,7 +23,7 @@ export function forgetTicket() {
 }
 
 export async function api(action, payload = {}, token = currentTicket()) {
-  const remember = deviceApp && (action === 'activate' || action === 'login')
+  const remember = deviceApp && ['activate','login','googlefinish'].includes(action)
   const session = remember ? 'remember' : token?.startsWith('device.') ? token : null
   let res
   try {

@@ -53,6 +53,7 @@ await build({
   entryPoints: ['server/handler.mjs'],
   outfile: join(api, '[action].js'),
 })
+for (const [source,destination] of [['google-browser.js','google.js'],['google.html','google.html']]) await cp(join(root,'client',source), join(site,destination))
 const html = (await readFile(join(studio, 'public/index.html'), 'utf8')).replace(
   'Movement With Physios',
   'Movement Connect',

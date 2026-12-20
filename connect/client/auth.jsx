@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
 import { api, Brand, Form, SessionPending } from '../../studio/src/common.jsx'
 import './auth.css'
+import {GoogleAccess} from './google.jsx'
 
 function credentials(fields, activating) {
   const username = fields.username.trim().toLowerCase()
@@ -181,6 +182,7 @@ export function Auth({ authenticate, notice, invitationCode }) {
               </div>
             </div>
           </Form>
+          <GoogleAccess key={String(activating)} mode={activating ? "activate" : "login"} done={authenticate}/>
           <div className="auth-switch">
             {activating ? 'Already activated?' : 'Have an invitation?'}
             <button className="link" disabled={busy} onClick={() => change(!activating)}>

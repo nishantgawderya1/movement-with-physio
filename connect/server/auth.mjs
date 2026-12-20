@@ -58,7 +58,7 @@ export function revoke(db, key) {
   leaveRooms(db, key)
 }
 
-function issue(db, id, device) {
+export function issue(db, id, device) {
   // An account is active on one device at a time. Retire any prior call too.
   for (const s of db.sessions) if (s.id === id || s.expires <= Date.now()) revoke(db, s.key)
   const token = randomBytes(32).toString('base64url')

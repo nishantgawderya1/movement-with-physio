@@ -70,3 +70,9 @@ For a new installation, supply its master and deadline privately and run `node s
 - Direct WebRTC works on compatible networks. To validate optional TURN, provide both relay variables privately, keep `CONNECT_QA_URL` unset, set `CONNECT_TEST_TURN=1` and run `node test/browser.mjs`. The test uses real provider traffic and isolated local accounts. [Cloudflare relay setup](https://developers.cloudflare.com/realtime/turn/generate-credentials/)
 
 The [December presentation checkpoint](../docs/WEB-CHECKPOINT.md) records the original setup. The separate [Studio laptop rehearsal](../studio/DEMO.md) has its own data and runtime.
+
+### Google sign-in
+
+Create a Web application client in Google Auth Platform and register the HTTPS origin of each production hostname, including the one compiled into the APK. Configure the consent screen and test audience as appropriate. Set the public client ID as GOOGLE_WEB_CLIENT_ID in Vercel Production and redeploy. Both platforms use the browser-based Google Identity Services flow. The Android release opens the system browser and returns verification through a one-time confirmation code.
+
+Existing users sign in with their username, open Profile and choose Link Google account. Invited users can use Google at activation. Their invitation determines their role. The provider subject attaches to the existing account ID and the care records stay with that account.

@@ -63,13 +63,25 @@ public final class ConnectManager extends SimpleViewManager<ConnectManager.Porta
     private static final class SiteClient extends WebViewClient {
         private final AtomicBoolean persistOnNextState = new AtomicBoolean(false);
         @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+            if (request.isForMainFrame() && request.hasGesture() && SITE.matches(view.getUrl())
+                    && SITE.matches(request.getUrl().toString()) && "/google.html".equals(request.getUrl().getPath())) {
+                try {
+                    android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_VIEW, request.getUrl());
+                    intent.addCategory(android.content.Intent.CATEGORY_BROWSABLE);
+                    intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+                    view.getContext().startActivity(intent);
+                } catch (android.content.ActivityNotFoundException ignored) {
+                    android.widget.Toast.makeText(view.getContext(), "Install a browser to sign in with Google.", android.widget.Toast.LENGTH_LONG).show();
+                }
+                return true;
+            }
             return !request.isForMainFrame() || !SITE.matches(request.getUrl().toString());
         }
 
         @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
             if (SITE.matches(request.getUrl().toString())) {
                 String path = request.getUrl().getPath();
-                if ("/api/login".equals(path) || "/api/activate".equals(path)) {
+                if ("/api/login".equals(path) || "/api/googlefinish".equals(path) || "/api/activate".equals(path)) {
                     persistOnNextState.set(true);
                 } else if ("/api/state".equals(path) && persistOnNextState.getAndSet(false)) {
                     // The login response has arrived. Persist its HttpOnly cookie before the workspace opens.
@@ -128,7 +140,7 @@ public final class ConnectManager extends SimpleViewManager<ConnectManager.Porta
             WebView.setWebContentsDebuggingEnabled(false);
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, false);
             WebSettings settings = getSettings();
-            settings.setUserAgentString(settings.getUserAgentString() + " MovementConnect/" + BuildConfig.VERSION_NAME);
+            settings.setUserAgentString(settings.getUserAgentString() + " MovementConnect/" + BuildConfig.VERSION_NAME + " GoogleBrowserHandoff");
             settings.setJavaScriptEnabled(true);
             settings.setDomStorageEnabled(true);
             settings.setAllowFileAccess(false);

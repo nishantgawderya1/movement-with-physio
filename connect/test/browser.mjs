@@ -1,3 +1,4 @@
+import {checkGoogle,clientId,googleKeys} from './browser-google.mjs'
 // Two independent Chromium contexts. No hardware capture. The default site uses an
 // isolated database. Hosted tests are opt-in and consume two test invitations.
 import { createRequire } from 'node:module'
@@ -51,7 +52,7 @@ async function fixture() {
   const runtime = {
     secret,
     expires: Date.now() + 600000,
-    env: relayEnv,
+    env: {...relayEnv, GOOGLE_WEB_CLIENT_ID:clientId}, googleKeys,
     store: createStore({ secret, client: db, space: 'ff' }),
   }
   server = createServer(async (req, res) => {
@@ -651,7 +652,11 @@ async function run() {
   await click(p, 'Sign in')
   await p.getByText('Hello, Priya', { exact: true }).waitFor()
   await p.getByText(note, { exact: true }).waitFor()
-  if (!hosted) await verifyPlanAndProfile(p, t, note)
+  if (!hosted) {
+    await verifyPlanAndProfile(p, t, note)
+    await checkGoogle(p,'patient')
+    await checkGoogle(t,'therapist')
+  }
   await navigate(p, 'Sign out')
   await navigate(t, 'Sign out')
   assert.deepEqual(errors, [])
