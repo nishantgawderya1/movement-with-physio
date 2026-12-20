@@ -25,7 +25,7 @@ The Home action follows the care state. A confirmed video visit in its joining w
 ## Visual and interaction choices
 
 - Keep the side-lunge Movement mark centered on the phone header. Its white figure on cobalt also appears in the Android launcher and browser favicon.
-- Use Lora for page titles and Nunito for instructions, controls and measurements. Porcelain surfaces frame the main task. Cobalt marks the primary action and selected tab. Each visit status has a text label.
+- Use Lora for page titles and Nunito for instructions, controls and measurements. Warm white and charcoal follow the device appearance. On phones the home-practice photograph spans the content width above the main action. Dividers separate home sections. Cobalt marks actions and selection. Each visit status has a text label.
 - Use Home, Exercises (Patients for therapists), Visits, Messages and Profile on phones. Profile opens directly and contains account details, location, role-specific shortcuts and sign-out. Tablets use a navigation rail and wider screens use a sidebar. Keep touch controls easy to reach with one hand and preserve visible keyboard focus, text scaling and the system colour preference.
 - Show the consent and camera controls before recording a practice result. Label camera and manual sessions at review. Charts and exercise counts use saved data.
 - The sign-in and patient home photograph depicts a fictional home-practice session. The app bundles the photograph, logo and fonts.

@@ -10,6 +10,7 @@ import {
   StyleSheet,
   Text,
   View,
+  useColorScheme,
   requireNativeComponent,
 } from 'react-native'
 
@@ -35,41 +36,44 @@ function Connection({ retry }) {
     return () => subscription.remove()
   }, [status])
 
+  const dark = useColorScheme() === 'dark'
+  const surface = {backgroundColor: dark ? '#222320' : '#faf8f4'}
+  const ink = {color: dark ? '#f3f0e8' : '#292822'}
   const loading = status === 'loading'
   const slow = status === 'slow'
   return (
-    <View style={styles.page}>
-      <StatusBar barStyle="dark-content" />
+    <View style={[styles.page, surface]}>
+      <StatusBar barStyle={dark ? 'light-content' : 'dark-content'} />
       {status !== 'failed' && (
         <Portal
-          style={styles.page}
+          style={[styles.page, surface]}
           backPress={backPress}
           importantForAccessibility={status === 'ready' ? 'auto' : 'no-hide-descendants'}
           onConnectionChange={({ nativeEvent }) => setStatus(nativeEvent.ok ? 'ready' : 'failed')}
         />
       )}
       {status !== 'ready' && (
-        <ScrollView style={styles.overlay} contentContainerStyle={styles.content}>
+        <ScrollView style={[styles.overlay, surface]} contentContainerStyle={styles.content}>
           <View style={styles.message}>
             <Image accessible={false} resizeMode="contain" source={{ uri: 'movement_mark' }} style={styles.mark} />
-            <Text style={styles.brand}>Movement Connect</Text>
+            <Text style={[styles.brand, ink]}>Movement Connect</Text>
             {loading ? (
               <View style={styles.row}>
-                <ActivityIndicator color="#E5EDFF" />
-                <Text style={styles.body} accessibilityLiveRegion="polite">
+                <ActivityIndicator color={dark ? '#b5c4ff' : '#364fa2'} />
+                <Text style={[styles.body, ink]} accessibilityLiveRegion="polite">
                   Opening your workspace…
                 </Text>
               </View>
             ) : (
               <>
                 <Text
-                  style={styles.title}
+                  style={[styles.title, ink]}
                   accessibilityRole="header"
                   accessibilityLiveRegion="assertive"
                 >
                   {slow ? 'Still connecting' : 'Couldn’t connect'}
                 </Text>
-                <Text style={styles.body}>
+                <Text style={[styles.body, ink]}>
                   {slow
                     ? 'The service is taking longer than usual. You can wait or try again.'
                     : 'Check your internet connection. If you’re online, the service may be temporarily unavailable.'}
@@ -96,8 +100,8 @@ function MovementConnect() {
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: '#F5F7FB' },
-  overlay: { ...StyleSheet.absoluteFillObject, backgroundColor: '#233C76' },
+  page: { flex: 1, backgroundColor: '#FAF8F4' },
+  overlay: { ...StyleSheet.absoluteFillObject, backgroundColor: '#222320' },
   content: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 28 },
   message: { width: '100%', maxWidth: 420, alignItems: 'center' },
   mark: { width: 72, height: 72, marginBottom: 12 },

@@ -1,21 +1,21 @@
 /* Connected patient and therapist surfaces. The Android WebView uses the same layout. */
 :root {
-  --ground: #f5f7fb;
-  --paper: #ffffff;
-  --ink: #192641;
-  --sub: #46566e;
-  --line: #d7dfea;
-  --green: #284eae;
-  --forest: #233c76;
-  --mint: #e0e9ff;
+  --ground: #faf8f4;
+  --paper: #fffdf9;
+  --ink: #292822;
+  --sub: #605e56;
+  --line: #dbd7ce;
+  --green: #364fa2;
+  --forest: #373732;
+  --mint: #e9e8e1;
   --lime: #d4e2ff;
   --field: #ffffff;
-  --outline: #8292ac;
+  --outline: #87877d;
   --deep-ink: #f7f9ff;
-  --soft: #edf1f8;
-  --feature: #e5edff;
-  --headline: #172d60;
-  --track: #bfcee9;
+  --soft: #f0ede7;
+  --feature: #f1eee7;
+  --headline: #292822;
+  --track: #d6d4ca;
   --title-face: Lora, Georgia, serif;
   color-scheme: light;
 }
@@ -119,7 +119,7 @@ input::placeholder, textarea::placeholder { color: var(--sub); }
 .visit-options label:has(:checked) { color: var(--ink); }
 .practice-screen { --deep-ink: #fff; }
 .practice-screen > header h2 { font-weight: 750; }
-.practice-screen .call-toolbar { background: #182744; }
+.practice-screen .call-toolbar { background: #252623; }
 .practice-screen .visit-state { color: white; }
 .practice-screen .visit-state small { color: #d5deef; }
 .camera-setup { background: var(--forest); color: var(--deep-ink); }
@@ -143,10 +143,10 @@ input::placeholder, textarea::placeholder { color: var(--sub); }
 .pending-mark::before { border-color: var(--track); border-top-color: var(--green); border-right-color: var(--green); }
 :focus-visible { outline-color: var(--green); }
 ::selection { background: var(--mint); color: var(--ink); }
-.practice-screen, .practice-screen > header, .camera-stage, .visit-screen, .visit-screen .self { background: #111d32; }
-.practice-screen > header .icon, .camera-actions .secondary { background: #2b3f63; color: #fff; }
+.practice-screen, .practice-screen > header, .camera-stage, .visit-screen, .visit-screen .self { background: #161714; }
+.practice-screen > header .icon, .camera-actions .secondary { background: #41413c; color: #fff; }
 .camera-feedback small, .camera-count span { color: #d2dbef; }
-.camera-fit { background: #15233de6; border-color: #8196ba; }
+.camera-fit { background: #242520ed; border-color: #8196ba; }
 .camera-actions .primary { background: #d4e2ff; color: #172d60; }
 .camera-actions .primary:disabled { background: #384963; color: #d5deef; }
 
@@ -209,7 +209,7 @@ input::placeholder, textarea::placeholder { color: var(--sub); }
   dialog[open]:not(.practice-screen) > header { position: sticky; top: -16px; z-index: 1; padding-block: 6px; background: var(--paper); border-bottom: 1px solid var(--line); }
 }
 @media (prefers-color-scheme: dark) {
-  :root { --feature: #233453; --headline: #e2eaff; --track: #536a92; color-scheme: dark; --ground: #101929; --paper: #18253b; --ink: #eff3ff; --sub: #bcc9de; --line: #41536d; --green: #a5bfff; --forest: #263d71; --mint: #293d63; --soft: #212f47; --field: #132037; --outline: #899bb6; }
+  :root { --feature: #30312c; --headline: #faf6ee; --track: #62635b; color-scheme: dark; --ground: #222320; --paper: #282925; --ink: #f3f0e8; --sub: #c3c1b7; --line: #494a43; --green: #b5c4ff; --forest: #34352f; --mint: #3b3c36; --soft: #33342e; --field: #232420; --outline: #908f86; }
   .primary, .bright, .connect-auth .auth-form .primary { background: var(--green); color: #132548; }
   .bright:hover, .primary:hover:not(:disabled) { background: #c4d4ff; }
   .connect-auth .auth-form .primary svg { color: #132548; }
@@ -230,3 +230,27 @@ input::placeholder, textarea::placeholder { color: var(--sub); }
   .practice-screen button:focus-visible, :focus-visible { outline-color: #a5bfff; }
   dialog::backdrop { background: #091526aa; }
 }
+
+.shell .mobile.bar,.shell .bottom-tabs{background:var(--ground)}
+.workspace{padding-inline:22px}
+.workspace .page-title h1{font-size:2rem;letter-spacing:-.035em}
+.care-feature{display:flex;flex-direction:column-reverse;align-items:stretch;gap:0;background:transparent;overflow:visible;border-radius:0}
+.care-feature img{width:100%;height:150px;min-height:0;border-radius:4px;object-fit:cover;object-position:50% 8%}
+.care-feature-copy{padding:19px 0 22px;width:100%;border-bottom:1px solid var(--line)}
+.care-feature h2{font:500 1.68rem/1.15 Lora,Georgia,serif;max-width:none}
+.care-feature p{font-size:1rem;line-height:1.45;max-width:40ch;margin:9px 0 14px}
+.care-feature .bright{padding:11px 16px;font-size:.96rem;gap:12px}
+.care-home .panel,.clinic-home .panel{background:transparent;border:0;border-radius:0;border-bottom:1px solid var(--line);padding:8px 0 17px}
+.care-home .section-head h2,.clinic-home .section-head h2{font-size:1.15rem}
+.clinic-summary{border-radius:4px}
+.profile-card,.profile-list{border-radius:5px}
+.bottom-tabs button[aria-current] svg{background:transparent}
+
+@media (min-width: 771px) {
+  .care-feature {display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:32px;border-bottom:1px solid var(--line);padding-bottom:24px}
+  .care-feature img {height:clamp(200px,21vw,305px);object-position:center 28%}
+  .care-feature-copy {border:0;padding:24px 0}
+  .workspace {padding-inline:clamp(26px,3vw,50px)}
+}
+.connect-cover {background:var(--ground);color:var(--ink)}
+.connect-cover .brand,.cover-body p {color:var(--headline)}
