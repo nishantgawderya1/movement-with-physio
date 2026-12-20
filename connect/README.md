@@ -1,6 +1,6 @@
-# Movement Connect
+# Revive
 
-[Movement Connect](https://movement-connect-care.vercel.app/) serves a physiotherapist and their enrolled patients on the web and in the signed Android app. Patients can request appointments, join confirmed video visits, message their therapist, and save an assigned exercise using camera tracking or manual entry. The [account and care guide](../docs/TWO-PHONES.md) explains both roles.
+[Revive](https://movement-connect-care.vercel.app/) serves a physiotherapist and their enrolled patients on the web and in the signed Android app. Patients can request appointments, join confirmed video visits, message their therapist, and save an assigned exercise using camera tracking or manual entry. The [account and care guide](../docs/TWO-PHONES.md) explains both roles.
 
 ## Run locally
 
@@ -18,7 +18,7 @@ Open the local address printed in the terminal. The server binds to loopback and
 
 New patients can share their concern, main body area, affected side, current pain, age, relevant medical history and goals on activation or later from Home. The assigned therapist and therapists with a confirmed or completed visit can open the latest intake from the patient's profile.
 
-During a confirmed video visit, the therapist can open **Consultation questions** beside the live video. The server selects the interview from the main body area. The first saved answer preserves the intake and questionnaire used for this visit. The treating therapist can revisit the answers in **Patients** after the call. Completing the visit can open that patient's exercise plan, where the therapist selects a movement, daily repetition target and instructions. The patient receives the plan after the therapist sends it.
+When both participants first join a confirmed video visit for a selected body area, a compact question panel opens over the therapist’s video. The therapist can hide it. The same patient and area retain one initial interview across clinicians. Follow-ups have no panel. Selecting another area makes its first attended video visit eligible. A legacy visit with no identifiable area does not consume a new area’s interview. The first saved answer preserves the intake and questionnaire used for this visit. The treating therapist can revisit the answers in **Patients** after the call. Completing the visit can open that patient's exercise plan, where the therapist selects a movement, daily repetition target and instructions. The patient receives the plan after the therapist sends it.
 
 The starter interview collects patient-reported information for clinician review. The bank is in `server/consultation.mjs`. Have the practice's clinical lead review the wording, choices and suitability for remote use before collecting real clinical histories.
 
@@ -73,6 +73,8 @@ The [December presentation checkpoint](../docs/WEB-CHECKPOINT.md) records the or
 
 ### Google sign-in
 
-Create a Web application client in Google Auth Platform and register the HTTPS origin of each production hostname, including the one compiled into the APK. Configure the consent screen and test audience as appropriate. Set the public client ID as GOOGLE_WEB_CLIENT_ID in Vercel Production and redeploy. Both platforms use the browser-based Google Identity Services flow. The Android release opens the system browser and returns verification through a one-time confirmation code.
+Create a Web application client in Google Auth Platform and register the HTTPS origin of each production hostname, including the one compiled into the APK. Configure the consent screen and test audience as appropriate. Set the public client ID as GOOGLE_WEB_CLIENT_ID in Vercel Production and redeploy. The web sign-in button completes the flow in the existing Revive page. Android 1.7 uses Credential Manager. Register an Android OAuth client for com.mwp.connect with the release certificate SHA-1, and set its public ID as GOOGLE_ANDROID_CLIENT_ID in the same project. Version 1.6 retains its browser handoff until the user updates.
 
 Existing users sign in with their username, open Profile and choose Link Google account. Invited users can use Google at activation. Their invitation determines their role. The provider subject attaches to the existing account ID and the care records stay with that account.
+
+For an Android release, verify the signature and package of the final APK and copy it to the staged deployment's public/downloads directory with a versioned filename. The hosted APK uses the same account database as the browser. See the [movement datasets and therapist video references](../docs/REVIVE-MOVEMENT-RESOURCES.md) for third-party resources.

@@ -6,6 +6,7 @@ import { Visit } from '../../studio/src/appointments.jsx'
 
 export { Messages, Profile } from '../../studio/src/home.jsx'
 import { ProfilePage as Settings } from '../../studio/src/home.jsx'
+import { recoverySummary } from '../../studio/src/recovery.mjs'
 import { GoogleAccess } from './google.jsx'
 export function ProfilePage(props) {
   const {data} = useStudio()
@@ -92,7 +93,8 @@ export function TherapistHome() {
     <section className="clinic-summary" aria-label="Practice overview">
       {[[CalendarDays, requests, 'Visit requests', () => setFilter('Requested')],
         [Check, visits.length - requests, 'Confirmed visits', () => setFilter('Confirmed')],
-        [UsersRound, data.contacts.length, 'My patients', () => go('Patients')]].map(([Icon,count,label,act]) =>
+        [UsersRound, data.contacts.length, 'My patients', () => go('Patients')],
+        [MessageCircle, data.messages.filter(m => m.author !== data.user.id && m.id > (data.readThrough?.[m.author] || 0)).length, 'Unread messages', () => go('Messages')]].map(([Icon,count,label,act]) =>
         <button key={label} onClick={act}><Icon aria-hidden="true"/><strong>{count}</strong><span>{label}</span></button>)}
     </section>
     <div className="care-columns clinic-columns">
@@ -106,7 +108,9 @@ export function TherapistHome() {
       </section>
       <div className="stack"><section className="panel">
         <div className="section-head"><h2>Patient roster</h2><button className="link" onClick={() => open('invite')}>Invite patient</button></div>
-        {data.contacts.slice(0,5).map(c => <button className="care-person" key={c.id} onClick={() => patientFile(c.id)}><Avatar name={c.name}/><span><strong>{c.name}</strong><small>{data.plans.filter(p => p.active && p.patient === c.id).length} active exercises</small></span><ArrowRight/></button>)}
+        {data.contacts.slice(0,5).map(c => {
+          const progress = recoverySummary(data,c.id)
+          return <button className="care-person" key={c.id} onClick={() => patientFile(c.id)}><Avatar name={c.name}/><span><strong>{c.name}</strong><small>{progress.due ? Math.round(100*progress.achieved/progress.due)+'% of daily targets met · 7 days' : 'No current exercise plan'}</small></span><ArrowRight/></button>})}
         {!data.contacts.length && <p>Your roster fills as patients accept their invitations.</p>}
         {data.contacts.length > 5 && <button className="link" onClick={() => go('Patients')}>View all patients</button>}
       </section>

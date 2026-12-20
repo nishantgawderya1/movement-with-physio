@@ -94,6 +94,7 @@ export function Auth({ authenticate, notice, invitationCode }) {
           </p>
           {activating && <p>Patients get a code from their therapist. New therapists get a colleague invitation from the lead therapist.</p>}
           {info && <p role="alert">{info}</p>}
+          {!activating && <GoogleAccess mode="login" done={authenticate}/>}
           <Form
             key={activating ? 'activate' : 'login'}
             submit={submit}
@@ -136,6 +137,7 @@ export function Auth({ authenticate, notice, invitationCode }) {
                 <small>Patients can find therapists by city. For therapist accounts, entering a city lists your name and practice area there.</small>
               </>
             )}
+            {activating && <GoogleAccess mode="activate" done={authenticate}/>}
             <div>
               <label>
                 Username
@@ -182,7 +184,6 @@ export function Auth({ authenticate, notice, invitationCode }) {
               </div>
             </div>
           </Form>
-          <GoogleAccess key={String(activating)} mode={activating ? "activate" : "login"} done={authenticate}/>
           <div className="auth-switch">
             {activating ? 'Already activated?' : 'Have an invitation?'}
             <button className="link" disabled={busy} onClick={() => change(!activating)}>

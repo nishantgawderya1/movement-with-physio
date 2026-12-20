@@ -278,6 +278,12 @@ export function Profile({ focusCity = false }) {
         {__CONNECTED_RELEASE__ && <>
           <label>City<input name="city" ref={cityInput} maxLength="64" defaultValue={data.user.city} autoComplete="address-level2"/></label>
           <label>Area or neighbourhood<input name="area" maxLength="64" defaultValue={data.user.area}/></label>
+          {!patient && <fieldset className="intake-group"><legend>Professional details</legend>
+            <label>Qualification<input name="qualification" maxLength={80} defaultValue={data.user.qualification} placeholder="e.g. Bachelor of Physiotherapy"/></label>
+            <label>Practice specialty<input name="specialty" maxLength={64} defaultValue={data.user.specialty}/></label>
+            <label>Years of practice<input name="experience" type="number" min={0} max={80} step={1} defaultValue={data.user.experience ?? ''}/></label>
+            <label>Registration number (private, optional)<input name="registration" maxLength={64} defaultValue={data.user.registration}/></label>
+          </fieldset>}
           {!patient && <small>Adding your city lists your name and practice area for other members in that city. Clear the city to hide your listing.</small>}
         </>}
         {patient && (
@@ -295,6 +301,7 @@ export function Messages({ initialText = '', chatPeer, back }) {
   const { data, patient, setPeer, save, go, open } = useStudio()
   const peer = chatPeer
   const [text, write] = useState(initialText)
+  const actions = useRef(null)
   const history = useRef()
   const follow = useRef(true)
   const [pending, setPending] = useState(null)
@@ -380,6 +387,20 @@ export function Messages({ initialText = '', chatPeer, back }) {
           {back && <button className="secondary small" onClick={back} aria-label="Back to conversations">← Inbox</button>}
           <Avatar name={peer.name} />
           <div><h2>{peer.name}</h2><small>{peer.role === 'therapist' ? 'Physiotherapist' : 'Patient'}</small></div>
+          {__CONNECTED_RELEASE__ && !patient && <details className="chat-actions" ref={actions}>
+            <summary>Care tools</summary><div>
+              {data.contacts.some(c=>c.id===peer.id) && <button type="button" onClick={()=>{
+                actions.current.open = false
+                open('assign', {...peer, shareInChat:true})
+              }}>Assign an exercise</button>}
+              <small>Quick replies</small>
+              {['How did your last practice session feel?', 'What would you like to discuss at your next visit?'].map(reply=>
+                <button type="button" key={reply} onClick={()=>{
+                  write(draft => draft ? draft + ' ' + reply : reply)
+                  actions.current.open = false
+                  actions.current.closest('.thread').querySelector('[name=body]').focus()
+                }}>{reply}</button>)}
+            </div></details>}
           {back && patient && <button className="link" onClick={() => open('book', peer)}>Book visit</button>}
         </header>
         <div className="thread-body">
@@ -392,7 +413,9 @@ export function Messages({ initialText = '', chatPeer, back }) {
               <article key={m.id} className={m.author === data.user.id ? 'mine' : ''}>
                 {(!i || dayKey(m.at) !== dayKey(msgs[i - 1].at)) &&
                   <span className="message-date">{when(m.at, { day: 'numeric', month: 'short', year: 'numeric' })}</span>}
-                <div>{m.body}</div><small>{time(m.at)}</small>
+                <div>{m.plan && <strong className="shared-exercise"><ClipboardList size={16}/>Exercise plan</strong>}{m.body}
+                  {m.plan && patient && <button className="plan-in-chat" onClick={() => go('Exercises')}>View my plan <ChevronRight size={14}/></button>}
+                </div><small>{time(m.at)}</small>
               </article>
             ))}
             {!msgs.length && !pending && <Empty>Send the first message to {peer.name}.</Empty>}

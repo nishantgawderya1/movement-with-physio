@@ -1,6 +1,6 @@
 // Each request runs against one authenticated JSON snapshot. The storage
 // layer must retry this whole operation on a revision conflict before replying.
-import { regions, interviewFor, validateIntake } from './consultation.mjs'
+import { consultationVisits, regionForVisit, regions, interviewFor, validateIntake } from './consultation.mjs'
 import {
   issuePatientInvitation,
   pendingInvitations,
@@ -93,7 +93,7 @@ function fields(row, keys) {
 }
 
 const participant = (m, id) => m.author === id || m.recipient === id || m.patient === id || m.therapist === id
-const publicMessage = m => fields(m, 'id patient therapist recipient author body at')
+const publicMessage = m => fields(m, 'id patient therapist recipient author body at plan')
 const chatLink = (db, a, b) => (db.chatLinks ?? []).some(([x,y]) => (x === a && y === b) || (x === b && y === a))
 function inboxAfter(db, actor, after) {
   requireThat(Number.isSafeInteger(after) && after >= 0, 'Invalid message cursor.')
@@ -116,10 +116,13 @@ function snapshot(db, user, now) {
     )
     .map((u) => fields(u, patient ? 'id role name specialty' : 'id role name specialty goal'))
   const visits = careBookings(db)
+  const initialVisits = consultationVisits(visits, db.users)
   const bookings = visits
     .filter(mine)
     .map((b) => ({
       ...fields(b, 'id patient therapist start kind status reason address summary'),
+      ...(b.kind === 'video' && (patient || contacts.some(c => c.id === b.patient)) &&
+        {initialConsultation: initialVisits.has(b.id), careRegion:regionForVisit(b,db.users)}),
       partner:
         fields(db.users.find((u) => u.id === b[peer] && u.role === peer) ?? {}, 'name').name ?? '',
     }))
@@ -156,7 +159,7 @@ function snapshot(db, user, now) {
     : []
   return {
     ...(patient ? {} : { pendingInvitations: pendingInvitations(db, user.id, now) }),
-    user: fields(user, 'id name role specialty email goal city area appearance'),
+    user: fields(user, 'id name role specialty qualification experience registration email goal city area appearance'),
     ...(patient && { hasIntake: Boolean(user.intake) }),
     contacts,
     chatContacts: [...contacts, ...db.users.filter(u => chatLink(db, user.id, u.id) && !contacts.some(c => c.id === u.id)).map(u => fields(u, 'id role name specialty city area'))],
@@ -249,6 +252,7 @@ function book(db, user, body, now) {
   const visit = {
     id: nextId(db.bookings),
     requestedBy: user.id,
+    ...(kind === 'video' && user.intake?.region && {careRegion:user.intake.region}),
     patient: user.id,
     therapist,
     start,
@@ -274,6 +278,7 @@ function assign(db, therapist, body, now) {
     exercise,
     reps,
     instructions: text(body.instructions, 300, true),
+    ...(body.shareInChat === true && {sharedInChat: true}),
   }
   const receipt = receiptFor(therapist, body.requestId)
   if (alreadySaved(db.plans, receipt, prescription)) return
@@ -282,7 +287,13 @@ function assign(db, therapist, body, now) {
   const plans = db.plans.map((p) =>
     pair(p, patient, therapist) && p.exercise === exercise && assigned(p) ? { ...p, active: 0 } : p,
   )
-  commit(db, { plans: [...plans, plan] })
+  const changes = {plans: [...plans, plan]}
+  if (prescription.sharedInChat) {
+    const movement = {curl:'Elbow curl', raise:'Shoulder raise', knee:'Seated knee extension'}[exercise]
+    changes.messages = [...db.messages, {id:nextId(db.messages), at:now, patient, therapist, author:therapist,
+      plan:plan.id, body:movement + ' · ' + reps + (reps === 1 ? ' rep daily' : ' reps daily')}]
+  }
+  commit(db, changes)
 }
 
 function saveResult(db, patient, body, now) {
@@ -459,7 +470,18 @@ export function handleCare(db, user, action, body = {}, sessionKey) {
       const name = text(body.name, 60)
       const goal = patient ? text(body.goal, 180, true) : ''
       const city = text(body.city ?? actor.city ?? '', 64, true), area = text(body.area ?? actor.area ?? '', 64, true)
-      const users = db.users.map((u) => (u === actor ? { ...u, name, goal, city, area } : u))
+      const practice = {}
+      if (!patient) {
+        for (const [key, limit] of [['specialty',64],['qualification',80],['registration',64]]) {
+          if (body[key] !== undefined) practice[key] = text(body[key],limit,true)
+        }
+        if (body.experience !== undefined) {
+          const years = body.experience === '' ? null : Number(body.experience)
+          requireThat(years === null || integer(years,0,80), 'Enter years of practice from 0 to 80.')
+          practice.experience = years
+        }
+      }
+      const users = db.users.map((u) => (u === actor ? { ...u, name, goal, city, area, ...practice } : u))
       commit(db, { users })
       break
     }
@@ -473,7 +495,11 @@ export function handleCare(db, user, action, body = {}, sessionKey) {
     case 'intakesave': {
       only('patient')
       const intake = validateIntake(body, actor.intake)
-      commit(db, { users: db.users.map(u => u.id === actor.id ? { ...u, intake } : u) })
+      const previous = actor.intake
+      const priorIntakes = {...actor.priorIntakes}
+      if (previous && previous.region !== intake.region) priorIntakes[previous.region] = previous
+      delete priorIntakes[intake.region]
+      commit(db, { users: db.users.map(u => u.id === actor.id ? { ...u, intake, priorIntakes } : u) })
       break
     }
     case 'interview':
@@ -481,8 +507,11 @@ export function handleCare(db, user, action, body = {}, sessionKey) {
       only('therapist')
       const b = visit()
       requireThat(b.kind === 'video' && b.status === 'confirmed', 'This video appointment must be confirmed.', 409)
+      requireThat(consultationVisits(careBookings(db),db.users).has(b.id), 'Questions are available on the first video visit for each selected body area.', 409)
       const person = db.users.find(u => u.id === b.patient)
-      const record = b.interview || interviewFor(person?.intake)
+      const region = regionForVisit(b, db.users)
+      const intake = person.intake?.region === region ? person.intake : person.priorIntakes?.[region]
+      const record = b.interview || interviewFor(intake, region)
       if (action === 'interview') return record
       requireThat(record.region === body.region && record.intakeRevision === body.intakeRevision,
         'The intake changed. Reload the questions before saving.', 409)
@@ -524,7 +553,11 @@ export function handleCare(db, user, action, body = {}, sessionKey) {
         409,
       )
       const summary = ['completed', 'reschedule requested'].includes(status) ? text(body.summary, 800) : ''
-      commit(db, { bookings: db.bookings.map((b) => (b === item ? { ...b, status, summary } : b)) })
+      const careRegion = item.kind === 'video' ? regionForVisit(item,db.users) : null
+      const updated = { ...item, status, summary, ...(careRegion && {careRegion}) }
+      if (status === 'completed' && item.kind === 'video' && item.initialConsultation === undefined && !item.interview)
+        updated.initialConsultation = false
+      commit(db, { bookings: db.bookings.map(b => b === item ? updated : b) })
       removeRoom(db, item.id)
       break
     }
@@ -582,7 +615,19 @@ export function handleCare(db, user, action, body = {}, sessionKey) {
         'Only confirmed video visits can be joined.',
         403,
       )
-      return roomAction(db, actor, sessionKey, body, now)
+      const result = roomAction(db, actor, sessionKey, body, now)
+      if (body.op === 'join' && result.key && item.initialConsultation === undefined) {
+        const members = db.rooms[item.id]?.members
+        if (members?.patient && members.therapist) {
+          const careRegion = regionForVisit(item,db.users) || null
+          const history = careBookings(db).filter(b => b.patient === item.patient && regionForVisit(b,db.users) === careRegion)
+          const held = consultationVisits(history,db.users,true)
+          const initialConsultation = Boolean(careRegion && (!held.size || held.has(item.id)))
+          commit(db, {bookings: db.bookings.map(b => b === item ? {...b, careRegion, initialConsultation} : b)})
+        }
+      }
+      if (!patient && body.op === 'poll' && result.ready) result.initialConsultation = Boolean(item.initialConsultation)
+      return result
     }
     default:
       requireThat(false, 'No such action.', 404)

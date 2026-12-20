@@ -2,6 +2,8 @@ package com.mwp.connect;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.os.Build;
@@ -63,19 +65,29 @@ public final class ConnectManager extends SimpleViewManager<ConnectManager.Porta
     private static final class SiteClient extends WebViewClient {
         private final AtomicBoolean persistOnNextState = new AtomicBoolean(false);
         @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-            if (request.isForMainFrame() && request.hasGesture() && SITE.matches(view.getUrl())
-                    && SITE.matches(request.getUrl().toString()) && "/google.html".equals(request.getUrl().getPath())) {
-                try {
-                    android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_VIEW, request.getUrl());
-                    intent.addCategory(android.content.Intent.CATEGORY_BROWSABLE);
-                    intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
-                    view.getContext().startActivity(intent);
-                } catch (android.content.ActivityNotFoundException ignored) {
-                    android.widget.Toast.makeText(view.getContext(), "Install a browser to sign in with Google.", android.widget.Toast.LENGTH_LONG).show();
+            if (request.isForMainFrame() && SITE.matches(view.getUrl()) && SITE.matches(request.getUrl().toString())
+                    && "/android/google".equals(request.getUrl().getPath())) {
+                Portal portal = (Portal) view;
+                if (!portal.disposed && !portal.failed && !portal.paused) {
+                    portal.googleSignIn.choose(view, portal.react.getCurrentActivity(),
+                            request.getUrl().getQueryParameter("client"), request.getUrl().getFragment());
                 }
                 return true;
             }
-            return !request.isForMainFrame() || !SITE.matches(request.getUrl().toString());
+            String destination = request.getUrl().toString();
+            if (request.isForMainFrame() && request.hasGesture() && SITE.matches(view.getUrl())
+                    && ("https://www.ouh.nhs.uk/physiotherapy/outpatients/videos/".equals(destination)
+                    || "https://commons.wikimedia.org/wiki/File:EJERCICIO_DE_CODMAN.ogv".equals(destination))) {
+                Activity activity = ((Portal) view).react.getCurrentActivity();
+                if (activity != null) {
+                    try { activity.startActivity(new Intent(Intent.ACTION_VIEW, request.getUrl())); }
+                    catch (ActivityNotFoundException ignored) {
+                        android.widget.Toast.makeText(activity, "No browser is available for this reference.", android.widget.Toast.LENGTH_SHORT).show();
+                    }
+                }
+                return true;
+            }
+            return !request.isForMainFrame() || !SITE.matches(destination);
         }
 
         @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
@@ -87,6 +99,10 @@ public final class ConnectManager extends SimpleViewManager<ConnectManager.Porta
                     // The login response has arrived. Persist its HttpOnly cookie before the workspace opens.
                     CookieManager.getInstance().flush();
                 }
+                if ("/api/logout".equals(path)) {
+                    Portal portal = (Portal) view;
+                    portal.post(() -> portal.googleSignIn.signedOut(portal.react.getCurrentActivity()));
+                }
                 return null;
             }
             return new WebResourceResponse("text/plain", "UTF-8", 403, "Blocked",
@@ -95,6 +111,7 @@ public final class ConnectManager extends SimpleViewManager<ConnectManager.Porta
 
         @Override public void onPageStarted(WebView view, String url, Bitmap favicon) {
             Portal portal = (Portal) view;
+            portal.googleSignIn.cancel();
             portal.cancelMediaRequest();
             if (!SITE.matches(url)) {
                 view.stopLoading();
@@ -130,6 +147,7 @@ public final class ConnectManager extends SimpleViewManager<ConnectManager.Porta
 
     static final class Portal extends WebView implements LifecycleEventListener {
         final ThemedReactContext react;
+        final GoogleSignIn googleSignIn = new GoogleSignIn();
         boolean disposed, rendererGone, failed, paused;
         PermissionRequest pending;
         boolean granted;
@@ -140,7 +158,7 @@ public final class ConnectManager extends SimpleViewManager<ConnectManager.Porta
             WebView.setWebContentsDebuggingEnabled(false);
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, false);
             WebSettings settings = getSettings();
-            settings.setUserAgentString(settings.getUserAgentString() + " MovementConnect/" + BuildConfig.VERSION_NAME + " GoogleBrowserHandoff");
+            settings.setUserAgentString(settings.getUserAgentString() + " MovementConnect/" + BuildConfig.VERSION_NAME + " ReviveCredentialManager");
             settings.setJavaScriptEnabled(true);
             settings.setDomStorageEnabled(true);
             settings.setAllowFileAccess(false);
@@ -250,6 +268,7 @@ public final class ConnectManager extends SimpleViewManager<ConnectManager.Porta
         void dispose() {
             if (disposed) return;
             disposed = true;
+            googleSignIn.cancel();
             react.removeLifecycleEventListener(this);
             CookieManager.getInstance().flush();
             cancelMediaRequest();

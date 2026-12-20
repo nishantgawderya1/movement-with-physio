@@ -156,6 +156,7 @@ function App() {
     }
     setData(state)
     if (__CONNECTED_RELEASE__ && newAccount && state.user.role === 'patient' && !state.hasIntake) open('intake')
+    if (__CONNECTED_RELEASE__ && newAccount && state.user.role === 'therapist') open('profile')
     inform('')
   }
   async function logout() {

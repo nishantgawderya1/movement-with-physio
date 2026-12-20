@@ -19,13 +19,15 @@ const initial = {
 export function Call({ item }) {
   const { close, data } = useStudio()
   const [active, setActive] = useState(false)
-  const [showQuestions, setQuestions] = useState(false)
+  const [questionsOpen, setQuestions] = useState(true)
   const [error, setError] = useState('')
   const [call, setCall] = useState(initial)
   const local = useRef(null)
   const remote = useRef(null)
   const link = useRef(null)
   const role = data.user.role
+  const eligible = role === 'therapist' && call.initialConsultation === true
+  const showQuestions = eligible && questionsOpen
 
   useEffect(() => {
     if (!active) return
@@ -51,6 +53,7 @@ export function Call({ item }) {
 
   function start() {
     setCall(initial)
+    setQuestions(true)
     setError('')
     setActive(true)
   }
@@ -112,7 +115,7 @@ export function Call({ item }) {
           </div>
           <div className="call-toolbar">
           <div className="visit-state">
-            {role === 'therapist' && <button className="secondary interview-toggle" aria-expanded={showQuestions}
+            {eligible && <button className="secondary interview-toggle" aria-expanded={showQuestions}
               onClick={() => setQuestions(shown => !shown)}>{showQuestions ? 'Hide questions' : 'Consultation questions'}</button>}
             <b role="status">{call.status}</b>
             {call.status === 'Connected' && call.path && <small>{call.path}</small>}

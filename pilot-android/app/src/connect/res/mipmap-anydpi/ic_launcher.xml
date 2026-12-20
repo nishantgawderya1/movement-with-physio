@@ -1,8 +1,6 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="48dp" android:height="48dp"
-    android:viewportWidth="80" android:viewportHeight="80">
-    <path android:fillColor="@color/movement_cobalt" android:pathData="M19,0 H61 Q80,0 80,19 V61 Q80,80 61,80 H19 Q0,80 0,61 V19 Q0,0 19,0 Z" />
-    <path android:fillColor="#FFFFFF" android:pathData="M36.5,12.9 a6.1,6.1 0,1 0,0,12.2 a6.1,6.1 0,1 0,0,-12.2 Z" />
-    <path android:fillColor="#FFFFFF" android:pathData="M9 36.5C23.4 36.5 39 30.9 49.5 22.6C55.1 18.2 59.9 13.3 64.4 8C64.1 17.1 58.8 25.1 50.4 32.4C43.7 38.1 38.3 45.8 34.5 53.2C29.8 62.2 23 66.5 12 68C20.4 61 24.7 53 28.4 43.3C19.8 43.7 13.3 41 9 36.5Z" />
-    <path android:fillColor="#FFFFFF" android:pathData="M36.2 55.3C39.8 46 45.2 40.9 51.5 39.8L56.8 39C60.7 38.4 63.1 40.2 63.2 44.1L63.6 67.3C59.3 65.4 56.7 61.9 55.8 56.4L54.6 48.9C48.4 49.9 42.4 52 36.2 55.3Z" />
-</vector>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/paper" />
+    <item android:left="7dp" android:top="7dp" android:right="7dp" android:bottom="7dp">
+        <bitmap android:src="@drawable/movement_mark" android:gravity="fill" android:filter="true" />
+    </item>
+</layer-list>

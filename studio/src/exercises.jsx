@@ -1,3 +1,4 @@
+import { Recovery } from './recovery'
 import { PatientBrief } from './consultation'
 import { useState, useEffect, useRef } from 'react'
 import {
@@ -19,7 +20,7 @@ import {
   MessageCircle,
 } from 'lucide-react'
 import { exercises, startMotion } from '/motion/index.js'
-import { Avatar, dayStart, dayKey, Empty, Form, fullDate, Modal, today, useStudio, when } from './common'
+import { Avatar, dayStart, dayKey, deviceApp, Empty, Form, fullDate, Modal, today, useStudio, when } from './common'
 import { InvitationList } from './invitations'
 
 const icons = { curl: BicepsFlexed, raise: PersonStanding, knee: Armchair }
@@ -32,7 +33,8 @@ export function sourceLabel(source) {
   return 'Unknown source'
 }
 export const completed = (plan, results) =>
-  results.some((r) => r.plan === plan.id && today(r.at) && r.reps >= plan.reps && r.source !== 'replay')
+  results.filter(r => r.plan === plan.id && today(r.at) && r.source !== 'replay')
+    .reduce((count,r) => count + r.reps, 0) >= plan.reps
 export function PlanList({ plans }) {
   const { open, patient, data } = useStudio()
   return (
@@ -105,12 +107,12 @@ export function Assignment({ peer }) {
   return (
     <Modal title="Assign exercise" close={close}>
       <Form
-        label="Send to patient"
+        label={peer.shareInChat ? "Assign and share in chat" : "Send to patient"}
         retryable={__CONNECTED_RELEASE__}
         submit={async (fields, requestId) => {
           await save(
             'assign',
-            { ...fields, patient: peer.id, reps: +fields.reps, requestId },
+            { ...fields, patient: peer.id, reps: +fields.reps, requestId, shareInChat: peer.shareInChat },
             'Exercise assigned to ' + peer.name,
           )
           close()
@@ -143,6 +145,11 @@ export function Assignment({ peer }) {
             placeholder="What should the patient focus on?"
           />
         </label>
+        {__CONNECTED_RELEASE__ && <details className="exercise-references"><summary>Therapist video references</summary>
+          <p>Review a demonstration before choosing what to prescribe.</p>
+          <a href="https://www.ouh.nhs.uk/physiotherapy/outpatients/videos/" target={deviceApp ? "_self" : "_blank"} rel="noreferrer">Oxford University Hospitals exercise videos</a>
+          <a href="https://commons.wikimedia.org/wiki/File:EJERCICIO_DE_CODMAN.ogv" target={deviceApp ? "_self" : "_blank"} rel="noreferrer">Shoulder pendulum animation · University of Cádiz</a>
+        </details>}
         <p className="muted">
           Assigning the same exercise again replaces its target. Previous results stay in the history.
         </p>
@@ -547,6 +554,7 @@ export function History({ results }) {
   )
 }
 export function Patients() {
+  const fileHeading = useRef(null)
   const { data, peer, setPeer, open, go } = useStudio()
   const [query, setQuery] = useState('')
   const roster = data.contacts.filter(c => c.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
@@ -583,7 +591,10 @@ export function Patients() {
               key={c.id}
               className="person"
               aria-pressed={peer.id === c.id}
-              onClick={() => setPeer(c.id)}
+              onClick={() => {
+                setPeer(c.id)
+                if (matchMedia('(max-width: 770px)').matches) fileHeading.current?.focus()
+              }}
             >
               <Avatar name={c.name} />
               {c.name}
@@ -595,13 +606,14 @@ export function Patients() {
       <div className="stack">
         <section className="panel">
           <div className="bar wrap">
-            <h2>{peer.name}</h2>
+            <h2 ref={fileHeading} tabIndex={-1}>{peer.name}</h2>
             <button className="link" onClick={() => go('Messages', { peerId: peer.id, text: '' })}>
               <MessageCircle />
               Message
             </button>
           </div>
           {peer.goal && <p>Goal · {peer.goal}</p>}
+          {__CONNECTED_RELEASE__ && <Recovery key={'recovery-'+peer.id} patient={peer.id} />}
           {__CONNECTED_RELEASE__ && <PatientBrief key={peer.id} patient={peer.id} />}
           <div className="bar wrap divided">
             <h3>Current plan</h3>

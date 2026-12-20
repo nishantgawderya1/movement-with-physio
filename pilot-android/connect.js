@@ -54,10 +54,10 @@ function Connection({ retry }) {
         <ScrollView style={[styles.overlay, surface]} contentContainerStyle={styles.content}>
           <View style={styles.message}>
             <Image accessible={false} resizeMode="contain" source={{ uri: 'movement_mark' }} style={styles.mark} />
-            <Text style={[styles.brand, ink]}>Movement Connect</Text>
+            <Text style={[styles.brand, ink]}>Revive</Text>
             {loading ? (
               <View style={styles.row}>
-                <ActivityIndicator color="#364fa2" />
+                <ActivityIndicator color="#006977" />
                 <Text style={[styles.body, ink]} accessibilityLiveRegion="polite">
                   Opening your workspace…
                 </Text>
@@ -103,7 +103,7 @@ const styles = StyleSheet.create({
   content: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 28 },
   message: { width: '100%', maxWidth: 420, alignItems: 'center' },
   mark: { width: 72, height: 72, marginBottom: 12 },
-  brand: { fontSize: 34, fontFamily: 'serif', color: '#E5EDFF', marginBottom: 26, textAlign: 'center' },
+  brand: { fontSize: 34, fontFamily: 'serif', color: '#D7EEF0', marginBottom: 26, textAlign: 'center' },
   row: { flexDirection: 'row', gap: 12, alignItems: 'center' },
   title: { fontSize: 26, fontFamily: 'serif', color: '#FFFFFF', marginBottom: 10, textAlign: 'center' },
   body: { fontSize: 17, lineHeight: 25, color: '#E0E9FF', textAlign: 'center', flexShrink: 1 },
@@ -112,13 +112,13 @@ const styles = StyleSheet.create({
     minWidth: 136,
     marginTop: 24,
     borderRadius: 12,
-    backgroundColor: '#E5EDFF',
+    backgroundColor: '#D7EEF0',
     alignItems: 'center',
     justifyContent: 'center',
     padding: 12,
   },
   pressed: { backgroundColor: '#C4D4FF' },
-  action: { color: '#233C76', fontSize: 17, fontWeight: '700' },
+  action: { color: '#004E58', fontSize: 17, fontWeight: '700' },
 })
 
 AppRegistry.registerComponent('MovementConnect', () => MovementConnect)

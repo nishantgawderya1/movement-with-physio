@@ -13,7 +13,7 @@ function setup() {
   const visit = { id:5, kind:'video', start:Date.now(), status:'confirmed', patient:1, therapist:2 }
   db.bookings.push(visit)
   function as(index) {
-    return (action, body = {}) => handleCare(db, db.users[index], action, body)
+    return (action, body = {}) => handleCare(db, db.users[index], action, body, String(index+1).repeat(64))
   }
   return { db, p:as(0), t:as(1), third:as(2) }
 }
@@ -42,6 +42,7 @@ test('clinical details stay out of routine responses and unrelated clinicians ca
   for(const action of ['intakeview','interview','answer']) {
     assert.throws(() => third(action, {id:5,patient:1}), denied(action === 'intakeview' ? 403 : 404))
   }
+  assert.equal(third('state').bookings.find(b=>b.id===6).careRegion,undefined)
   assert.throws(() => p('interview', {id:5}), denied(403))
   assert.ok(!JSON.stringify([p('state'),t('state'),third('state')]).includes(initial.history))
   assert.equal(p('intakeview').visits.length, 0)
@@ -49,7 +50,7 @@ test('clinical details stay out of routine responses and unrelated clinicians ca
 
 test('answers remain tied to the visit, detect conflicting edits and survive intake or status changes', () => {
   const {db,p,t,third} = setup()
-  assert.equal(t('interview',{id:5}).intake, null)
+  assert.throws(() => t('interview',{id:5}),denied(409))
   p('intakesave', initial)
   const select = {id:5, question:'activity', value:'Reaching overhead', previous:null, intakeRevision:1, region:'Shoulder'}
   assert.throws(() => t('answer', {...select, intakeRevision:0}), denied(409))
@@ -83,4 +84,51 @@ test('all supported regions have activity prompts, a general fallback and a clin
     assert.ok(questions.find(q => q.id === 'plan').options.includes('Review further before assigning'))
   }
   assert.equal(prompts.size, Object.keys(regions).length)
+})
+
+test('an attended video visit starts one interview per patient and area, across therapists', () => {
+  const {db,p,t,third} = setup()
+  p('intakesave',initial)
+  const add = (id, therapist, region, status='confirmed') => db.bookings.push({
+    id, therapist, patient:1, kind:'video', start:Date.now(), careRegion:region, status,
+  })
+  function attend(id, clinician) {
+    const {key} = p('room',{id,op:'join'})
+    assert.equal(clinician('room',{id,op:'join'}).key,key)
+    return clinician('room',{id,op:'poll',key,after:0}).initialConsultation
+  }
+  add(6,3,'Shoulder')
+  // Only the patient came to the earlier appointment.
+  const early = p('room',{id:5,op:'join'})
+  p('room',{id:5,op:'leave',key:early.key})
+  assert.equal(attend(6,third),true)
+  assert.equal(attend(5,t),false)
+  assert.equal(third('interview',{id:6}).region,'Shoulder')
+  assert.throws(()=>t('interview',{id:5}),denied(409))
+  p('intakesave',{...initial,region:'Knee',revision:1})
+  add(7,2,'Knee','cancelled')
+  add(11,3,'Knee')
+  third('status',{id:11,status:'completed',summary:'Appointment closed before joining'})
+  add(8,2,'Knee')
+  assert.equal(attend(8,t),true)
+  assert.equal(t('interview',{id:8}).region,'Knee')
+  add(9,3,'Knee')
+  assert.equal(attend(9,third),false)
+  p('intakesave',{...initial,revision:2})
+  add(10,2,'Shoulder')
+  assert.equal(attend(10,t),false)
+})
+
+test('a shared prescription and its conversation item survive a retry together', () => {
+  const {p,t,third} = setup()
+  const request = {patient:1, exercise:'raise', reps:4, instructions:'Demo', shareInChat:true,
+    requestId:'b3187522-70ab-40d9-adf1-8be0dac7f54c'}
+  t('assign',request)
+  t('assign',request)
+  const state = p('state')
+  assert.equal(state.plans.length,1)
+  assert.equal(state.messages.length,1)
+  assert.equal(state.messages[0].plan,state.plans[0].id)
+  assert.equal(state.messages[0].body,'Shoulder raise · 4 reps daily')
+  assert.equal(third('state').messages.length,0)
 })

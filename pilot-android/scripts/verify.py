@@ -83,7 +83,7 @@ def verify(file, connect=False):
         print("APK alignment passed")
         metadata = run(tools / ("aapt" + exe), "dump", "badging", file)
         package = "com.mwp.connect" if connect else "com.mwp.pilot"
-        label = "Movement Connect" if connect else "Movement Pilot"
+        label = "Revive" if connect else "Movement Pilot"
         for item in [f"package: name='{package}'", f"application-label:'{label}'",
                      "sdkVersion:'24'", "targetSdkVersion:'36'"]:
             check(item in metadata, "Unexpected APK metadata for " + item)

@@ -151,7 +151,10 @@ export function BookingForm({ selected }) {
 
 export function Visit({ item, featured = false }) {
   const { open, patient } = useStudio()
-  const [label, Icon] = types[item.kind]
+  const [kindLabel, Icon] = types[item.kind]
+  const label = item.kind === 'video' && typeof item.initialConsultation === 'boolean'
+    ? item.initialConsultation ? 'Initial consultation · ' + item.careRegion : item.careRegion ? 'Follow-up · ' + item.careRegion : 'Video visit'
+    : kindLabel
   const canCall = item.status === 'confirmed' && item.kind === 'video'
   return (
     <article className={featured ? 'feature' : 'visit'}>

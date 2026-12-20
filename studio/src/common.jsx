@@ -5,7 +5,7 @@ export function useStudio() {
   return useContext(Studio)
 }
 
-const deviceApp = __CONNECTED_RELEASE__ && /\bMovementConnect\/\d/.test(navigator.userAgent)
+export const deviceApp = __CONNECTED_RELEASE__ && /\bMovementConnect\/\d/.test(navigator.userAgent)
 const deviceHandleKey = 'movement.deviceSession'
 export function currentTicket() {
   return sessionStorage.getItem('ticket') || (deviceApp && localStorage.getItem(deviceHandleKey)) || null
@@ -52,6 +52,10 @@ export async function api(action, payload = {}, token = currentTicket()) {
 }
 
 export function Brand() {
+  if (__CONNECTED_RELEASE__) return <div className="brand revive-brand" aria-label="Revive">
+    <img className="revive-symbol" src="/revive-mark.png" alt="" width="42" height="42"/>
+    <img className="revive-wordmark" src="/revive-wordmark.png" alt="Revive" width="94" height="29"/>
+  </div>
   return (
     <div className="brand">
       <img src="/mark.svg" alt="" width="42" height="42" />
@@ -64,7 +68,7 @@ export function Brand() {
 export function SessionPending({ children }) {
   return (
     <div className="session-pending" role="status">
-      <div className="pending-mark" aria-hidden="true"><img src="/mark.svg" alt="" width="58" height="58" /></div>
+      <div className="pending-mark" aria-hidden="true"><img src={__CONNECTED_RELEASE__ ? "/revive-mark.png" : "/mark.svg"} alt="" width="58" height="58" /></div>
       <p>{children}</p>
     </div>
   )
@@ -161,8 +165,7 @@ export const zone = 'Asia/Kolkata'
 export const when = (t, opts = { day: 'numeric', month: 'short' }) =>
   new Date(t).toLocaleString('en-IN', { timeZone: zone, ...opts })
 export const dayKey = (t) => new Date(t + 19800000).toISOString().slice(0, 10)
-export const dayStart = (t = Date.now()) =>
-  Math.floor((t + 19800000) / 86400000) * 86400000 - 19800000
+export {dayStart} from './recovery.mjs'
 export const time = (t) => when(t, { hour: 'numeric', minute: '2-digit', hour12: true })
 export const longDate = (t) => when(t, { day: 'numeric', weekday: 'long', month: 'long' })
 export const fullDate = (t) =>

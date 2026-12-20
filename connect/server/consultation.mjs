@@ -1,3 +1,30 @@
+// Prefer the actual first visit over the planned order once both people have joined.
+export function regionForVisit(visit, patients) {
+  if (visit.careRegion || visit.interview?.region) return visit.careRegion || visit.interview.region
+  // Completed legacy visits without a recorded area cannot establish a previous knee/shoulder consultation.
+  if (visit.status === 'requested' || visit.status === 'confirmed')
+    return patients.find(user => user.id === visit.patient)?.intake?.region
+}
+
+export function consultationVisits(visits, patients, heldOnly = false) {
+  const first = new Map()
+  for (const visit of visits) {
+    if (visit.kind !== 'video') continue
+    const held = visit.initialConsultation === true || Boolean(visit.interview) || visit.status === 'completed'
+    if (!held && (heldOnly || !['confirmed', 'requested'].includes(visit.status))) continue
+    const rank = visit.initialConsultation ? 0 : held ? 1 : visit.status === 'confirmed' ? 2 : 3
+    const region = regionForVisit(visit, patients)
+    if (!region || visit.initialConsultation === false) continue
+    const key = visit.patient + '/' + region
+    const prior = first.get(key)
+    if (!prior || rank < prior.rank || (rank === prior.rank &&
+        (visit.start < prior.start || (visit.start === prior.start && visit.id < prior.id)))) {
+      first.set(key, {id: visit.id, start: visit.start, rank})
+    }
+  }
+  return new Set(Array.from(first.values(), visit => visit.id))
+}
+
 // Patient-reported activities. The clinician interprets the responses.
 export const regions = Object.freeze({
   Shoulder: ['Reaching overhead', 'Getting dressed', 'Lying on that side'],
@@ -39,14 +66,13 @@ const neutral = ['Other', 'None of these', 'Unsure or not discussed']
 function question(id, label, prompt, options) {
   return { id, label, prompt, options: [...options, ...neutral] }
 }
-export function interviewFor(intake) {
-  const region = intake?.region || 'Other or multiple areas'
+export function interviewFor(intake, region = intake?.region || 'Other or multiple areas') {
   const area = region === 'Other or multiple areas' ? 'the affected area' : 'your ' + region.toLowerCase()
   return {
-    version: 1, region, intake: intake ?? null, intakeRevision: intake?.revision ?? 0, answers: {},
+    version: 2, region, intake: intake ?? null, intakeRevision: intake?.revision ?? 0, answers: {},
     questions: [
-      question('onset', 'Onset', 'How did this problem begin?', ['Suddenly', 'Gradually', 'After a specific event']),
-      question('course', 'Change over time', 'How has it changed since it started?', ['Improving', 'About the same', 'Worsening', 'Varies']),
+      question('onset', 'Onset', 'How did the problem with ' + area + ' begin?', ['Suddenly', 'Gradually', 'After a specific event']),
+      question('course', 'Change over time', 'How has the difficulty with ' + area + ' changed since it started?', ['Improving', 'About the same', 'Worsening', 'Varies']),
       question('activity', 'Affected activity', 'Which activity is most affected by the problem with ' + area + '?', regions[region]),
       question('situation', 'When it occurs', settingPrompts[region], situations[region]),
       question('effect', 'Independence', 'How much help do you need with that activity?', ['Independent', 'Independent with changes', 'Help from another person', 'Unable at present']),

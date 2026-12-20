@@ -4,14 +4,14 @@ import { check, getSession, initialState, issue, signIn } from './auth.mjs'
 
 const keys = createRemoteJWKSet(new URL('https://www.googleapis.com/oauth2/v3/certs'))
 const hash = value => createHash('sha256').update(value).digest('hex')
-export async function verifyGoogle(token, clientId, resolver = keys) {
+export async function verifyGoogle(token, clientId, resolver = keys, androidClientId) {
   check(typeof token === 'string' && token.length <= 12000, 400, 'Choose a Google account.')
   try {
     const {payload} = await jwtVerify(token, resolver, {
       issuer: ['https://accounts.google.com', 'accounts.google.com'], audience: clientId,
       algorithms: ['RS256'], requiredClaims: ['sub', 'exp', 'iat', 'nonce'],
     })
-    if (typeof payload.sub !== 'string' || !payload.sub || (payload.azp && payload.azp !== clientId)) throw Error()
+    if (typeof payload.sub !== 'string' || !payload.sub || (payload.azp && payload.azp !== clientId && payload.azp !== androidClientId)) throw Error()
     return payload
   } catch {
     check(false, 401, 'Google could not verify this sign-in. Please try again.')
@@ -24,7 +24,9 @@ export async function google(runtime, action, body, token, ip, device) {
   if (action === 'googleconfig') return {enabled: Boolean(clientId)}
   check(clientId, 503, 'Google sign-in is not available yet.')
   check(await store.limit(hash('google:' + action + ':' + ip), 40, 600000), 429, 'Please try again later.')
-  const identity = action === 'googleverify' ? await verifyGoogle(body.credential, clientId, runtime.googleKeys) : null
+  const nativeFinish = (action === 'googlefinish' || action === 'googlelink') && typeof body.credential === 'string'
+  const identity = nativeFinish || action === 'googleverify'
+    ? await verifyGoogle(body.credential, clientId, runtime.googleKeys, env.GOOGLE_ANDROID_CLIENT_ID) : null
   return store.transact(initialState, async db => {
     const now = Date.now()
     db.googleRequests = (db.googleRequests || []).filter(r => r.expires > now)
@@ -34,10 +36,10 @@ export async function google(runtime, action, body, token, ip, device) {
       check(db.googleRequests.length < 2000, 429, 'Please try again later.')
       const nonce = randomBytes(24).toString('base64url'), verifier = randomBytes(32).toString('base64url')
       db.googleRequests.push({nonce, proof:hash(verifier), mode:body.mode, owner, expires:now + 600000})
-      return {value:{nonce,verifier},changed:true}
+      return {value:{nonce,verifier,clientId},changed:true}
     }
     const request = db.googleRequests.find(r => r.nonce === body.nonce)
-    check(request, 400, 'This sign-in expired. Start again in Movement Connect.')
+    check(request, 400, 'This sign-in expired. Start again in Revive.')
     if (action === 'googleoptions') return {value:{clientId, mode:request.mode},changed:false}
     if (action === 'googleverify') {
       check(identity.nonce === request.nonce && !request.subject, 403, 'Start a new Google sign-in.')
@@ -46,8 +48,14 @@ export async function google(runtime, action, body, token, ip, device) {
       return {value:{code},changed:true}
     }
     check(action === 'googlefinish' || action === 'googlelink', 404, 'Unknown sign-in action.')
-    check(request.proof === hash(String(body.verifier)) && request.code === hash(String(body.code).trim().toUpperCase()),
-      403, 'Check the confirmation code or start again.')
+    check(request.proof === hash(String(body.verifier)), 403, 'Start a new Google sign-in.')
+    if (nativeFinish) {
+      check(identity.nonce === request.nonce && !request.subject, 403, 'Start a new Google sign-in.')
+      request.subject = identity.sub
+    } else {
+      check(request.subject && request.code === hash(String(body.code).trim().toUpperCase()),
+        403, 'Check the confirmation code or start again.')
+    }
     const linked = db.auth.find(a => a.googleSub === request.subject)
     let value
     if (request.mode === 'link') {

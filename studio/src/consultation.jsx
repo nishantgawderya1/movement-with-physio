@@ -43,15 +43,17 @@ export function IntakePrompt() {
 export function PatientIntake() {
   const { close, save } = useStudio()
   const view = useVisitData('intakeview')
+  const [step, setStep] = useState(1)
   const intake = view.result?.intake || {}
   return <Modal title="Your consultation intake" close={close}>
-    {!view.result ? <LoadState view={view} /> : <Form label="Save intake" className="intake-form" submit={async fields => {
+    {!view.result ? <LoadState view={view} /> : <Form label={step === 1 ? "Continue" : "Save intake"} className="intake-form" submit={async fields => {
+      if (step === 1) { setStep(2); return }
       await save('intakesave', { ...fields, revision: intake.revision || 0, share: fields.share === 'on',
         pain: Number(fields.pain), age: fields.age === '' ? null : Number(fields.age) }, 'Consultation intake saved')
       close()
     }}>
-      <p>Describe your main concern in your own words. You can return to this form from Home.</p>
-      <fieldset className="intake-group"><legend>Your symptoms</legend>
+      <div className="intake-progress" aria-live="polite"><span>Step {step} of 2</span><progress value={step} max={2} aria-label="Intake progress"/></div>
+      <fieldset hidden={step !== 1} className="intake-group"><legend>Your symptoms</legend>
       <label>What brings you to physiotherapy?<textarea name="concern" required maxLength={600} defaultValue={intake.concern} /></label>
       <div className="intake-pair"><label>Main body area<select required name="region" defaultValue={intake.region || ''}>
         <option value="" disabled>Choose an area</option>
@@ -69,12 +71,13 @@ export function PatientIntake() {
         <label>Age in years (optional)<input type="number" name="age" inputMode="numeric" min="0" max="120" step="1" defaultValue={intake.age ?? ''} /></label>
       </div>
       </fieldset>
-      <fieldset className="intake-group"><legend>Background and goals</legend>
+      <fieldset hidden={step !== 2} className="intake-group"><legend>Background and goals</legend>
       <label>Relevant medical history (optional)<textarea name="history" maxLength={1000} placeholder="Previous injuries, operations or conditions you want to mention" defaultValue={intake.history} /></label>
       <label>What would you like to do more easily? (optional)<input name="goal" maxLength={300} defaultValue={intake.goal} /></label>
-      </fieldset>
-      <label className="intake-consent"><input type="checkbox" required name="share" />
+      <label className="intake-consent"><input type="checkbox" required={step === 2} name="share" />
         Share this intake with my assigned therapist and therapists who have confirmed or completed a visit with me.</label>
+      </fieldset>
+      {step === 2 && <button type="button" className="secondary" onClick={() => setStep(1)}>Back to symptoms</button>}
     </Form>}
   </Modal>
 }
@@ -127,7 +130,6 @@ export function VisitInterview({ visit }) {
   return <section className="interview-panel" aria-label="Consultation questions">
     <div className="interview-heading"><h3>{record.intake ? record.region : 'General'} interview</h3>
       <small aria-live="polite">{saving ? 'Saving…' : Object.keys(record.answers).length + ' of ' + record.questions.length + ' recorded'}</small></div>
-    <details className="call-intake"><summary>Patient’s intake</summary><IntakeDetails intake={record.intake}/></details>
     <div className="interview-steps">
       <label htmlFor="interview-question">Question</label><select id="interview-question" value={index} disabled={saving} onChange={e => { setIndex(Number(e.target.value)); setError('') }}>
         {record.questions.map((q,i) => <option key={q.id} value={i}>{i+1} · {q.label || q.prompt}</option>)}
@@ -142,5 +144,6 @@ export function VisitInterview({ visit }) {
     {q.id === 'plan' && <p>To prescribe after the visit, open this patient’s profile and choose Assign exercise.</p>}
     <div className="question-nav"><button className="secondary" disabled={saving || index === 0} onClick={() => setIndex(index-1)}>Previous</button>
       <button className="secondary" disabled={saving || index === record.questions.length-1} onClick={() => setIndex(index+1)}>Next question</button></div>
+    <details className="call-intake"><summary>Patient’s intake</summary><IntakeDetails intake={record.intake}/></details>
   </section>
 }

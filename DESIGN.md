@@ -1,6 +1,6 @@
-# Movement Connect interface
+# Revive interface
 
-Patients use Movement Connect to meet a therapist and carry out an assigned plan at home. Therapists use it to review intake, conduct a consultation, prescribe exercises and respond to progress. The connected Android APK opens the same hosted interface as the browser. The offline Studio edition also includes clearly labeled rehearsal tools.
+Patients use Revive to meet a therapist and carry out an assigned plan at home. Therapists use it to review intake, conduct a consultation, prescribe exercises and respond to progress. The connected Android APK opens the same hosted interface as the browser. The offline Studio edition also includes clearly labeled rehearsal tools.
 
 ## Patient journey
 
@@ -19,13 +19,13 @@ The Home action follows the care state. A confirmed video visit in its joining w
 |---|---|
 | Start the day | Filter the visit queue to open requests or confirmed appointments. Use the patient count to open the roster. |
 | First consultation | Open the intake and use the body-part questions during the video visit. The therapist records the patient's responses and selects the exercises. |
-| Prescribing and follow-up | Search the patient roster, open an individual file, assign a plan or discuss a saved result. |
+| Prescribing and follow-up | Search the roster, open a patient file and review daily targets, logged repetitions, reported pain and completed visits. Assign from the file or share an exercise in the conversation. |
 | Messages | Use the unread counts and searchable conversation list. A laptop can display the list and selected thread together. Android Back returns from a thread to the list. |
 
 ## Visual and interaction choices
 
-- Keep the side-lunge Movement mark centered on the phone header. Its white figure on cobalt also appears in the Android launcher and browser favicon.
-- Use Lora for page titles and Nunito for instructions, controls and measurements. Everyone starts in Warm White. Profile → Settings → Appearance saves Warm White or Charcoal to the signed-in account across sessions and devices. On phones the home-practice photograph spans the content width above the main action. Dividers separate home sections. Cobalt marks actions and selection. Each visit status has a text label.
+- Use the supplied Revive folded-cross symbol and wordmark together in the portal header. Center the symbol within the adaptive Android launcher mask and use the symbol alone as the browser favicon.
+- Use Lora for page titles and Nunito for instructions, controls and measurements. Everyone starts in Warm White. Profile → Settings → Appearance saves Warm White or Charcoal to the signed-in account across sessions and devices. On phones the home-practice photograph spans the content width above the main action. Dividers separate home sections. Deep teal marks actions and selection. Each visit status has a text label.
 - Use Home, Exercises (Patients for therapists), Visits, Messages and Profile on phones. Profile opens directly and contains account details, location, role-specific shortcuts and sign-out. Tablets use a navigation rail and wider screens use a sidebar. Keep touch controls easy to reach with one hand and preserve visible keyboard focus, text scaling and the saved appearance.
 - Show the consent and camera controls before recording a practice result. Label camera and manual sessions at review. Charts and exercise counts use saved data.
 - The sign-in and patient home photograph depicts a fictional home-practice session. The app bundles the photograph, logo and fonts.

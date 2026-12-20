@@ -53,12 +53,12 @@ await build({
   entryPoints: ['server/handler.mjs'],
   outfile: join(api, '[action].js'),
 })
-for (const [source,destination] of [['google-browser.js','google.js'],['google.html','google.html']]) await cp(join(root,'client',source), join(site,destination))
+for (const [source,destination] of [['google-browser.js','google.js'],['google.html','google.html'],['google-button.html','google-button.html'],['google-g.png','google-g.png'],['revive-mark.png','revive-mark.png'],['revive-wordmark.png','revive-wordmark.png']]) await cp(join(root,'client',source), join(site,destination))
 const html = (await readFile(join(studio, 'public/index.html'), 'utf8')).replace(
   'Movement With Physios',
-  'Movement Connect',
+  'Revive',
 )
-await writeFile(join(site, 'index.html'), html)
+await writeFile(join(site, 'index.html'), html.replace('/mark.svg','/revive-mark.png'))
 await cp(join(root, 'client/therapy.webp'), join(site, 'therapy.webp'))
 for (const name of [
   'therapy.png',

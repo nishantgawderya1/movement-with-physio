@@ -252,6 +252,7 @@ export function connect({ id, role, ticket, api, local, remote, report, failed }
       if (state.ended) return fail(ended)
       if (state.ready && !peerReady) {
         peerReady = true
+        if (role === 'therapist') report({initialConsultation: state.initialConsultation === true})
         showConnecting()
       }
       if (state.ready && pc.connectionState !== 'connected') limitConnectionTime()

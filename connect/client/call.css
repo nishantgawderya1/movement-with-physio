@@ -9,7 +9,7 @@
   min-width: 0;
   display: grid;
 }
-.visit-layout.with-questions { grid-template-columns: minmax(0,1fr) clamp(310px,31vw,450px); }
+.visit-layout.with-questions { position: relative; grid-template-columns: minmax(0,1fr); }
 .visit-screen {
   overflow: hidden;
   position: relative;
@@ -35,6 +35,7 @@
 .visit-controls { display: flex; gap: 8px; justify-content: center; }
 .visit-controls button { min-height: 46px; padding: 6px 12px; gap: 6px; }
 .visit-call .interview-panel {
+  position: absolute; inset: 0 0 0 auto; width: 29%; z-index: 1;
   min-height: 0; overflow: auto; overscroll-behavior: contain; background: var(--paper);
   color: var(--ink); padding: 16px clamp(14px,2vw,28px); scrollbar-gutter: stable;
 }
@@ -51,7 +52,8 @@
 .visit-options label input { margin: 0; }
 .question-nav { display: flex; justify-content: space-between; gap: 8px; }
 @media (max-width: 700px) and (orientation: portrait) {
-  .visit-layout.with-questions { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) minmax(0, 53%); }
+  .visit-call .interview-panel { inset: auto 0 0; width: 100%; height: 29%; border-top: 2px solid var(--green); padding: 10px 16px 16px; }
+  .with-questions .visit-screen .inset { inset: 10px 10px auto auto; }
 }
 @media (max-width: 700px), (orientation: landscape) and (max-height: 500px) {
   dialog.practice-screen:has(> .visit-call) {
@@ -81,6 +83,12 @@
   }
   .visit-controls svg { width: 18px; height: 18px; }
 }
+@media (min-width: 701px), (orientation: landscape) {
+  .with-questions .visit-screen .inset { inset: auto auto 12px 12px; }
+  .visit-call .interview-panel { border-left: 2px solid var(--green); }
+}
 @media (orientation: landscape) and (max-height: 500px) {
-  .visit-layout.with-questions { grid-template-columns: minmax(0, 1fr) minmax(230px, 42%); }
+  .visit-call .interview-panel { padding: 8px; }
+  .interview-steps, .question-nav { flex-wrap: wrap; }
+  .question-nav button { flex: 1; min-width: 0; }
 }
