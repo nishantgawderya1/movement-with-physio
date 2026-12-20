@@ -156,7 +156,7 @@ function snapshot(db, user, now) {
     : []
   return {
     ...(patient ? {} : { pendingInvitations: pendingInvitations(db, user.id, now) }),
-    user: fields(user, 'id name role specialty email goal city area'),
+    user: fields(user, 'id name role specialty email goal city area appearance'),
     ...(patient && { hasIntake: Boolean(user.intake) }),
     contacts,
     chatContacts: [...contacts, ...db.users.filter(u => chatLink(db, user.id, u.id) && !contacts.some(c => c.id === u.id)).map(u => fields(u, 'id role name specialty city area'))],
@@ -450,6 +450,11 @@ export function handleCare(db, user, action, body = {}, sessionKey) {
   switch (action) {
     case 'state':
       break
+    case 'appearance': {
+      requireThat(['warm', 'charcoal'].includes(body.appearance), 'Choose a supported appearance.')
+      commit(db, {users: db.users.map(u => u === actor ? {...u, appearance: body.appearance} : u)})
+      break
+    }
     case 'profile': {
       const name = text(body.name, 60)
       const goal = patient ? text(body.goal, 180, true) : ''

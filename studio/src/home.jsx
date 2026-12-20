@@ -207,7 +207,16 @@ export function TherapistHome() {
 }
 
 export function ProfilePage({ logout }) {
-  const { data, patient, open, go } = useStudio()
+  const { data, patient, open, go, save } = useStudio()
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  async function changeAppearance(appearance) {
+    setSaving(true)
+    setError('')
+    try { await save('appearance', {appearance}) }
+    catch (e) { setError(e.message) }
+    finally { setSaving(false) }
+  }
   const { user } = data
   const location = [user.area, user.city].filter(Boolean).join(', ')
   const account = [[UserRound, 'Personal details', patient ? 'Name and movement goal' : 'Name and account details', () => open('profile')]]
@@ -228,6 +237,13 @@ export function ProfilePage({ logout }) {
           <Icon aria-hidden="true"/><span><strong>{label}</strong><small>{detail}</small></span><ChevronRight aria-hidden="true"/>
         </button>)}
       </div></section>)}
+    {__CONNECTED_RELEASE__ && <section className="profile-section"><h2>Settings</h2>
+      <label htmlFor="appearance">Appearance</label><select id="appearance" value={user.appearance || 'warm'} disabled={saving}
+        onChange={event => changeAppearance(event.target.value)}>
+        <option value="warm">Warm White</option><option value="charcoal">Charcoal</option>
+      </select>
+      {error && <p role="alert">{error}</p>}
+    </section>}
     <button className="profile-exit" onClick={logout}><LogOut aria-hidden="true"/>Sign out</button>
   </div>
 }

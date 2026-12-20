@@ -10,7 +10,6 @@ import {
   StyleSheet,
   Text,
   View,
-  useColorScheme,
   requireNativeComponent,
 } from 'react-native'
 
@@ -36,14 +35,13 @@ function Connection({ retry }) {
     return () => subscription.remove()
   }, [status])
 
-  const dark = useColorScheme() === 'dark'
-  const surface = {backgroundColor: dark ? '#222320' : '#faf8f4'}
-  const ink = {color: dark ? '#f3f0e8' : '#292822'}
+  const surface = {backgroundColor: '#faf8f4'}
+  const ink = {color: '#292822'}
   const loading = status === 'loading'
   const slow = status === 'slow'
   return (
     <View style={[styles.page, surface]}>
-      <StatusBar barStyle={dark ? 'light-content' : 'dark-content'} />
+      <StatusBar barStyle="dark-content" />
       {status !== 'failed' && (
         <Portal
           style={[styles.page, surface]}
@@ -59,7 +57,7 @@ function Connection({ retry }) {
             <Text style={[styles.brand, ink]}>Movement Connect</Text>
             {loading ? (
               <View style={styles.row}>
-                <ActivityIndicator color={dark ? '#b5c4ff' : '#364fa2'} />
+                <ActivityIndicator color="#364fa2" />
                 <Text style={[styles.body, ink]} accessibilityLiveRegion="polite">
                   Opening your workspace…
                 </Text>

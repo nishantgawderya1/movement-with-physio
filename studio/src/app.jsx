@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client'
-import { useEffect, useState, useRef } from 'react'
+import { useEffect, useLayoutEffect, useState, useRef } from 'react'
 import {
   House,
   CalendarDays,
@@ -97,6 +97,12 @@ function App() {
   }, [])
   const [data, setData] = useState(null),
     [loading, load] = useState(!!currentTicket())
+  const charcoal = data?.user.appearance === 'charcoal'
+  useLayoutEffect(() => {
+    if (!__CONNECTED_RELEASE__) return
+    document.documentElement.toggleAttribute('data-charcoal', charcoal)
+    document.querySelector('meta[name="theme-color"]').content = charcoal ? '#222320' : '#faf8f4'
+  }, [charcoal])
   const [restoreError, setRestoreError] = useState('')
   const [notice, inform] = useState(''),
     [offline, warn] = useState(''),

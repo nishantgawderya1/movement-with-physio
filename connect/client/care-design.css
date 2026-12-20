@@ -208,28 +208,26 @@ input::placeholder, textarea::placeholder { color: var(--sub); }
   dialog[open]:not(.practice-screen) { margin: auto auto 0; width: 100%; max-width: 100%; max-height: calc(var(--viewport-height) - 12px); border-radius: 18px 18px 0 0; padding: 16px 16px max(20px,env(safe-area-inset-bottom)); }
   dialog[open]:not(.practice-screen) > header { position: sticky; top: -16px; z-index: 1; padding-block: 6px; background: var(--paper); border-bottom: 1px solid var(--line); }
 }
-@media (prefers-color-scheme: dark) {
-  :root { --feature: #30312c; --headline: #faf6ee; --track: #62635b; color-scheme: dark; --ground: #222320; --paper: #282925; --ink: #f3f0e8; --sub: #c3c1b7; --line: #494a43; --green: #b5c4ff; --forest: #34352f; --mint: #3b3c36; --soft: #33342e; --field: #232420; --outline: #908f86; }
-  .primary, .bright, .connect-auth .auth-form .primary { background: var(--green); color: #132548; }
-  .bright:hover, .primary:hover:not(:disabled) { background: #c4d4ff; }
-  .connect-auth .auth-form .primary svg { color: #132548; }
-  .connect-auth input:not([type=checkbox]) { background: var(--field); color: var(--ink); border-color: var(--outline); }
-  .person[aria-pressed=true], .queue-filters button[aria-pressed=true] { background: var(--mint); }
-  .session-pending p, .intake-group legend { color: var(--ink); }
-  .session-pending, .auth-transition, .inbox-person, .switch, .readings { color: var(--ink); }
-  .thread .compose { background: var(--paper); }
-  .plot .current small { color: var(--green); }
-  .intake-details dt { color: var(--sub); }
-  .visit-screen span { color: var(--deep-ink); }
-  .practice-screen .camera-controls { color: #f3f7f4; }
-  .practice-screen > header, .practice-screen > header .icon, .camera-fit, .camera-actions .secondary { color: #fff; }
-  .times button[aria-pressed=true]:not(:disabled) { color: #132548; }
-  .danger { color: #ffaaa1; }
-  .switch button:hover, nav button:hover { background: var(--soft); }
-  .connect-auth .primary:hover:not(:disabled) { background: #c4d4ff; }
-  .practice-screen button:focus-visible, :focus-visible { outline-color: #a5bfff; }
-  dialog::backdrop { background: #091526aa; }
-}
+:root[data-charcoal] { --feature: #30312c; --headline: #faf6ee; --track: #62635b; color-scheme: dark; --ground: #222320; --paper: #282925; --ink: #f3f0e8; --sub: #c3c1b7; --line: #494a43; --green: #b5c4ff; --forest: #34352f; --mint: #3b3c36; --soft: #33342e; --field: #232420; --outline: #908f86; }
+:where([data-charcoal]) .primary, :where([data-charcoal]) .bright, :where([data-charcoal]) .connect-auth .auth-form .primary { background: var(--green); color: #132548; }
+:where([data-charcoal]) .bright:hover, :where([data-charcoal]) .primary:hover:not(:disabled) { background: #c4d4ff; }
+:where([data-charcoal]) .connect-auth .auth-form .primary svg { color: #132548; }
+:where([data-charcoal]) .connect-auth input:not([type=checkbox]) { background: var(--field); color: var(--ink); border-color: var(--outline); }
+:where([data-charcoal]) .person[aria-pressed=true], :where([data-charcoal]) .queue-filters button[aria-pressed=true] { background: var(--mint); }
+:where([data-charcoal]) .session-pending p, :where([data-charcoal]) .intake-group legend { color: var(--ink); }
+:where([data-charcoal]) .session-pending, :where([data-charcoal]) .auth-transition, :where([data-charcoal]) .inbox-person, :where([data-charcoal]) .switch, :where([data-charcoal]) .readings { color: var(--ink); }
+:where([data-charcoal]) .thread .compose { background: var(--paper); }
+:where([data-charcoal]) .plot .current small { color: var(--green); }
+:where([data-charcoal]) .intake-details dt { color: var(--sub); }
+:where([data-charcoal]) .visit-screen span { color: var(--deep-ink); }
+:where([data-charcoal]) .practice-screen .camera-controls { color: #f3f7f4; }
+:where([data-charcoal]) .practice-screen > header, :where([data-charcoal]) .practice-screen > header .icon, :where([data-charcoal]) .camera-fit, :where([data-charcoal]) .camera-actions .secondary { color: #fff; }
+:where([data-charcoal]) .times button[aria-pressed=true]:not(:disabled) { color: #132548; }
+:where([data-charcoal]) .danger { color: #ffaaa1; }
+:where([data-charcoal]) .switch button:hover, :where([data-charcoal]) nav button:hover { background: var(--soft); }
+:where([data-charcoal]) .connect-auth .primary:hover:not(:disabled) { background: #c4d4ff; }
+:where([data-charcoal]) .practice-screen button:focus-visible, :where([data-charcoal]) :focus-visible { outline-color: #a5bfff; }
+:where([data-charcoal]) dialog::backdrop { background: #091526aa; }
 
 .shell .mobile.bar,.shell .bottom-tabs{background:var(--ground)}
 .workspace{padding-inline:22px}

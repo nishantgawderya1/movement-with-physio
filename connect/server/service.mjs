@@ -79,7 +79,7 @@ export async function execute({ store, secret, expires, env }, action, body, tok
     const paired =
       user.role === 'therapist' || db.auth.some((a) => a.id === (user.therapistId ?? 2))
     check(
-      ['state', 'profile', 'intakeview', 'intakesave'].includes(action) || paired,
+      ['state', 'profile', 'appearance', 'intakeview', 'intakesave'].includes(action) || paired,
       409,
       'Your therapist needs to activate their account first.',
     )
