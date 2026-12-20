@@ -1,6 +1,7 @@
 .visit-call {
   display: grid;
-  grid-template-rows: minmax(0,1fr) auto;
+  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+  min-width: 0;
   min-height: 0;
 }
 .visit-layout {
@@ -52,15 +53,34 @@
 @media (max-width: 700px) and (orientation: portrait) {
   .visit-layout.with-questions { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) minmax(0, 53%); }
 }
-@media (max-width: 700px) {
-  .visit-controls { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 5px; }
-  .visit-controls button { display: flex; flex-direction: column; font-size: .78rem; line-height: 1.15; padding: 6px 2px; gap: 2px; }
+@media (max-width: 700px), (orientation: landscape) and (max-height: 500px) {
+  dialog.practice-screen:has(> .visit-call) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  dialog:has(> .visit-call) > header h2 {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .visit-state { gap: 4px 8px; font-size: .83rem; overflow-wrap: anywhere; }
+  .visit-controls {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 5px;
+    max-width: 36rem;
+    margin-inline: auto;
+  }
+  .visit-controls button {
+    min-width: 0;
+    min-height: 48px;
+    flex-direction: column;
+    padding: 5px 2px;
+    gap: 2px;
+    font-size: .82rem;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+  }
   .visit-controls svg { width: 18px; height: 18px; }
-  .visit-state { gap: 4px 8px; font-size: .83rem; }
 }
 @media (orientation: landscape) and (max-height: 500px) {
-  .call-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 4px; }
-  .visit-state { margin: 0; }
-  .visit-controls { flex: none; }
-  .visit-layout.with-questions { grid-template-columns: 1fr minmax(230px,42%); }
+  .visit-layout.with-questions { grid-template-columns: minmax(0, 1fr) minmax(230px, 42%); }
 }

@@ -152,6 +152,30 @@ const snapshot = async (page, name) => {
   if (process.env.CONNECT_QA_SHOTS)
     await page.screenshot({ path: process.env.CONNECT_QA_SHOTS + '/' + name + '.png' })
 }
+async function checkPhoneCallControls(page, role) {
+  const original = page.viewportSize()
+  const largeText = await page.addStyleTag({content: ':root {font-size: 150%}'})
+  try {
+    for (const [width, height] of [[320,568], [360,640], [568,320], [740,360], [844,390]]) {
+      await page.setViewportSize({width,height})
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+      const buttons = await page.locator('.visit-controls button').evaluateAll(buttons => buttons.map(button => {
+        const {x,y,width,height,right,bottom} = button.getBoundingClientRect()
+        const viewport = window.visualViewport
+        const hit = document.elementFromPoint(x + width / 2, y + height / 2)
+        return { label:button.innerText, fits: x >= 0 && y >= 0 && right <= viewport.width + 1 &&
+          bottom <= viewport.height + 1 && width >= 44 && height >= 44 && button.contains(hit) }
+      }))
+      assert.equal(buttons.length, 4)
+      for (const button of buttons) assert.ok(button.fits, role + ' ' + width + '×' + height + ' ' + button.label + ' must be visible and tappable')
+      if (width === 568 && process.env.CONNECT_QA_SHOTS) await page.screenshot({path:process.env.CONNECT_QA_SHOTS + '/' + role + '-landscape-call.png'})
+    }
+  } finally {
+    await largeText.evaluate(style => style.remove())
+    await page.setViewportSize(original)
+  }
+}
+
 async function desktopSnapshot(page, name) {
   if (!process.env.CONNECT_QA_SHOTS) return
   const phoneSize = page.viewportSize()
@@ -298,6 +322,7 @@ async function run() {
     const context = await browser.newContext({
       viewport: { width: 393, height: 852 },
       isMobile: true,
+      hasTouch: true,
     })
     const page = await context.newPage()
     pages.push(page)
@@ -452,6 +477,9 @@ async function run() {
   await interview.getByLabel('Question', {exact:true}).selectOption('2')
   await interview.getByRole('radio', {name:'Reaching overhead'}).check()
   await interview.getByText('1 of 7 recorded').waitFor()
+  await checkPhoneCallControls(p, 'patient')
+  await checkPhoneCallControls(t, 'therapist')
+  console.log('PASS phone call controls fit and accept taps in portrait and landscape with enlarged text')
   await t.setViewportSize({width:1365, height:768})
   const video = await t.locator('.visit-screen').boundingBox()
   const panel = await interview.boundingBox()
@@ -477,7 +505,10 @@ async function run() {
   assert.equal(await p.locator('video.remote').evaluate(v => v.muted), true)
   await click(p, 'Hear audio')
   assert.equal(await p.locator('video.remote').evaluate(v => v.muted), false)
-  await click(p, 'Leave')
+  await p.setViewportSize({width:568, height:320})
+  await p.getByRole('button', {name:'Leave', exact:true}).tap()
+  await p.getByRole('dialog').waitFor({state:'hidden'})
+  await p.setViewportSize({width:393, height:852})
   await t.locator('dialog [role=alert]').waitFor()
   await click(t, 'Close')
   if (process.env.CONNECT_QA_CALL_ONLY === '1') {
