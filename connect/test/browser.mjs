@@ -10,7 +10,7 @@ import { createClient } from '@libsql/client'
 import { createStore } from '../server/store.mjs'
 import { execute } from '../server/service.mjs'
 import { invitation } from '../server/auth.mjs'
-import { retryCommittedWrite, verifyCameraHandoff, verifyOtherVisits, verifyPlanAndProfile } from './browser-care.mjs'
+import { navigate, retryCommittedWrite, verifyCameraHandoff, verifyOtherVisits, verifyPlanAndProfile } from './browser-care.mjs'
 
 const { chromium } = createRequire(new URL('../../studio/package.json', import.meta.url))(
   'playwright',
@@ -105,10 +105,6 @@ const browser = await chromium.launch({
 const pages = []
 const btn = (page, name) => page.getByRole('button', { name, exact: true }).first()
 const click = (page, name) => btn(page, name).click()
-const menus = async (page, name) => {
-  await click(page, 'Menu')
-  await click(page, name)
-}
 const identifier = (role) => 'test_' + role
 const password = (role) => 'private-test-' + invitation(secret, role).slice(0, 9)
 async function bookVisit(patient, therapist) {
@@ -128,7 +124,7 @@ async function bookVisit(patient, therapist) {
   assert.ok(await slots.count(), 'Expected an available future slot for the test visit')
   await slots.first().click()
   await click(form, 'Request appointment')
-  await menus(therapist, 'Appointments')
+  await navigate(therapist, 'Appointments')
   const visits = [patient, therapist].map((page) =>
     page.locator('article.visit').filter({ hasText: reason }),
   )
@@ -189,7 +185,7 @@ async function verifyAdditionalPatient(patient, therapist, originalPlanNote) {
   const name = 'Rowan ' + randomBytes(3).toString('hex')
   const username = 'patient_' + randomBytes(6).toString('hex')
   const passphrase = randomBytes(18).toString('base64url')
-  await menus(therapist, 'Patients')
+  await navigate(therapist, 'Patients')
   await click(therapist, 'Invite patient')
   const invite = therapist.getByRole('dialog')
   await invite.getByLabel('Patient name or reference').fill(name)
@@ -234,26 +230,26 @@ async function verifyAdditionalPatient(patient, therapist, originalPlanNote) {
     await therapist.locator('textarea[name=instructions]').fill(secondPlanNote)
     await click(therapist, 'Send to patient')
     await second.getByText(secondPlanNote, { exact: true }).waitFor()
-    await menus(second, 'Exercises')
+    await navigate(second, 'Exercises')
     assert.equal(await second.getByText(originalPlanNote, { exact: true }).count(), 0)
-    await menus(patient, 'Exercises')
+    await navigate(patient, 'Exercises')
     await patient.getByText(originalPlanNote, { exact: true }).waitFor()
     assert.equal(await patient.getByText(secondPlanNote, { exact: true }).count(), 0)
-    await menus(second, 'Messages')
+    await navigate(second, 'Messages')
     await click(second, 'Mira')
     const message = 'Message from ' + name
     await second.getByPlaceholder('Write a message').fill(message)
     await click(second, 'Send')
-    await menus(therapist, 'Messages')
+    await navigate(therapist, 'Messages')
     const inboxSearch = therapist.getByRole('searchbox', { name: 'Search conversations' })
     await inboxSearch.fill(name)
     assert.equal(await btn(therapist, 'Priya').count(), 0)
     await click(therapist, name)
-    await therapist.getByText(message, { exact: true }).waitFor()
-    await menus(patient, 'Messages')
+    await therapist.getByRole('log').getByText(message, { exact: true }).waitFor()
+    await navigate(patient, 'Messages')
     assert.equal(await patient.getByText(message, { exact: true }).count(), 0)
     if (!hosted) {
-      await menus(therapist, 'Patients')
+      await navigate(therapist, 'Patients')
       await click(therapist, 'Priya')
       const history = therapist.locator('.history article').filter({ hasText: 'Camera ' + originalPlanNote })
       await click(history, 'Discuss this result')
@@ -264,14 +260,14 @@ async function verifyAdditionalPatient(patient, therapist, originalPlanNote) {
       assert.equal(await draft.inputValue(), '')
       assert.equal(await second.getByRole('log').getByText(/reviewed your shoulder raise/).count(), 0)
     }
-    await menus(second, 'Sign out')
+    await navigate(second, 'Sign out')
     console.log('PASS therapist invitation, independent patient plans and private conversations')
   } finally {
     await context.close()
   }
 }
 async function verifyNearbyTherapist(patient, lead) {
-  await menus(lead, 'Patients')
+  await navigate(lead, 'Patients')
   await click(lead, 'Invite therapist')
   const invite = lead.getByRole('dialog')
   await invite.getByLabel('Therapist name or reference').fill('Local colleague')
@@ -290,7 +286,7 @@ async function verifyNearbyTherapist(patient, lead) {
     await click(colleague, 'Activate invitation')
     assert.equal((await activation).status(), 200)
     await colleague.getByRole('heading', {name:'Hello, Local clinician', exact:true}).waitFor()
-    await menus(patient, 'Messages')
+    await navigate(patient, 'Messages')
     await click(patient, 'Edit city and area')
     await patient.getByLabel('City', {exact:true}).fill('Pune')
     const saving = patient.waitForResponse(r => r.url().endsWith('/api/profile'))
@@ -301,7 +297,7 @@ async function verifyNearbyTherapist(patient, lead) {
     await click(patient, 'Message Local clinician')
     await patient.getByLabel('Message', {exact:true}).fill('Checking my visit')
     await click(patient, 'Send')
-    await menus(colleague, 'Messages')
+    await navigate(colleague, 'Messages')
     await colleague.getByRole('button',{name:'Priya',exact:true}).locator('.unread-count').waitFor()
     await click(colleague, 'Priya')
     await colleague.getByRole('log').getByText('Checking my visit').waitFor()
@@ -312,7 +308,7 @@ async function verifyNearbyTherapist(patient, lead) {
     await booking.getByLabel('Request a video consultation now').check()
     await booking.getByLabel('Reason for visit').fill('Directory booking')
     await click(booking, 'Request appointment')
-    await menus(colleague, 'Appointments')
+    await navigate(colleague, 'Appointments')
     const visit = colleague.locator('article.visit').filter({hasText:'Directory booking'})
     await click(visit,'Confirm')
     await click(colleague.getByRole('dialog'),'Confirm appointment')
@@ -467,10 +463,22 @@ async function run() {
   await p.unroute('**/api/state')
   await click(p, 'Try again')
   await p.getByRole('heading', { name: 'Hello, Priya' }).waitFor()
-  await click(p, 'Menu')
-  await p.keyboard.press('Escape')
-  assert.ok(await btn(p, 'Menu').evaluate(el => el === document.activeElement))
-  console.log('PASS session recovery and keyboard menu dismissal')
+  for (const [role, page] of [['patient', p], ['therapist', t]]) {
+    const nav = page.getByRole('navigation', {name:'Workspace navigation'})
+    assert.equal(await nav.getByRole('button').last().textContent(), 'Profile')
+    await navigate(page, 'Profile')
+    await page.getByRole('heading', {name:'Profile',exact:true}).waitFor()
+    await page.getByRole('heading', {name:role === 'patient' ? 'My care' : 'My practice'}).waitFor()
+    await snapshot(page, role + '-profile')
+    await click(page, 'City and area')
+    const profile = page.getByRole('dialog', {name:'My profile'})
+    assert.ok(await profile.getByLabel('City',{exact:true}).evaluate(el => el === document.activeElement))
+    await page.keyboard.press('Escape')
+    assert.equal(await profile.count(), 0)
+    assert.ok(await page.evaluate(() => window.dismissTop()))
+    await nav.getByRole('button', {name:'Home',exact:true,current:'page'}).waitFor()
+  }
+  console.log('PASS profile tabs, role-specific options, city editor focus, keyboard dismissal and Android Back')
   const visits = await bookVisit(p, t)
   for (const visit of visits) await click(visit, 'Join call')
   // In optional Chrome device mode the two contexts share one fake camera.
@@ -549,7 +557,7 @@ async function run() {
   await visits[0].getByText(/^completed$/i).waitFor()
   await visits[0].getByText('Video check finished', { exact: false }).waitFor()
   console.log('PASS completed visit and patient history')
-  await menus(p, 'Home')
+  await navigate(p, 'Home')
   await t.getByRole('heading', {name:'Patients',exact:true}).waitFor()
   await t.locator('.patient-brief > .intake-details').getByText('Fictional intake history', {exact:true}).waitFor()
   await t.locator('summary').filter({hasText:'Shoulder interview'}).first().click()
@@ -565,12 +573,12 @@ async function run() {
   if (hosted) await click(t, 'Send to patient')
   else await retryCommittedWrite(t, 'assign', 'Send to patient')
   await p.getByText(note, { exact: true }).waitFor()
-  await menus(p,'Exercises')
+  await navigate(p,'Exercises')
   await click(p,'Completed')
   await p.getByText('No exercises completed today.').waitFor()
   await click(p,'To do')
   await p.getByText(note,{exact:true}).waitFor()
-  await menus(p,'Home')
+  await navigate(p,'Home')
   await snapshot(p, 'patient-practice')
   await snapshot(t, 'patient-file')
   await click(p, 'Start shoulder raise')
@@ -588,8 +596,8 @@ async function run() {
     await verifyCameraHandoff(p, t, note)
     await verifyOtherVisits(p, t)
   }
-  await menus(p, 'Messages')
-  await menus(t, 'Messages')
+  await navigate(p, 'Messages')
+  await navigate(t, 'Messages')
   await click(p, 'Mira')
   await p.getByPlaceholder('Write a message').fill('Message ' + note)
   if (hosted) await click(p, 'Send')
@@ -599,12 +607,13 @@ async function run() {
   await t.getByRole('log').getByText('Message ' + note, { exact: true }).waitFor()
   await t.getByPlaceholder('Write a message').fill('Reply ' + note)
   await click(t, 'Send')
-  await p.getByText('Reply ' + note, { exact: true }).waitFor()
+  await p.getByRole('log').getByText('Reply ' + note, { exact: true }).waitFor()
   await t.setViewportSize({width:1365,height:768})
   await t.locator('.message-workspace.has-thread .inbox-list').waitFor()
   await t.getByRole('log').getByText('Reply ' + note, {exact:true}).waitFor()
   await snapshot(t, 'therapist-inbox')
   await t.setViewportSize({width:393,height:852})
+  assert.equal(await t.getByRole('heading', {name:'Conversations'}).count(), 0)
   assert.equal(await t.evaluate(() => window.dismissTop()),true)
   await t.getByRole('heading',{name:'Conversations'}).waitFor()
   await click(t,'Priya')
@@ -623,7 +632,7 @@ async function run() {
   }
   await verifyAdditionalPatient(p, t, note)
   if (!hosted) await verifyNearbyTherapist(p,t)
-  await menus(p, 'Sign out')
+  await navigate(p, 'Sign out')
   await btn(p, 'Sign in').waitFor()
   await p.locator('[name=username]').fill(identifier('patient'))
   await p.locator('[name=password]').fill(password('patient'))
@@ -631,8 +640,8 @@ async function run() {
   await p.getByText('Hello, Priya', { exact: true }).waitFor()
   await p.getByText(note, { exact: true }).waitFor()
   if (!hosted) await verifyPlanAndProfile(p, t, note)
-  await menus(p, 'Sign out')
-  await menus(t, 'Sign out')
+  await navigate(p, 'Sign out')
+  await navigate(t, 'Sign out')
   assert.deepEqual(errors, [])
   console.log('PASS chat, logout, sign-in and persistence')
 }

@@ -55,7 +55,7 @@ function Connection({ retry }) {
             <Text style={styles.brand}>Movement Connect</Text>
             {loading ? (
               <View style={styles.row}>
-                <ActivityIndicator color="#D8ED9E" />
+                <ActivityIndicator color="#E5EDFF" />
                 <Text style={styles.body} accessibilityLiveRegion="polite">
                   Opening your workspace…
                 </Text>
@@ -96,27 +96,27 @@ function MovementConnect() {
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: '#F7F6EC' },
-  overlay: { ...StyleSheet.absoluteFillObject, backgroundColor: '#153F35' },
+  page: { flex: 1, backgroundColor: '#F5F7FB' },
+  overlay: { ...StyleSheet.absoluteFillObject, backgroundColor: '#233C76' },
   content: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 28 },
   message: { width: '100%', maxWidth: 420, alignItems: 'center' },
   mark: { width: 72, height: 72, marginBottom: 12 },
-  brand: { fontSize: 34, fontFamily: 'serif', color: '#D8ED9E', marginBottom: 26, textAlign: 'center' },
+  brand: { fontSize: 34, fontFamily: 'serif', color: '#E5EDFF', marginBottom: 26, textAlign: 'center' },
   row: { flexDirection: 'row', gap: 12, alignItems: 'center' },
-  title: { fontSize: 26, fontFamily: 'serif', color: '#FFFEF6', marginBottom: 10, textAlign: 'center' },
-  body: { fontSize: 17, lineHeight: 25, color: '#E3EADB', textAlign: 'center', flexShrink: 1 },
+  title: { fontSize: 26, fontFamily: 'serif', color: '#FFFFFF', marginBottom: 10, textAlign: 'center' },
+  body: { fontSize: 17, lineHeight: 25, color: '#E0E9FF', textAlign: 'center', flexShrink: 1 },
   button: {
     minHeight: 52,
     minWidth: 136,
     marginTop: 24,
     borderRadius: 12,
-    backgroundColor: '#D8ED9E',
+    backgroundColor: '#E5EDFF',
     alignItems: 'center',
     justifyContent: 'center',
     padding: 12,
   },
-  pressed: { backgroundColor: '#BCD57D' },
-  action: { color: '#153F35', fontSize: 17, fontWeight: '700' },
+  pressed: { backgroundColor: '#C4D4FF' },
+  action: { color: '#233C76', fontSize: 17, fontWeight: '700' },
 })
 
 AppRegistry.registerComponent('MovementConnect', () => MovementConnect)

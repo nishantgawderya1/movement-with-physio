@@ -141,7 +141,6 @@
   }
   .toast { bottom: calc(76px + env(safe-area-inset-bottom)); }
   .mobile .icon:hover { background: #355f50; }
-  body:has(aside.shown) { overflow: hidden; }
   .brand {
     font-size: 1rem;
   }
@@ -151,23 +150,6 @@
   }
   aside {
     display: none;
-  }
-  aside.shown {
-    display: flex;
-    position: fixed;
-    left: 0;
-    top: 0;
-    z-index: 7;
-    width: min(310px, 84vw);
-    padding: 26px 18px;
-  }
-  .backdrop {
-    display: block;
-    position: fixed;
-    inset: 0;
-    background: #10382e70;
-    z-index: 6;
-    border-radius: 0;
   }
   .workspace {
     padding: 28px;
@@ -607,3 +589,23 @@ dialog.practice-screen[open] {
 
 .open-thread .thread-head > .link { margin-inline-start: auto; flex-shrink: 0; }
 @media (max-width: 430px) { .open-thread .thread-head { gap: 8px; } .open-thread .thread-head > .avatar { display: none; } }
+
+.profile-page { max-width: 40rem; }
+.profile-card h2, .profile-list span {overflow-wrap:anywhere}
+.profile-card {display:flex;align-items:center;gap:14px;padding:21px 16px;background:var(--feature,var(--mint));border-radius:14px;color:var(--headline,var(--ink));margin-bottom:22px}
+.profile-card .avatar {display:grid;place-items:center;width:52px;height:52px;border:1px solid var(--outline,var(--line));border-radius:50%;background:transparent;flex-shrink:0;font:500 1.3rem Lora,Georgia,serif;color:var(--green)}
+.profile-card > div {flex:1;min-width:0}
+.profile-card h2 {font:550 1.42rem/1.25 Lora,Georgia,serif;color:inherit}
+.profile-card p {font-size:.93rem;color:var(--sub);margin:3px 0 0}
+.profile-section {margin-bottom:20px}
+.profile-section h2 {font:800 1.1rem Nunito,sans-serif;margin:0 0 9px}
+.profile-list {padding:0 14px;background:var(--paper);border-radius:12px;border:1px solid var(--line)}
+.profile-list > button {width:100%;min-height:62px;display:flex;gap:11px;align-items:center;border-bottom:1px solid var(--line);border-radius:0;text-align:left;color:var(--ink)}
+.profile-list > button:last-child {border:0}
+.profile-list svg {width:20px;height:20px;color:var(--green);flex-shrink:0}
+.profile-list > button > span {flex:1;min-width:0}
+.profile-list small {display:block;color:var(--sub);font-size:.84rem;line-height:1.3}
+.profile-list strong {display:block;font-size:.98rem}
+.profile-list button > svg:last-child {width:15px;color:var(--sub)}
+.profile-exit {display:flex;align-items:center;gap:10px;background:transparent;padding:11px 4px;color:var(--ink);min-height:48px;font-weight:750}
+.profile-exit svg {width:19px;height:19px}

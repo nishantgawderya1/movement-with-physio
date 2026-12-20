@@ -510,8 +510,7 @@ aside nav button[aria-current]:hover { background: #e4f6ab; }
   font-size: 0.79rem;
 }
 .mobile,
-footer,
-.backdrop {
+footer {
   display: none;
 }
 .workspace {

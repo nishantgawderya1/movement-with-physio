@@ -71,8 +71,8 @@ lucide-react/dist/esm/icons/camera.js:
 lucide-react/dist/esm/icons/chart-no-axes-column-increasing.js:
 lucide-react/dist/esm/icons/check.js:
 lucide-react/dist/esm/icons/chevron-right.js:
+lucide-react/dist/esm/icons/circle-user-round.js:
 lucide-react/dist/esm/icons/clock.js:
-lucide-react/dist/esm/icons/ellipsis.js:
 lucide-react/dist/esm/icons/external-link.js:
 lucide-react/dist/esm/icons/eye-off.js:
 lucide-react/dist/esm/icons/eye.js:

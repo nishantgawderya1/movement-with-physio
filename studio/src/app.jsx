@@ -11,14 +11,13 @@ import {
   Activity,
   CalendarClock,
   UserRoundCheck,
-  Ellipsis,
-  X,
+  CircleUserRound,
 } from 'lucide-react'
 import { api, currentTicket, saveTicket, forgetTicket, useStudio, Avatar, BookButton, Brand, SessionPending, longDate, Studio } from './common'
 import { Auth } from './auth'
 import { IntakePrompt, PatientIntake } from './consultation'
 import { Appointments, BookingForm, StatusForm } from './appointments'
-import { PatientHome, TherapistHome, Messages, Profile } from './home'
+import { PatientHome, TherapistHome, Messages, Profile, ProfilePage } from './home'
 import { Assignment, ExercisePlan, History, Patients, PlanList, Retire, Tracker, Week } from './exercises'
 import { Call } from './call'
 import { InvitePatient, RevokeInvitation } from './invitations'
@@ -104,40 +103,11 @@ function App() {
     [toast, notify] = useState('')
   const [page, navigate] = useState('Home'),
     [dialog, show] = useState(null),
-    [peerId, setPeer] = useState(null),
-    [menu, expand] = useState(false)
+    [peerId, setPeer] = useState(null)
   const [chatId, openThread] = useState(null)
-  const [splitInbox, setSplitInbox] = useState(() => window.matchMedia('(min-width: 1021px)').matches)
-  useEffect(() => {
-    if (!__CONNECTED_RELEASE__) return
-    const desktop = window.matchMedia('(min-width: 1021px)')
-    const update = () => setSplitInbox(desktop.matches)
-    desktop.addEventListener('change', update)
-    return () => desktop.removeEventListener('change', update)
-  }, [])
   const [messageDraft, setMessageDraft] = useState(null)
   const version = useRef(0),
     timer = useRef()
-  const menuButton = useRef(null)
-  const menuClose = useRef(null)
-  useEffect(() => {
-    if (!menu) return
-    menuClose.current?.focus()
-    const onEscape = (event) => {
-      if (event.key === 'Escape') expand(false)
-    }
-    const desktop = window.matchMedia('(min-width: 1021px)')
-    const onResize = () => {
-      if (desktop.matches) expand(false)
-    }
-    document.addEventListener('keydown', onEscape)
-    desktop.addEventListener('change', onResize)
-    return () => {
-      document.removeEventListener('keydown', onEscape)
-      desktop.removeEventListener('change', onResize)
-      menuButton.current?.focus()
-    }
-  }, [menu])
   function selectPeer(id) {
     setMessageDraft(null)
     setPeer(id)
@@ -147,12 +117,10 @@ function App() {
     setMessageDraft(draft)
     if (draft?.peerId) setPeer(draft.peerId)
     navigate(page)
-    expand(false)
     window.scrollTo(0, 0)
   }
   function open(kind, item) {
     show({ kind, item })
-    expand(false)
   }
   function close() {
     show(null)
@@ -165,7 +133,6 @@ function App() {
     setData(null)
     setRestoreError('')
     setPeer(null)
-    openThread(null)
     inform(message)
     warn('')
     notify('')
@@ -328,17 +295,18 @@ function App() {
       : { Patients: UsersRound }),
     Messages: MessageCircle,
   }
-  const mobileTabs = ['Home', patient ? 'Exercises' : 'Patients', 'Appointments', 'Messages']
+  const mobileTabs = ['Home', patient ? 'Exercises' : 'Patients', 'Appointments', 'Messages', 'Profile']
   const screens = {
     Home: patient ? <PatientHome /> : <TherapistHome />,
     Appointments: <Appointments />,
     Patients: <Patients />,
+    Profile: <ProfilePage logout={logout} />,
     Messages: __CONNECTED_RELEASE__ ? (
       <div className={'message-workspace' + (chatId ? ' has-thread' : '')}>
-        {(!chatId || splitInbox) && <ConversationList selected={chatId} discover={messageDraft?.directory} openThread={id => {
+        <ConversationList selected={chatId} discover={messageDraft?.directory} openThread={id => {
           setMessageDraft(null)
           openThread(id)
-        }}/>}
+        }}/>
         {chatId ? <Messages key={chatId} chatPeer={(data.chatContacts || contacts).find(c => c.id === chatId)}
           back={() => { setMessageDraft(null); openThread(null) }}
           initialText={messageDraft?.peerId === chatId ? messageDraft.text : ''} /> :
@@ -364,9 +332,17 @@ function App() {
   }
   const unread = __CONNECTED_RELEASE__ ? unreadFor(data) : 0
   const badge = unread > 0 ? <b className="unread-count" aria-label={unread + ' unread messages'}>{unread}</b> : null
+  function navButton(id, mobile = false) {
+    const Icon = id === 'Profile' ? CircleUserRound : tabs[id]
+    const label = mobile && id === 'Appointments' ? 'Visits' : id
+    return <button key={id} aria-label={label} aria-current={id === page ? 'page' : undefined}
+      disabled={data.paired === false && id !== 'Home' && id !== 'Profile'} onClick={() => go(id)}>
+      <Icon aria-hidden="true"/><span>{label}</span>{id === 'Messages' && badge}
+    </button>
+  }
   const item = dialog?.item
   const dialogs = {
-    profile: <Profile />,
+    profile: <Profile focusCity={item === 'city'} />,
     intake: __CONNECTED_RELEASE__ && patient && <PatientIntake />,
     book: <BookingForm selected={item} />,
     assign: <Assignment peer={item} />,
@@ -388,44 +364,10 @@ function App() {
   return (
     <Studio.Provider value={{ patient, peer, setPeer: selectPeer, open, close, go, save, data }}>
       <div className={page === 'Messages' ? 'shell chat-shell' : 'shell'}>
-        <header className="mobile bar" inert={menu}>
-          <Brand />
-          {__CONNECTED_RELEASE__ && <button className="mobile-profile" aria-label="My profile" onClick={() => open('profile')}><Avatar name={user.name}/></button>}
-        </header>
-        <aside
-          id="workspace-menu"
-          className={menu ? 'shown' : ''}
-          role={menu ? 'dialog' : undefined}
-          aria-label={menu ? 'Workspace menu' : undefined}
-          aria-modal={menu || undefined}
-          onKeyDown={(event) => {
-            if (!menu || event.key !== 'Tab') return
-            const items = event.currentTarget.querySelectorAll('button:not(:disabled), a[href]')
-            const first = items[0],
-              last = items[items.length - 1]
-            if (event.shiftKey && document.activeElement === first) {
-              event.preventDefault()
-              last.focus()
-            } else if (!event.shiftKey && document.activeElement === last) {
-              event.preventDefault()
-              first.focus()
-            }
-          }}
-        >
-          <div className="bar">
-            <Brand />
-            {menu && (
-              <button
-                ref={menuClose}
-                className="icon"
-                aria-label="Close menu"
-                onClick={() => expand(false)}
-              >
-                <X />
-              </button>
-            )}
-          </div>
-          <button className="profile row" onClick={() => open('profile')}>
+        <header className="mobile bar"><Brand /></header>
+        <aside>
+          <div className="bar"><Brand /></div>
+          <button className="profile row" aria-label="Profile" aria-current={page === 'Profile' ? 'page' : undefined} onClick={() => go('Profile')}>
             <Avatar name={user.name} />
             <span>
               {user.name}
@@ -433,18 +375,7 @@ function App() {
             </span>
           </button>
           <nav aria-label="Main">
-            {Object.entries(tabs).map(([id, Icon]) => (
-              <button
-                key={id}
-                aria-label={id === 'Messages' ? 'Messages' : undefined}
-                disabled={data.paired === false && id !== 'Home'}
-                aria-current={id === page ? 'page' : undefined}
-                onClick={() => go(id)}
-              >
-                <Icon />
-                {id}{id === 'Messages' && badge}
-              </button>
-            ))}
+            {Object.keys(tabs).map(id => navButton(id))}
           </nav>
           <div className="aside-foot">
             <button onClick={logout}>
@@ -457,15 +388,7 @@ function App() {
             </div>
           </div>
         </aside>
-        {menu && (
-          <button
-            className="backdrop"
-            tabIndex={-1}
-            aria-hidden="true"
-            onClick={() => expand(false)}
-          />
-        )}
-        <main className="workspace" inert={menu}>
+        <main className="workspace">
           <header className="bar wrap page-title">
             <div>
               <h1>
@@ -473,11 +396,11 @@ function App() {
                   ? 'Hello, ' + (patient ? user.name.split(' ')[0] : user.name)
                   : page}
               </h1>
-              {(!__CONNECTED_RELEASE__ || page === 'Home' || page === 'Appointments') && <p>
+              {(page !== 'Profile' && (!__CONNECTED_RELEASE__ || page === 'Home' || page === 'Appointments')) && <p>
                 <CalendarClock aria-hidden="true" /> {longDate(Date.now())} · IST
               </p>}
             </div>
-            {patient && data.paired !== false && (!__CONNECTED_RELEASE__ || page === 'Appointments') && <BookButton />}
+            {patient && page !== 'Profile' && data.paired !== false && (!__CONNECTED_RELEASE__ || page === 'Appointments') && <BookButton />}
           </header>
           {__CONNECTED_RELEASE__ && patient && data.paired === false && page === 'Home' && <IntakePrompt />}
           {offline && <p role="alert">{offline}</p>}
@@ -487,7 +410,7 @@ function App() {
               <button className="secondary" onClick={logout}>Sign out to use invitation</button>
             </section>
           )}
-          {data.paired === false ? (
+          {data.paired === false && page !== 'Profile' ? (
             <section className="panel stack pairing" role="status">
               <UserRoundCheck className="pair-icon" aria-hidden="true" />
               <h2>Waiting for your {patient ? 'therapist' : 'patient'}</h2>
@@ -511,31 +434,8 @@ function App() {
             {!__CONNECTED_RELEASE__ && <small>Local demo · Fictional data</small>}
           </footer>
         </main>
-        <nav className="bottom-tabs" aria-label="Workspace navigation" inert={menu}>
-          {mobileTabs.map((id) => {
-            const Icon = tabs[id]
-            return (
-              <button
-                key={id}
-                aria-label={id === 'Messages' ? 'Messages' : undefined}
-                disabled={data.paired === false && id !== 'Home'}
-                aria-current={id === page ? 'page' : undefined}
-                onClick={() => go(id)}
-              >
-                <Icon aria-hidden="true" />
-                <span>{id === 'Appointments' ? 'Visits' : id}</span>{id === 'Messages' && badge}
-              </button>
-            )
-          })}
-          <button
-            aria-expanded={menu}
-            aria-controls="workspace-menu"
-            aria-current={!mobileTabs.includes(page) ? 'true' : undefined}
-            ref={menuButton}
-            onClick={() => expand(true)}
-          >
-            <Ellipsis aria-hidden="true" /><span>Menu</span>
-          </button>
+        <nav className="bottom-tabs" aria-label="Workspace navigation">
+          {mobileTabs.map(id => navButton(id, true))}
         </nav>
       </div>
       {toast && (

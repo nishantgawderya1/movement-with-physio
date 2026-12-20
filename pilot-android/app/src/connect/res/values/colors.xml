@@ -1,3 +1,5 @@
 <resources>
-    <color name="movement_citron">#D6ED91</color>
+    <color name="movement_cobalt">#345DC0</color>
+    <color name="paper">#F5F7FB</color>
+    <color name="green">#233C76</color>
 </resources>

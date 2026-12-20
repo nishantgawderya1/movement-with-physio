@@ -19,7 +19,7 @@ window.stopMedia = () => {
     ?.click()
 }
 window.dismissTop = () => {
-  const dismiss = document.querySelector('dialog[open] [aria-label="Close"],button.backdrop')
+  const dismiss = document.querySelector('dialog[open] [aria-label="Close"]')
   if (dismiss) {
     dismiss.click()
     return true

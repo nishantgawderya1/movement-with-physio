@@ -4,7 +4,7 @@ import { Avatar, BookButton, Empty, active, fullDate, useStudio } from '../../st
 import { completed, exercise, PlanList, sourceLabel, Week } from '../../studio/src/exercises.jsx'
 import { Visit } from '../../studio/src/appointments.jsx'
 
-export { Messages, Profile } from '../../studio/src/home.jsx'
+export { Messages, Profile, ProfilePage } from '../../studio/src/home.jsx'
 
 export function PatientHome() {
   const { data, open, go } = useStudio()

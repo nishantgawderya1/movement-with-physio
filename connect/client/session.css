@@ -12,10 +12,6 @@
 aside {
   height: var(--viewport-height);
 }
-aside.shown {
-  bottom: 0;
-  height: auto;
-}
 .messages {
   height: clamp(140px, calc(var(--viewport-height) * 0.46), 510px);
 }

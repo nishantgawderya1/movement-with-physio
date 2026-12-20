@@ -2,9 +2,16 @@ import { strict as assert } from 'node:assert'
 import { readFile } from 'node:fs/promises'
 
 const click = (page, name) => page.getByRole('button', { name, exact: true }).first().click()
-const menu = async (page, name) => {
-  await click(page, 'Menu')
-  await click(page, name)
+export async function navigate(page, name) {
+  const mobile = page.getByRole('navigation', { name: 'Workspace navigation' })
+  if (await mobile.isVisible()) {
+    if (name === 'Progress' || name === 'Sign out') {
+      await click(mobile, 'Profile')
+      return click(page.locator('main'), name === 'Progress' ? 'Practice progress' : name)
+    }
+    return click(mobile, name === 'Appointments' ? 'Visits' : name)
+  }
+  return click(page.locator('aside'), name)
 }
 
 export async function retryCommittedWrite(page, action, submitLabel) {
@@ -90,7 +97,7 @@ export async function verifyCameraHandoff(patient, therapist, note) {
   const cameraNote = 'Camera ' + note
   await form.locator('[name=note]').fill(cameraNote)
   await click(form, 'Save result')
-  await menu(patient, 'Progress')
+  await navigate(patient, 'Progress')
   for (const page of [patient, therapist]) {
     const result = page.locator('.history article').filter({ hasText: cameraNote })
     await result.waitFor()
@@ -114,7 +121,7 @@ export async function verifyCameraHandoff(patient, therapist, note) {
 
 export async function verifyOtherVisits(patient, therapist) {
   for (const kind of ['Clinic', 'Home', 'Instant']) {
-    await menu(patient, 'Home')
+    await navigate(patient, 'Home')
     await click(patient, 'Book appointment')
     const form = patient.getByRole('dialog')
     const reason = kind + ' visit QA'
@@ -127,7 +134,7 @@ export async function verifyOtherVisits(patient, therapist) {
     }
     await form.getByLabel('Reason for visit').fill(reason)
     await click(form, 'Request appointment')
-    await menu(therapist, 'Appointments')
+    await navigate(therapist, 'Appointments')
     await click(therapist, 'Open')
     const visit = page => page.locator('article.visit').filter({ hasText: reason })
     await visit(therapist).waitFor()
@@ -144,22 +151,22 @@ export async function verifyOtherVisits(patient, therapist) {
 }
 
 export async function verifyPlanAndProfile(patient, therapist, note) {
-  await menu(therapist, 'Patients')
+  await navigate(therapist, 'Patients')
   await click(therapist, 'Priya')
   await click(therapist, 'Retire Shoulder raise')
   await click(therapist.getByRole('dialog'), 'Remove from plan')
-  await menu(patient, 'Exercises')
+  await navigate(patient, 'Exercises')
   await patient.getByText('Your exercises will appear here when your therapist assigns a plan.').waitFor()
-  await menu(patient, 'Progress')
+  await navigate(patient, 'Progress')
   await patient.getByText('Camera ' + note, { exact: true }).waitFor()
-  await click(patient, 'Menu')
-  await patient.locator('button.profile').click()
+  await navigate(patient, 'Profile')
+  await click(patient, 'Personal details')
   const profile = patient.getByRole('dialog')
   await profile.getByLabel('Movement goal').fill('Demo movement goal')
   await click(profile, 'Save changes')
   await patient.reload()
-  await click(patient, 'Menu')
-  await patient.locator('button.profile').click()
+  await navigate(patient, 'Profile')
+  await click(patient, 'Personal details')
   assert.equal(await profile.getByLabel('Movement goal').inputValue(), 'Demo movement goal')
   await click(profile, 'Close')
   await click(therapist, 'Invite patient')

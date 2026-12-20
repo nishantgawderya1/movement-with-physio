@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowRight, CalendarDays, ChevronRight, Send } from 'lucide-react'
+import { ArrowRight, CalendarDays, ChevronRight, Send, UserRound, MapPin, ClipboardList, ChartNoAxesColumnIncreasing, UsersRound, LogOut } from 'lucide-react'
 import {
   useStudio,
   Avatar,
@@ -206,8 +206,38 @@ export function TherapistHome() {
   )
 }
 
-export function Profile() {
+export function ProfilePage({ logout }) {
+  const { data, patient, open, go } = useStudio()
+  const { user } = data
+  const location = [user.area, user.city].filter(Boolean).join(', ')
+  const account = [[UserRound, 'Personal details', patient ? 'Name and movement goal' : 'Name and account details', () => open('profile')]]
+  if (__CONNECTED_RELEASE__) account.push([MapPin, 'City and area', location || 'Add your location', () => open('profile', 'city')])
+  const care = []
+  if (patient && __CONNECTED_RELEASE__) care.push([ClipboardList, 'Consultation intake', 'Symptoms, history and goals', () => open('intake')])
+  if (data.paired !== false) {
+    if (patient) care.push([ChartNoAxesColumnIncreasing, 'Practice progress', 'Saved sessions and activity', () => go('Progress')])
+    else care.push([UsersRound, 'Patient roster', 'Patient files and exercise plans', () => go('Patients')],
+      [CalendarDays, 'Appointments', 'Requests and confirmed visits', () => go('Appointments')])
+  }
+  return <div className="profile-page">
+    <div className="profile-card"><Avatar name={user.name}/><div><h2>{user.name}</h2>
+      <p>{[patient ? 'Patient' : 'Physiotherapist', user.city].filter(Boolean).join(' · ')}</p></div></div>
+    {[['Account', account], [patient ? 'My care' : 'My practice', care]].filter(([, rows]) => rows.length).map(([title, rows]) =>
+      <section className="profile-section" key={title}><h2>{title}</h2><div className="profile-list">
+        {rows.map(([Icon, label, detail, action]) => <button key={label} aria-label={label} onClick={action}>
+          <Icon aria-hidden="true"/><span><strong>{label}</strong><small>{detail}</small></span><ChevronRight aria-hidden="true"/>
+        </button>)}
+      </div></section>)}
+    <button className="profile-exit" onClick={logout}><LogOut aria-hidden="true"/>Sign out</button>
+  </div>
+}
+
+export function Profile({ focusCity = false }) {
   const { data, patient, save, close } = useStudio()
+  const cityInput = useRef(null)
+  useEffect(() => {
+    if (focusCity) cityInput.current?.focus()
+  }, [focusCity])
   return (
     <Modal title="My profile" close={close}>
       <Form
@@ -229,7 +259,7 @@ export function Profile() {
           <input name="name" defaultValue={data.user.name} maxLength="60" required />
         </label>
         {__CONNECTED_RELEASE__ && <>
-          <label>City<input name="city" maxLength="64" defaultValue={data.user.city} autoComplete="address-level2"/></label>
+          <label>City<input name="city" ref={cityInput} maxLength="64" defaultValue={data.user.city} autoComplete="address-level2"/></label>
           <label>Area or neighbourhood<input name="area" maxLength="64" defaultValue={data.user.area}/></label>
           {!patient && <small>Adding your city lists your name and practice area for other members in that city. Clear the city to hide your listing.</small>}
         </>}
