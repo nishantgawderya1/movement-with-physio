@@ -156,10 +156,39 @@ input::placeholder, textarea::placeholder { color: var(--sub); }
   .mobile .brand { color: var(--headline); }
   .mobile .brand img { width: 34px; height: 34px; }
   .bottom-tabs button[aria-current] { background: transparent; color: var(--green); }
-  .bottom-tabs button { color: var(--sub); }
-  .bottom-tabs button svg { width: 22px; height: 22px; padding: 3px 14px; box-sizing: content-box; border-radius: 32px; }
+  .bottom-tabs button {
+    min-height: 64px;
+    gap: 3px;
+    font-size: .875rem;
+    line-height: 1.2;
+    color: var(--sub);
+  }
+  .bottom-tabs button svg {
+    box-sizing: content-box;
+    width: 26px;
+    height: 26px;
+    padding: 3px 10px;
+    border-radius: 24px;
+  }
   .bottom-tabs button[aria-current] svg { background: var(--mint); }
   .workspace > footer { display: none; }
+}
+@media (max-width: 799px) {
+  .bottom-tabs {
+    display: flex;
+    padding-block: 4px max(8px, env(safe-area-inset-bottom));
+  }
+  .bottom-tabs button {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-width: 48px;
+  }
+  .bottom-tabs button span {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+  .toast { bottom: calc(84px + env(safe-area-inset-bottom)); }
 }
 @media (min-width: 800px) and (max-width: 1020px) {
   .shell { padding-inline-start: 92px; }
@@ -242,7 +271,6 @@ input::placeholder, textarea::placeholder { color: var(--sub); }
 .care-home .section-head h2,.clinic-home .section-head h2{font-size:1.15rem}
 .clinic-summary{border-radius:4px}
 .profile-card,.profile-list{border-radius:5px}
-.bottom-tabs button[aria-current] svg{background:transparent}
 
 @media (min-width: 771px) {
   .care-feature {display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:32px;border-bottom:1px solid var(--line);padding-bottom:24px}
@@ -371,17 +399,17 @@ dialog[open]:not(.practice-screen) {
   dialog input:not([type=checkbox]):not([type=radio]), dialog select, dialog textarea,
   .connect-auth input, .thread .compose textarea { font-size: 1rem; }
 }
-@media (orientation: landscape) and (max-height: 500px) and (max-width: 1020px) {
+@media (orientation: landscape) and (max-height: 500px) and (min-width: 550px) and (max-width: 1020px) {
   .shell { padding-inline-start: 0; }
   .shell .bottom-tabs {
     position: fixed; inset: auto 0 0; width: auto;
-    grid-template-columns: repeat(5, minmax(0, 1fr)); align-content: center;
-    padding: 1px max(4px, env(safe-area-inset-right)) max(1px, env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-left));
+    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-content: center;
+    padding: 2px max(4px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-left));
     gap: 0; border: 0; border-top: 1px solid var(--line);
   }
-  .shell .bottom-tabs button { display: flex; align-items: center; gap: 5px; min-height: 44px; }
-  .shell .bottom-tabs button svg { box-sizing: border-box; width: 20px; height: 20px; padding: 0; }
-  .shell main.workspace { padding-bottom: calc(62px + env(safe-area-inset-bottom)); }
+  .shell .bottom-tabs button { display: flex; flex-direction: row; align-items: center; gap: 5px; min-height: 48px; }
+  .shell .bottom-tabs button svg { width: 24px; height: 24px; padding: 3px; }
+  .shell main.workspace { padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
   .shell.chat-shell .bottom-tabs { position: static; }
   .shell.chat-shell main.workspace { padding-bottom: 0; }
   .care-feature { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, .8fr); gap: 18px; align-items: center; }

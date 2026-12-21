@@ -512,6 +512,19 @@ async function run() {
   for (const [role, page] of [['patient', p], ['therapist', t]]) {
     const nav = page.getByRole('navigation', {name:'Workspace navigation'})
     assert.equal(await nav.getByRole('button').last().textContent(), 'Profile')
+    const previousSize = page.viewportSize()
+    for (const [width, height] of [[320, 568], [667, 375]]) {
+      await page.setViewportSize({width, height})
+      const tabs = await nav.getByRole('button').evaluateAll(buttons => buttons.map(button => {
+        const bounds = button.getBoundingClientRect()
+        const label = button.querySelector('span').getBoundingClientRect()
+        const icon = button.querySelector('svg').getScreenCTM()
+        return bounds.width >= 48 && bounds.height >= 48 && icon.a * 24 >= 24 &&
+          label.left >= bounds.left - 0.5 && label.right <= bounds.right + 0.5
+      }))
+      assert.deepEqual(tabs, Array(5).fill(true), role + ' navigation at ' + width + 'px')
+    }
+    await page.setViewportSize(previousSize)
     await navigate(page, 'Profile')
     await page.getByRole('heading', {name:'Profile',exact:true}).waitFor()
     await page.getByRole('heading', {name:role === 'patient' ? 'My care' : 'My practice'}).waitFor()
