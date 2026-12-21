@@ -38,9 +38,11 @@ await build({
     },
   ],
 })
+await build({ ...options, entryPoints: ['client/team-demo.jsx'], outfile: join(site, 'team-demo.js'), jsx: 'automatic', minify: true, target: 'es2022', external: ['/*.woff2'] })
+await cp(join(root, 'client/team-demo.html'), join(site, 'team-demo.html'))
 const client = await readFile(join(site, 'app.js'), 'utf8')
 if (
-  /Open patient demo|@example\.test|Aarav-demo|Meera-demo|Join with test feed|Try sample replay|Save as replay|Sample analysis|Private pilot|Use a fictional address|Local demo/i.test(client) ||
+  /team-demo\.html|Open team demo|Open patient demo|@example\.test|Aarav-demo|Meera-demo|Join with test feed|Try sample replay|Save as replay|Sample analysis|Private pilot|Use a fictional address|Local demo/i.test(client) ||
   !client.includes('Activate invitation')
 ) {
   throw new Error('Connected client is missing enrollment or includes a rehearsal control.')
