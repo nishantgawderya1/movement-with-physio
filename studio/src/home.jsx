@@ -331,6 +331,7 @@ export function Messages({ initialText = '', chatPeer, back }) {
     else setBelow(true)
   }, [msgs.length, pending, peer?.id])
   useEffect(() => {
+    if (__CONNECTED_RELEASE__) return // The connected shell tracks the keyboard for all screens.
     const shell = document.querySelector('.chat-shell')
     const viewport = window.visualViewport
     if (!viewport || !shell) return

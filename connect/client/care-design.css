@@ -205,7 +205,7 @@ input::placeholder, textarea::placeholder { color: var(--sub); }
   .plan .small { padding-inline: 8px; }
   .plan .type-icon { width: 34px; min-width: 34px; }
   .plan .grow { min-width: min(130px,100%); }
-  dialog[open]:not(.practice-screen) { margin: auto auto 0; width: 100%; max-width: 100%; max-height: calc(var(--viewport-height) - 12px); border-radius: 18px 18px 0 0; padding: 16px 16px max(20px,env(safe-area-inset-bottom)); }
+  dialog[open]:not(.practice-screen) { margin: auto auto 0; width: 100%; max-width: 100%; max-height: calc(var(--visible-height, var(--viewport-height)) - 12px); border-radius: 18px 18px 0 0; padding: 16px 16px max(20px,env(safe-area-inset-bottom)); }
   dialog[open]:not(.practice-screen) > header { position: sticky; top: -16px; z-index: 1; padding-block: 6px; background: var(--paper); border-bottom: 1px solid var(--line); }
 }
 :root[data-charcoal] { --feature: #30312c; --headline: #faf6ee; --track: #62635b; color-scheme: dark; --ground: #222320; --paper: #282925; --ink: #f3f0e8; --sub: #c3c1b7; --line: #494a43; --green: #8addde; --forest: #34352f; --mint: #3b3c36; --soft: #33342e; --field: #232420; --outline: #908f86; }
@@ -339,3 +339,52 @@ input::placeholder, textarea::placeholder { color: var(--sub); }
 .exercise-references summary { cursor: pointer; color: var(--green); font-weight: 700; }
 .exercise-references a { display: block; padding-block: 9px; color: var(--green); text-decoration: underline; }
 .plan-in-chat { text-decoration: underline; color: inherit; min-height: 40px; }
+
+/* Use the visible area for the inbox, composer, and open forms when a keyboard is shown. */
+.shell.chat-shell {
+  position: fixed;
+  inset: var(--visible-top, 0px) 0 auto;
+  height: var(--visible-height, var(--viewport-height));
+  min-height: 0;
+}
+.chat-shell > aside { height: 100%; min-height: 0; }
+.shell.chat-shell .workspace { min-height: 0; }
+.thread-head > div { min-width: 0; }
+dialog[open]:not(.practice-screen) {
+  inset-block-start: var(--visible-top, 0px);
+  inset-block-end: max(0px, calc(var(--viewport-height) - var(--visible-height, var(--viewport-height)) - var(--visible-top, 0px)));
+  overscroll-behavior: contain;
+}
+@media (max-width: 840px) {
+  .connect-cover .cover-body { justify-content: center; }
+  .connect-auth .auth-side {
+    padding-left: max(14px, env(safe-area-inset-left));
+    padding-right: max(14px, env(safe-area-inset-right));
+  }
+}
+@media (max-width: 530px) {
+  .workspace {
+    padding-left: max(16px, env(safe-area-inset-left));
+    padding-right: max(16px, env(safe-area-inset-right));
+  }
+  .workspace .page-title h1 { font-size: clamp(1.65rem, 7vw, 2rem); }
+  dialog input:not([type=checkbox]):not([type=radio]), dialog select, dialog textarea,
+  .connect-auth input, .thread .compose textarea { font-size: 1rem; }
+}
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 1020px) {
+  .shell { padding-inline-start: 0; }
+  .shell .bottom-tabs {
+    position: fixed; inset: auto 0 0; width: auto;
+    grid-template-columns: repeat(5, minmax(0, 1fr)); align-content: center;
+    padding: 1px max(4px, env(safe-area-inset-right)) max(1px, env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-left));
+    gap: 0; border: 0; border-top: 1px solid var(--line);
+  }
+  .shell .bottom-tabs button { display: flex; align-items: center; gap: 5px; min-height: 44px; }
+  .shell .bottom-tabs button svg { box-sizing: border-box; width: 20px; height: 20px; padding: 0; }
+  .shell main.workspace { padding-bottom: calc(62px + env(safe-area-inset-bottom)); }
+  .shell.chat-shell .bottom-tabs { position: static; }
+  .shell.chat-shell main.workspace { padding-bottom: 0; }
+  .care-feature { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, .8fr); gap: 18px; align-items: center; }
+  .care-feature img { height: 132px; }
+  .care-feature-copy { padding-block: 10px; border: 0; }
+}

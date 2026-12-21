@@ -37,7 +37,15 @@ try {
     } catch(e) {failed(e.message)}
   }})
   if (embedded) status.textContent=''
-  google.accounts.id.renderButton(box,{type:'standard',theme:'outline',size:'large',text:'continue_with',
-    width:Math.max(200,Math.min(400,box.clientWidth))})
+  let buttonWidth = 0
+  function sizeButton() {
+    const width = Math.max(200, Math.min(400, box.clientWidth))
+    if (width === buttonWidth) return
+    buttonWidth = width
+    box.replaceChildren()
+    google.accounts.id.renderButton(box, {type:'standard',theme:'outline',size:'large',text:'continue_with',width})
+  }
+  sizeButton()
+  if (embedded) window.addEventListener('resize', sizeButton)
 } catch(e) {failed(e.message)}
 

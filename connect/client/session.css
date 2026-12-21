@@ -3,7 +3,7 @@
 :root {
   --viewport-height: 100vh;
 }
-.shell,
+.shell:not(.chat-shell),
 .signin,
 .loading,
 .auth-side {
@@ -17,7 +17,7 @@ aside {
 }
 dialog[open] {
   position: fixed;
-  max-height: calc(100% - 24px);
+  max-height: calc(var(--visible-height, var(--viewport-height)) - 24px);
   overflow-y: auto;
 }
 @media (max-width: 760px) {

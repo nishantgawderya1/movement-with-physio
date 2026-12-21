@@ -92,3 +92,36 @@
   .interview-steps, .question-nav { flex-wrap: wrap; }
   .question-nav button { flex: 1; min-width: 0; }
 }
+/* Keep both interview actions inside the scrollable panel, including at tablet widths. */
+.visit-call .question-nav {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr));
+}
+.visit-call .question-nav button {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.interview-panel :is(.interview-heading, .intake-details dd, legend) {
+  overflow-wrap: anywhere;
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  /* Scroll long camera cues from their start when large type fills the side rail. */
+  .camera-controls {
+    min-height: 0;
+    align-content: safe center;
+  }
+  .camera-feedback > div, .camera-actions button {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* Let the question picker use a full row when the panel cannot hold its label too. */
+.visit-call .interview-steps {
+  flex-wrap: wrap;
+}
+.visit-call .interview-steps select {
+  flex: 1 1 10rem;
+}

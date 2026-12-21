@@ -60,7 +60,7 @@ const html = (await readFile(join(studio, 'public/index.html'), 'utf8')).replace
   'Movement With Physios',
   'Revive',
 )
-await writeFile(join(site, 'index.html'), html.replace('/mark.svg','/revive-mark.png'))
+await writeFile(join(site, 'index.html'), html.replace('/mark.svg','/revive-mark.png').replace('initial-scale=1', 'initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content'))
 await cp(join(root, 'client/therapy.webp'), join(site, 'therapy.webp'))
 await cp(join(root, 'media/exercises'), join(site, 'exercise-media'), { recursive: true })
 for (const name of [
