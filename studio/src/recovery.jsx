@@ -2,7 +2,8 @@ import {useState} from 'react'
 import {useStudio,when} from './common'
 import {recoverySummary} from './recovery.mjs'
 import {exercises} from '/motion/index.js'
-const nameOf = id => exercises.find(item => item.id === id)?.name || 'Exercise'
+import {movementById} from '../../connect/catalogue.mjs'
+const nameOf = id => (__CONNECTED_RELEASE__ ? movementById(id) : exercises.find(item => item.id === id))?.name || 'Exercise'
 
 const dayLabel = date => when(date,{day:'numeric',month:'short'})
 

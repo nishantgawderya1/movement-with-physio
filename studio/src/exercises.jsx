@@ -20,11 +20,12 @@ import {
   MessageCircle,
 } from 'lucide-react'
 import { exercises, startMotion } from '/motion/index.js'
+import { bodyAreas, movements, movementById } from '../../connect/catalogue.mjs'
 import { Avatar, dayStart, dayKey, deviceApp, Empty, Form, fullDate, Modal, today, useStudio, when } from './common'
 import { InvitationList } from './invitations'
 
 const icons = { curl: BicepsFlexed, raise: PersonStanding, knee: Armchair }
-export const exercise = (id) => exercises.find((item) => item.id === id)
+export const exercise = (id) => __CONNECTED_RELEASE__ ? movementById(id) : exercises.find(item => item.id === id)
 export function sourceLabel(source) {
   if (source === 'camera') return 'Camera'
   if (source === 'manual') return 'Manual'
@@ -35,13 +36,13 @@ export function sourceLabel(source) {
 export const completed = (plan, results) =>
   results.filter(r => r.plan === plan.id && today(r.at) && r.source !== 'replay')
     .reduce((count,r) => count + r.reps, 0) >= plan.reps
-export function PlanList({ plans }) {
+export function PlanList({ plans, showArea = true }) {
   const { open, patient, data } = useStudio()
   return (
     <div>
       {plans.length ? (
         plans.map((p) => {
-          const Icon = icons[p.exercise],
+          const Icon = icons[p.exercise] || PersonStanding,
             done = completed(p, data.results)
           return (
             <article key={p.id} className="plan row">
@@ -49,6 +50,7 @@ export function PlanList({ plans }) {
                 <Icon />
               </div>
               <div className="grow">
+                {__CONNECTED_RELEASE__ && showArea && <small>{exercise(p.exercise)?.region}</small>}
                 <h3>{exercise(p.exercise).name}</h3>
                 <p>
                   {p.reps} {p.reps === 1 ? 'rep' : 'reps'} daily{done ? ' · Completed today' : ''}
@@ -98,12 +100,20 @@ export function ExercisePlan() {
       <div className="queue-filters" aria-label="Filter exercises">{['All','To do','Completed'].map(value =>
         <button key={value} aria-pressed={filter === value} onClick={() => setFilter(value)}>{value}</button>)}</div>
     </>}
-    {plans.length && !visible.length ? <Empty>{filter === 'Completed' ? 'No exercises completed today.' : 'Your daily plan is complete.'}</Empty> : <PlanList plans={visible}/>}
+    {plans.length && !visible.length ? <Empty>{filter === 'Completed' ? 'No exercises completed today.' : 'Your daily plan is complete.'}</Empty> :
+      __CONNECTED_RELEASE__ && visible.length ? bodyAreas.map(area => {
+        const group = visible.filter(plan => exercise(plan.exercise)?.region === area)
+        return group.length > 0 && <section key={area} className="plan-area" aria-label={area}>
+          <h3>{area}</h3><PlanList plans={group} showArea={false}/>
+        </section>
+      }) : <PlanList plans={visible}/>}
   </section>
 }
 
 export function Assignment({ peer }) {
   const { close, save } = useStudio()
+  const [area, setArea] = useState('')
+  const [selected, select] = useState(__CONNECTED_RELEASE__ ? '' : 'curl')
   return (
     <Modal title="Assign exercise" close={close}>
       <Form
@@ -122,17 +132,24 @@ export function Assignment({ peer }) {
           <Avatar name={peer.name} />
           <b>{peer.name}</b>
         </div>
+        {__CONNECTED_RELEASE__ && <label>Body area
+          <select aria-label="Body area" value={area} onChange={event => { setArea(event.target.value); select('') }}>
+            <option value="">All body areas</option>
+            {bodyAreas.map(region => <option key={region}>{region}</option>)}
+          </select>
+        </label>}
         <label>
           Movement
-          <select name="exercise" required defaultValue={__CONNECTED_RELEASE__ ? '' : 'curl'}>
+          <select aria-label="Movement" name="exercise" required value={selected} onChange={event => select(event.target.value)}>
             {__CONNECTED_RELEASE__ && <option disabled value="">Choose a movement</option>}
-            {exercises.map((x) => (
+            {(__CONNECTED_RELEASE__ ? movements.filter(item => !area || item.region === area) : exercises).map((x) => (
               <option key={x.id} value={x.id}>
                 {x.name}
               </option>
             ))}
           </select>
         </label>
+        {__CONNECTED_RELEASE__ && selected && <Demonstration key={selected} item={exercise(selected)}/>}
         <label>
           Daily repetitions
           <input name="reps" type="number" min="1" max="30" required defaultValue={__CONNECTED_RELEASE__ ? '' : '4'} />
@@ -148,7 +165,6 @@ export function Assignment({ peer }) {
         {__CONNECTED_RELEASE__ && <details className="exercise-references"><summary>Therapist video references</summary>
           <p>Review a demonstration before choosing what to prescribe.</p>
           <a href="https://www.ouh.nhs.uk/physiotherapy/outpatients/videos/" target={deviceApp ? "_self" : "_blank"} rel="noreferrer">Oxford University Hospitals exercise videos</a>
-          <a href="https://commons.wikimedia.org/wiki/File:EJERCICIO_DE_CODMAN.ogv" target={deviceApp ? "_self" : "_blank"} rel="noreferrer">Shoulder pendulum animation · University of Cádiz</a>
         </details>}
         <p className="muted">
           Assigning the same exercise again replaces its target. Previous results stay in the history.
@@ -210,6 +226,28 @@ const frames = {
     body: 'M39 29 Q43 26 48 31 L48 46 L60 49 M39 29 L38 54 M69 78 L79 78 M33 44 L33 62 L58 62 M36 62 L35 82 M56 62 L57 82',
     joints: [[42, 55], [67, 55], [69, 78]],
   },
+}
+
+function SourceLink({ href, children }) {
+  return <a href={href} target={deviceApp ? '_self' : '_blank'} rel="noreferrer">{children}</a>
+}
+
+function Demonstration({ item }) {
+  const [failed, setFailed] = useState(false)
+  if (!item.reference) return null
+  if (!item.video) return <div className="movement-reference">
+    <SourceLink href={item.reference}>Watch demonstration ↗</SourceLink>
+    <small>{item.publisher}</small>
+  </div>
+  return <figure className="movement-demo">
+    <video controls playsInline preload="none" poster={item.poster} src={item.video}
+      aria-label={item.name + ' demonstration'} onError={() => setFailed(true)}/>
+    {failed && <p role="status">Video unavailable. <SourceLink href={item.reference}>Watch at the source</SourceLink></p>}
+    <figcaption><details><summary>Video credits</summary>
+      <p>{item.credit} Encoded as MP4 for Revive.</p>
+      <SourceLink href={item.reference}>Original and full credits</SourceLink> · <SourceLink href={item.licenseUrl}>{item.license}</SourceLink>
+    </details></figcaption>
+  </figure>
 }
 
 function CameraSetup({ item }) {
@@ -305,7 +343,8 @@ export function Tracker({ plan }) {
               <b>Therapist note</b> · {plan.instructions}
             </p>
           )}
-          <CameraSetup item={item} />
+          {__CONNECTED_RELEASE__ && <Demonstration item={item}/>}
+          {(!__CONNECTED_RELEASE__ || item.tracked) && <><CameraSetup item={item} />
           <p className="muted">
             Rest your device on a steady surface. Video stays on this device. After your set, you
             can review the count and choose whether to share it with your therapist.
@@ -313,7 +352,7 @@ export function Tracker({ plan }) {
           <button className="primary" onClick={() => reset('camera')}>
             <Camera />
             Start camera
-          </button>
+          </button></>}
           {!__CONNECTED_RELEASE__ && (
             <>
               <button className="secondary" onClick={() => reset('replay')}>

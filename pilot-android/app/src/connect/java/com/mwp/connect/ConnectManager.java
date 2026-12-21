@@ -6,6 +6,7 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
+import android.net.Uri;
 import android.os.Build;
 import android.webkit.CookieManager;
 import android.webkit.PermissionRequest;
@@ -64,6 +65,25 @@ public final class ConnectManager extends SimpleViewManager<ConnectManager.Porta
 
     private static final class SiteClient extends WebViewClient {
         private final AtomicBoolean persistOnNextState = new AtomicBoolean(false);
+
+        private static boolean isExerciseReference(Uri uri) {
+            if (!"https".equals(uri.getScheme()) || uri.getUserInfo() != null || uri.getPort() != -1) return false;
+            String host = uri.getHost(), path = uri.getPath();
+            if (host == null || path == null) return false;
+            switch (host) {
+                case "commons.wikimedia.org": return path.startsWith("/wiki/File:");
+                case "creativecommons.org": return path.startsWith("/licenses/by-sa/");
+                case "www.cornell.edu": return path.startsWith("/video/");
+                case "www.youtube.com": return "/watch".equals(path);
+                case "www.csp.org.uk": return path.startsWith("/conditions/");
+                case "healthvideos.bfwh.nhs.uk": return "/c2p".equals(path);
+                case "thephysios.com": return path.startsWith("/videos/");
+                case "us.physitrack.com": return path.startsWith("/home-exercise-video/");
+                case "www.ouh.nhs.uk": return "/physiotherapy/outpatients/videos/".equals(path);
+                default: return false;
+            }
+        }
+
         @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
             if (request.isForMainFrame() && SITE.matches(view.getUrl()) && SITE.matches(request.getUrl().toString())
                     && "/android/google".equals(request.getUrl().getPath())) {
@@ -76,8 +96,7 @@ public final class ConnectManager extends SimpleViewManager<ConnectManager.Porta
             }
             String destination = request.getUrl().toString();
             if (request.isForMainFrame() && request.hasGesture() && SITE.matches(view.getUrl())
-                    && ("https://www.ouh.nhs.uk/physiotherapy/outpatients/videos/".equals(destination)
-                    || "https://commons.wikimedia.org/wiki/File:EJERCICIO_DE_CODMAN.ogv".equals(destination))) {
+                    && isExerciseReference(request.getUrl())) {
                 Activity activity = ((Portal) view).react.getCurrentActivity();
                 if (activity != null) {
                     try { activity.startActivity(new Intent(Intent.ACTION_VIEW, request.getUrl())); }

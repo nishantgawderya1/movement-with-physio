@@ -44,6 +44,7 @@ async function fixture() {
     '.svg': 'image/svg+xml',
     '.png': 'image/png',
     '.webp': 'image/webp',
+    '.mp4': 'video/mp4',
     '.html': 'text/html',
     '.task': 'application/octet-stream',
     '.wasm': 'application/wasm',
@@ -226,13 +227,31 @@ async function verifyAdditionalPatient(patient, therapist, originalPlanNote) {
     assert.equal(await therapist.getByText(originalPlanNote, { exact: true }).count(), 0)
     await click(therapist, 'Assign exercise')
     assert.equal(await therapist.locator('.recovery').count(), 1)
-    await therapist.getByRole('dialog').getByRole('combobox', { name: /Movement/ }).selectOption('curl')
+    await therapist.getByLabel('Body area', {exact:true}).selectOption('Shoulder')
+    await therapist.getByRole('dialog').getByRole('combobox', { name: /Movement/ }).selectOption('shoulder-pendulum')
+    const video = therapist.getByRole('dialog').locator('video[controls]')
+    await video.evaluate(async el => { await el.play(); el.pause() })
+    await snapshot(therapist, 'assignment-shoulder')
     await therapist.getByLabel('Daily repetitions').fill('2')
     const secondPlanNote = 'Assignment for ' + name
     await therapist.locator('textarea[name=instructions]').fill(secondPlanNote)
     await click(therapist, 'Send to patient')
     await second.getByText(secondPlanNote, { exact: true }).waitFor()
     await navigate(second, 'Exercises')
+    const newPlan = second.locator('.plan').filter({hasText: secondPlanNote})
+    await newPlan.getByRole('heading', {name: 'Shoulder pendulum'}).waitFor()
+    await click(newPlan, 'Start')
+    const practice = second.getByRole('dialog')
+    await practice.locator('video[controls]').evaluate(async el => { await el.play(); el.pause() })
+    assert.equal(await btn(practice, 'Start camera').count(), 0)
+    await snapshot(second, 'patient-demonstration')
+    await click(practice, 'Log by hand')
+    await practice.getByLabel('Repetitions completed').fill('2')
+    await click(practice, 'Save result')
+    await newPlan.getByText(/Completed today/).waitFor()
+    await therapist.locator('.history article').filter({hasText:'Shoulder pendulum'}).waitFor()
+    console.log('PASS shoulder assignment, video playback on both sides, manual log and therapist history')
+    if (process.env.CONNECT_QA_LIBRARY_ONLY) return
     assert.equal(await second.getByText(originalPlanNote, { exact: true }).count(), 0)
     await navigate(patient, 'Exercises')
     await patient.getByText(originalPlanNote, { exact: true }).waitFor()
@@ -268,7 +287,7 @@ async function verifyAdditionalPatient(patient, therapist, originalPlanNote) {
       await therapist.locator('summary').filter({hasText:'Care tools'}).click()
       await click(therapist,'Assign an exercise')
       const assignment = therapist.getByRole('dialog')
-      await assignment.getByRole('combobox').selectOption('knee')
+      await assignment.getByRole('combobox', {name:'Movement'}).selectOption('knee')
       await assignment.getByLabel('Daily repetitions').fill('3')
       await assignment.locator('summary').filter({hasText:'Therapist video references'}).click()
       assert.match(await assignment.getByRole('link',{name:/Oxford/}).getAttribute('href'),/www\.ouh\.nhs\.uk/)
@@ -456,6 +475,7 @@ async function run() {
     console.log('PASS account', role)
   }
   const [p, t] = pages
+  if (process.env.CONNECT_QA_LIBRARY_ONLY) return verifyAdditionalPatient(p, t, 'Unrelated assignment')
   if (process.env.CONNECT_QA_DIRECTORY_ONLY) return verifyNearbyTherapist(p, t)
   await btn(p, 'Book appointment').waitFor()
   if (!process.env.CONNECT_QA_RETURNING) {
@@ -557,6 +577,11 @@ async function run() {
   assert.ok(Math.abs(panel.x + panel.width - video.x - video.width) < 2)
   await snapshot(t, 'therapist-interview')
   await t.setViewportSize({width:393, height:852})
+  await t.waitForFunction(() => {
+    const stage = document.querySelector('.visit-screen').getBoundingClientRect()
+    const sheet = document.querySelector('.interview-panel').getBoundingClientRect()
+    return sheet.width >= stage.width - 2 && sheet.height / stage.height >= .26 && sheet.height / stage.height <= .31
+  })
   const mobileStage = await t.locator('.visit-screen').boundingBox()
   const sheet = await interview.boundingBox()
   assert.ok(sheet.height/mobileStage.height >= .26 && sheet.height/mobileStage.height <= .31)

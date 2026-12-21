@@ -319,6 +319,15 @@ input::placeholder, textarea::placeholder { color: var(--sub); }
   .mobile .brand.revive-brand img.revive-wordmark { width: 71px; }
 }
 .chat-actions { position: relative; margin-inline-start: auto; flex-shrink: 0; }
+.movement-demo { margin: 0; min-width: 0; }
+.movement-demo video { display: block; width: 100%; max-height: min(34dvh, 260px); background: #181b1b; border-radius: 10px; }
+.movement-demo figcaption, .movement-reference small { color: var(--muted); font-size: .85rem; }
+.movement-demo summary { cursor: pointer; padding-block: 8px; }
+.movement-reference { display: grid; gap: 3px; }
+.movement-reference a, .movement-demo a { color: var(--green); text-decoration: underline; text-underline-offset: .16em; }
+.plan .grow { min-width: 0; overflow-wrap: anywhere; }
+.plan-area { margin-block-start: 1.25rem; }
+.plan-area > h3 { font-size: .85rem; color: var(--muted); margin-block: 0 .35rem; }
 .chat-actions summary { padding: 10px 4px; color: var(--green); cursor: pointer; font-weight: 700; }
 .chat-actions > div { position: absolute; top: 100%; right: 0; width: min(240px,70vw); z-index: 3; background: var(--paper);
   border: 1px solid var(--line); border-radius: 9px; padding: 6px; box-shadow: 0 4px 16px #1112; }

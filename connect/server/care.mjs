@@ -1,6 +1,7 @@
 // Each request runs against one authenticated JSON snapshot. The storage
 // layer must retry this whole operation on a revision conflict before replying.
 import { consultationVisits, regionForVisit, regions, interviewFor, validateIntake } from './consultation.mjs'
+import { movementById } from '../catalogue.mjs'
 import {
   issuePatientInvitation,
   pendingInvitations,
@@ -269,7 +270,7 @@ function assign(db, therapist, body, now) {
   const { patient, exercise, reps } = body
   requireThat(related(db, patient, therapist), 'This patient is not linked to your workspace.', 403)
   requireThat(
-    ['curl', 'raise', 'knee'].includes(exercise) && integer(reps, 1, 30),
+    movementById(exercise) && integer(reps, 1, 30),
     'Choose an exercise and 1 to 30 repetitions.',
   )
   const prescription = {
@@ -289,7 +290,7 @@ function assign(db, therapist, body, now) {
   )
   const changes = {plans: [...plans, plan]}
   if (prescription.sharedInChat) {
-    const movement = {curl:'Elbow curl', raise:'Shoulder raise', knee:'Seated knee extension'}[exercise]
+    const movement = movementById(exercise).name
     changes.messages = [...db.messages, {id:nextId(db.messages), at:now, patient, therapist, author:therapist,
       plan:plan.id, body:movement + ' · ' + reps + (reps === 1 ? ' rep daily' : ' reps daily')}]
   }
@@ -307,6 +308,7 @@ function saveResult(db, patient, body, now) {
     409,
   )
   requireThat(practiceSource(source), 'Choose camera tracking or a manual entry.')
+  requireThat(source !== 'camera' || movementById(plan.exercise)?.tracked, 'Log this movement by hand.')
   requireThat(integer(reps, 1, plan.reps), 'Check your repetition count.')
   requireThat(tempo === null || within(tempo, 0, 3600))
   requireThat(range === null || integer(range, 0, 180))

@@ -60,6 +60,7 @@ const html = (await readFile(join(studio, 'public/index.html'), 'utf8')).replace
 )
 await writeFile(join(site, 'index.html'), html.replace('/mark.svg','/revive-mark.png'))
 await cp(join(root, 'client/therapy.webp'), join(site, 'therapy.webp'))
+await cp(join(root, 'media/exercises'), join(site, 'exercise-media'), { recursive: true })
 for (const name of [
   'therapy.png',
   'lora.woff2',

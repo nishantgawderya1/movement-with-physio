@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { handleCare, leaveRooms } from '../server/care.mjs'
+import shortlist from '../catalogue.json' with { type: 'json' }
 
 const patientKey = '1'.repeat(64)
 const therapistKey = '2'.repeat(64)
@@ -84,6 +85,27 @@ function join({ p, t }) {
   assert.equal(t('room', { id: 5, op: 'join' }).key, key)
   return (call, op, data) => call('room', { id: 5, key, op, ...data })
 }
+
+test('each body area has six assignable movements visible only to the linked patient', () => {
+  const {p, t, other, db} = fixture()
+  const groups = Object.groupBy(shortlist, movement => movement.region)
+  assert.equal(Object.keys(groups).length, 9)
+  assert.equal(new Set(shortlist.map(m => m.id)).size, 54)
+  assert.equal(shortlist.filter(m => m.video).length, 4)
+  for (const group of Object.values(groups)) {
+    assert.equal(group.length, 6)
+    for (const movement of group) {
+      t('assign', {patient:1, exercise:movement.id, reps:2, shareInChat:true})
+      const assignment = db.plans.at(-1)
+      assert.ok(db.messages.at(-1).body.startsWith(movement.name + ' · '))
+      if (movement.id !== 'knee') rejected(db, 400, () => p('record', {plan:assignment.id, source:'camera', reps:2}))
+      p('record', {plan:assignment.id, source:'manual', reps:2})
+    }
+  }
+  assert.equal(p().plans.length, 54)
+  assert.equal(t().results.length, 54)
+  assert.equal(other().plans.length, 0)
+})
 
 test('only authenticated stored roles can read care state, using allowlisted fields', () => {
   const { db, p, t, other } = fixture()
