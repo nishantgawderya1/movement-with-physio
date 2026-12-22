@@ -1,5 +1,6 @@
 import { build } from 'esbuild'
-import { cp, mkdir, readFile, realpath, unlink, writeFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { cp, mkdir, readdir, readFile, realpath, unlink, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -30,16 +31,20 @@ await build({
     {
       name: 'connected-workspace',
       setup(builder) {
-        builder.onResolve({ filter: /^\.\/(call|auth)$/ }, (args) => ({
+        builder.onResolve({ filter: /^\.\/(call|auth|home)$/ }, (args) => ({
           path: join(root, 'client', args.path + '.jsx'),
         }))
       },
     },
   ],
 })
+// Earlier builds emitted a standalone rehearsal here. Retire only those generated assets on rebuild.
+for (const name of ['team-demo.html', 'team-demo.js', 'team-demo.css', 'team-demo.js.LEGAL.txt']) {
+  try { await unlink(join(site, name)) } catch (err) { if (err.code !== 'ENOENT') throw err }
+}
 const client = await readFile(join(site, 'app.js'), 'utf8')
 if (
-  /Open patient demo|@example\.test|Aarav-demo|Meera-demo|Join with test feed|Try sample replay|Save as replay|Sample analysis|Private pilot|Use a fictional address|Local demo/i.test(client) ||
+  /team-demo\.html|Open team demo|Open patient demo|@example\.test|Aarav-demo|Meera-demo|Join with test feed|Try sample replay|Save as replay|Sample analysis|Private pilot|Use a fictional address|Local demo/i.test(client) ||
   !client.includes('Activate invitation')
 ) {
   throw new Error('Connected client is missing enrollment or includes a rehearsal control.')
@@ -52,12 +57,14 @@ await build({
   entryPoints: ['server/handler.mjs'],
   outfile: join(api, '[action].js'),
 })
+for (const [source,destination] of [['google-browser.js','google.js'],['google.html','google.html'],['google-button.html','google-button.html'],['google-g.png','google-g.png'],['revive-mark.png','revive-mark.png'],['revive-wordmark.png','revive-wordmark.png']]) await cp(join(root,'client',source), join(site,destination))
 const html = (await readFile(join(studio, 'public/index.html'), 'utf8')).replace(
   'Movement With Physios',
-  'Movement Connect',
+  'Revive',
 )
-await writeFile(join(site, 'index.html'), html)
+await writeFile(join(site, 'index.html'), html.replace('/mark.svg','/revive-mark.png').replace('initial-scale=1', 'initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content'))
 await cp(join(root, 'client/therapy.webp'), join(site, 'therapy.webp'))
+await cp(join(root, 'media/exercises'), join(site, 'exercise-media'), { recursive: true })
 for (const name of [
   'therapy.png',
   'lora.woff2',
@@ -70,6 +77,15 @@ for (const name of [
 }
 const motion = join(site, 'motion')
 const motionSource = join(studio, 'public/motion')
+// A runtime update gets a new URL for the model, JS and WASM together.
+const vendorSource = join(motionSource, 'vendor')
+const digest = createHash('sha256')
+for (const name of (await readdir(vendorSource)).sort()) {
+  const bytes = await readFile(join(vendorSource, name))
+  digest.update(name + '\0').update(createHash('sha256').update(bytes).digest())
+}
+const runtimeId = digest.digest('hex').slice(0, 24)
+const versionedVendor = '/motion/assets/' + runtimeId
 await mkdir(motion, { recursive: true })
 // Previous Connect releases copied these Studio modules as individual files.
 // Only clean known build products in the default dist. Custom destinations
@@ -90,17 +106,19 @@ await build({
   ...options,
   entryPoints: [join(motionSource, 'camera.js')],
   outfile: join(motion, 'index.js'),
-  external: ['./vendor/*'],
+  define: { __MOTION_RUNTIME_DIR__: JSON.stringify(versionedVendor) },
   minify: true,
   target: 'es2022',
 })
-await cp(join(motionSource, 'vendor'), join(motion, 'vendor'), { recursive: true })
+await cp(vendorSource, join(motion, 'assets', runtimeId), { recursive: true })
 const manifest = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
 delete manifest.scripts
 delete manifest.devDependencies
 await writeFile(join(output, 'package.json'), JSON.stringify(manifest, null, 2))
 await cp(join(root, 'package-lock.json'), join(output, 'package-lock.json'))
-await cp(join(root, 'vercel.json'), join(output, 'vercel.json'))
+const deployment = JSON.parse(await readFile(join(root, 'vercel.json'), 'utf8'))
+deployment.rewrites = [{ source: '/motion/vendor/:file', destination: versionedVendor + '/:file' }]
+await writeFile(join(output, 'vercel.json'), JSON.stringify(deployment, null, 2))
 // Vercel link can create a local environment file in the staging directory.
 await writeFile(join(output, '.vercelignore'), '.env*\n.vercel\n.git*\nnode_modules\n')
-console.log('Prepared the connected client and isolated API deployment.')
+console.log('Built the local web app and API bundle in ' + output)

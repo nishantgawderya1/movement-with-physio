@@ -56,7 +56,7 @@ node test/motion-browser.mjs
 
 The first command checks all three counters, irregular frame timing, missing or uncertain landmarks, side changes, partial movements, measurement units and file hashes. The second starts the Studio server on a free loopback port with an in-memory database. It exercises a generated video source, camera denial and cancellation, release, all three replays and the absence of off-origin requests. It does not open the host camera.
 
-For a stronger check, set `MOTION_ANIMATED=1` to pass rendered shoulder-raise pixels through the real model as a camera stream. Set `MOTION_FIXTURE` to a local JPEG of a visible person to require a detected angle on a still image as well. The [MediaPipe benchmark photograph](https://storage.googleapis.com/mediapipe-assets/pose.jpg) used in development is excluded from the application.
+Set `MOTION_ANIMATED=1` to pass generated shoulder raises, elbow curls and seated knee extensions through the camera input and the shipped pose model. The test requires a counted repetition and automatic camera release for each exercise. Set `MOTION_FIXTURE` to a local JPEG of a visible person to require a detected angle on a still image as well. The [MediaPipe benchmark photograph](https://storage.googleapis.com/mediapipe-assets/pose.jpg) used in development is excluded from the application.
 
 ```powershell
 $env:MOTION_ANIMATED = '1'

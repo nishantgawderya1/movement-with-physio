@@ -1,0 +1,400 @@
+[
+  {
+    "id": "shoulder-pendulum",
+    "name": "Shoulder pendulum",
+    "region": "Shoulder",
+    "reference": "https://commons.wikimedia.org/wiki/File:EJERCICIO_DE_CODMAN.ogv",
+    "publisher": "Wikimedia Commons / WikiArS",
+    "video": "/exercise-media/shoulder-pendulum.mp4",
+    "poster": "/exercise-media/shoulder-pendulum.webp",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "credit": "Aurora Díaz Guerra, with physiotherapy guidance from Rocío Japón Cabello."
+  },
+  {
+    "id": "finger-ladder-climb-for-the-shoulder",
+    "name": "Finger ladder climb for the shoulder",
+    "region": "Shoulder",
+    "reference": "https://commons.wikimedia.org/wiki/File:Escalera_de_dedos.ogv",
+    "publisher": "Wikimedia Commons / WikiArS",
+    "video": "/exercise-media/finger-ladder-climb-for-the-shoulder.mp4",
+    "poster": "/exercise-media/finger-ladder-climb-for-the-shoulder.webp",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "credit": "Cristina92, with physiotherapy guidance from Abraham Gil Sánchez."
+  },
+  {
+    "id": "stick-assisted-sideways-arm-raise",
+    "name": "Stick-assisted sideways arm raise",
+    "region": "Shoulder",
+    "reference": "https://healthvideos.bfwh.nhs.uk/c2p?videoId=3718",
+    "publisher": "East Lancashire Hospitals NHS Trust (Connect2Physio)"
+  },
+  {
+    "id": "side-lying-shoulder-external-rotation",
+    "name": "Side-lying shoulder external rotation",
+    "region": "Shoulder",
+    "reference": "https://www.cornell.edu/video/side-lying-external-rotation",
+    "publisher": "Cornell Health / CornellCast"
+  },
+  {
+    "id": "standing-shoulder-blade-squeeze",
+    "name": "Standing shoulder-blade squeeze",
+    "region": "Shoulder",
+    "reference": "https://www.cornell.edu/video/standing-scapular-retraction-bent-elbows",
+    "publisher": "Cornell Health / CornellCast"
+  },
+  {
+    "id": "supported-arm-slide-on-a-towel",
+    "name": "Supported arm slide on a towel",
+    "region": "Shoulder",
+    "reference": "https://healthvideos.bfwh.nhs.uk/c2p?videoId=3721",
+    "publisher": "East Lancashire Hospitals NHS Trust (Connect2Physio)"
+  },
+  {
+    "id": "active-elbow-bend-and-straighten",
+    "name": "Active elbow bend and straighten",
+    "region": "Upper arm or elbow",
+    "reference": "https://www.youtube.com/watch?v=LDwUepsdA04",
+    "publisher": "South Tees Hospitals NHS Foundation Trust"
+  },
+  {
+    "id": "forearm-stretch-for-tennis-elbow",
+    "name": "Forearm stretch for tennis elbow",
+    "region": "Upper arm or elbow",
+    "reference": "https://commons.wikimedia.org/wiki/File:Codo_de_tenista.webm",
+    "publisher": "Wikimedia Commons / WikiArS",
+    "video": "/exercise-media/forearm-stretch-for-tennis-elbow.mp4",
+    "poster": "/exercise-media/forearm-stretch-for-tennis-elbow.webp",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "credit": "CristinaGS00. The file also credits printable_models."
+  },
+  {
+    "id": "wrist-flexor-stretch",
+    "name": "Wrist flexor stretch",
+    "region": "Upper arm or elbow",
+    "reference": "https://www.csp.org.uk/conditions/elbow-pain/video-exercises-elbow-pain#:~:text=Stretching%20wrist%20flexors",
+    "publisher": "Chartered Society of Physiotherapy / Physiotec"
+  },
+  {
+    "id": "forearm-turns-with-a-hammer",
+    "name": "Forearm turns with a hammer",
+    "region": "Upper arm or elbow",
+    "reference": "https://www.csp.org.uk/conditions/elbow-pain/video-exercises-elbow-pain#:~:text=Pronation%2Fsupination%20hammer",
+    "publisher": "Chartered Society of Physiotherapy / Physiotec"
+  },
+  {
+    "id": "neutral-grip-elbow-curl",
+    "name": "Neutral-grip elbow curl",
+    "region": "Upper arm or elbow",
+    "reference": "https://www.csp.org.uk/conditions/elbow-pain/video-exercises-elbow-pain#:~:text=Elbow%20flexion%20%28neutral%29",
+    "publisher": "Chartered Society of Physiotherapy / Physiotec"
+  },
+  {
+    "id": "lying-elbow-extension-with-a-weight",
+    "name": "Lying elbow extension with a weight",
+    "region": "Upper arm or elbow",
+    "reference": "https://www.csp.org.uk/conditions/elbow-pain/video-exercises-elbow-pain#:~:text=Elbow%20extension%20with%20weight",
+    "publisher": "Chartered Society of Physiotherapy / Physiotec"
+  },
+  {
+    "id": "finger-tendon-glides-without-a-splint",
+    "name": "Finger tendon glides without a splint",
+    "region": "Wrist or hand",
+    "reference": "https://www.youtube.com/watch?v=BhlSNx-5KNM",
+    "publisher": "The Royal Melbourne Hospital"
+  },
+  {
+    "id": "thumb-to-fingertip-opposition",
+    "name": "Thumb-to-fingertip opposition",
+    "region": "Wrist or hand",
+    "reference": "https://www.youtube.com/watch?v=TDulXtsytLM",
+    "publisher": "The Royal Melbourne Hospital"
+  },
+  {
+    "id": "grip-squeeze",
+    "name": "Grip squeeze",
+    "region": "Wrist or hand",
+    "reference": "https://www.youtube.com/watch?v=nv5S0QwUYB4",
+    "publisher": "South Tees Hospitals NHS Foundation Trust"
+  },
+  {
+    "id": "weighted-wrist-flexion",
+    "name": "Weighted wrist flexion",
+    "region": "Wrist or hand",
+    "reference": "https://www.csp.org.uk/conditions/elbow-pain/video-exercises-elbow-pain#:~:text=Wrist%20flexion",
+    "publisher": "Chartered Society of Physiotherapy / Physiotec"
+  },
+  {
+    "id": "resisted-wrist-extension",
+    "name": "Resisted wrist extension",
+    "region": "Wrist or hand",
+    "reference": "https://www.youtube.com/watch?v=rkNH78UHcZU",
+    "publisher": "The Royal Melbourne Hospital"
+  },
+  {
+    "id": "diagonal-wrist-sweep",
+    "name": "Diagonal wrist sweep (dart thrower's motion)",
+    "region": "Wrist or hand",
+    "reference": "https://www.youtube.com/watch?v=IzllfRJ8qhg",
+    "publisher": "The Royal Melbourne Hospital"
+  },
+  {
+    "id": "seated-chin-tuck",
+    "name": "Seated chin tuck",
+    "region": "Neck",
+    "reference": "https://healthvideos.bfwh.nhs.uk/c2p?videoId=3763",
+    "publisher": "East Lancashire Hospitals NHS Trust (Connect2Physio)"
+  },
+  {
+    "id": "head-turns",
+    "name": "Head turns",
+    "region": "Neck",
+    "reference": "https://healthvideos.bfwh.nhs.uk/c2p?videoId=3765",
+    "publisher": "East Lancashire Hospitals NHS Trust (Connect2Physio)"
+  },
+  {
+    "id": "sideways-neck-bend",
+    "name": "Sideways neck bend",
+    "region": "Neck",
+    "reference": "https://healthvideos.bfwh.nhs.uk/c2p?videoId=3764",
+    "publisher": "East Lancashire Hospitals NHS Trust (Connect2Physio)"
+  },
+  {
+    "id": "forward-neck-bend",
+    "name": "Forward neck bend",
+    "region": "Neck",
+    "reference": "https://www.youtube.com/watch?v=U8MQ_NHhd38",
+    "publisher": "NHS inform"
+  },
+  {
+    "id": "lying-neck-stabilization",
+    "name": "Lying neck stabilization",
+    "region": "Neck",
+    "reference": "https://healthvideos.bfwh.nhs.uk/c2p?videoId=3762",
+    "publisher": "East Lancashire Hospitals NHS Trust (Connect2Physio)"
+  },
+  {
+    "id": "sideways-neck-press-against-the-hand",
+    "name": "Sideways neck press against the hand",
+    "region": "Neck",
+    "reference": "https://us.physitrack.com/home-exercise-video/isometric-cervical-side-flexion",
+    "publisher": "Physitrack"
+  },
+  {
+    "id": "lying-knee-rolls",
+    "name": "Lying knee rolls",
+    "region": "Back",
+    "reference": "https://healthvideos.bfwh.nhs.uk/c2p?videoId=3774",
+    "publisher": "East Lancashire Hospitals NHS Trust (Connect2Physio)"
+  },
+  {
+    "id": "lying-knee-to-chest",
+    "name": "Lying knee-to-chest",
+    "region": "Back",
+    "reference": "https://healthvideos.bfwh.nhs.uk/c2p?videoId=3773",
+    "publisher": "East Lancashire Hospitals NHS Trust (Connect2Physio)"
+  },
+  {
+    "id": "abdominal-bracing",
+    "name": "Abdominal bracing",
+    "region": "Back",
+    "reference": "https://healthvideos.bfwh.nhs.uk/c2p?videoId=3771",
+    "publisher": "East Lancashire Hospitals NHS Trust (Connect2Physio)"
+  },
+  {
+    "id": "opposite-arm-and-leg-reach-on-all-fours",
+    "name": "Opposite arm-and-leg reach on all fours (bird dog)",
+    "region": "Back",
+    "reference": "https://healthvideos.bfwh.nhs.uk/c2p?videoId=3766",
+    "publisher": "East Lancashire Hospitals NHS Trust (Connect2Physio)"
+  },
+  {
+    "id": "upper-back-extension-over-a-chair",
+    "name": "Upper-back extension over a chair",
+    "region": "Back",
+    "reference": "https://www.cornell.edu/video/thoracic-extension-mobilization-on-chair",
+    "publisher": "Cornell Health / CornellCast"
+  },
+  {
+    "id": "upper-back-rotation-on-all-fours",
+    "name": "Upper-back rotation on all fours",
+    "region": "Back",
+    "reference": "https://www.cornell.edu/video/thoracic-rotation-mobilization-quadruped",
+    "publisher": "Cornell Health / CornellCast"
+  },
+  {
+    "id": "side-lying-clamshell",
+    "name": "Side-lying clamshell",
+    "region": "Hip or thigh",
+    "reference": "https://www.cornell.edu/video/clamshells",
+    "publisher": "Cornell Health / CornellCast"
+  },
+  {
+    "id": "two-legged-bridge",
+    "name": "Two-legged bridge",
+    "region": "Hip or thigh",
+    "reference": "https://www.cornell.edu/video/double-leg-bridge",
+    "publisher": "Cornell Health / CornellCast"
+  },
+  {
+    "id": "side-lying-hip-abduction",
+    "name": "Side-lying hip abduction",
+    "region": "Hip or thigh",
+    "reference": "https://healthvideos.bfwh.nhs.uk/c2p?videoId=3751",
+    "publisher": "East Lancashire Hospitals NHS Trust (Connect2Physio)"
+  },
+  {
+    "id": "inner-thigh-squeeze",
+    "name": "Inner-thigh squeeze",
+    "region": "Hip or thigh",
+    "reference": "https://healthvideos.bfwh.nhs.uk/c2p?videoId=3747",
+    "publisher": "East Lancashire Hospitals NHS Trust (Connect2Physio)"
+  },
+  {
+    "id": "kneeling-hip-flexor-stretch",
+    "name": "Kneeling hip flexor stretch",
+    "region": "Hip or thigh",
+    "reference": "https://www.cornell.edu/video/kneeling-hip-flexor-stretch",
+    "publisher": "Cornell Health / CornellCast"
+  },
+  {
+    "id": "face-down-straight-leg-hip-extension",
+    "name": "Face-down straight-leg hip extension",
+    "region": "Hip or thigh",
+    "reference": "https://www.cornell.edu/video/straight-leg-raise-prone",
+    "publisher": "Cornell Health / CornellCast"
+  },
+  {
+    "id": "thigh-muscle-tightening",
+    "name": "Thigh-muscle tightening (quad set)",
+    "region": "Knee",
+    "reference": "https://www.cornell.edu/video/quad-sets-with-towel-roll",
+    "publisher": "Cornell Health / CornellCast"
+  },
+  {
+    "id": "lying-heel-slide",
+    "name": "Lying heel slide",
+    "region": "Knee",
+    "reference": "https://www.youtube.com/watch?v=1xjwphNPVdE",
+    "publisher": "NHS inform"
+  },
+  {
+    "id": "knee",
+    "name": "Seated knee extension",
+    "region": "Knee",
+    "reference": "https://healthvideos.bfwh.nhs.uk/c2p?videoId=3753",
+    "publisher": "East Lancashire Hospitals NHS Trust (Connect2Physio)"
+  },
+  {
+    "id": "straight-leg-raise-on-the-back",
+    "name": "Straight-leg raise on the back",
+    "region": "Knee",
+    "reference": "https://www.cornell.edu/video/straight-leg-raise",
+    "publisher": "Cornell Health / CornellCast"
+  },
+  {
+    "id": "forward-step-up",
+    "name": "Forward step-up",
+    "region": "Knee",
+    "reference": "https://www.cornell.edu/video/forward-step-ups",
+    "publisher": "Cornell Health / CornellCast"
+  },
+  {
+    "id": "standing-hamstring-curl",
+    "name": "Standing hamstring curl",
+    "region": "Knee",
+    "reference": "https://healthvideos.bfwh.nhs.uk/c2p?videoId=3744",
+    "publisher": "East Lancashire Hospitals NHS Trust (Connect2Physio)"
+  },
+  {
+    "id": "seated-heel-raise",
+    "name": "Seated heel raise",
+    "region": "Lower leg",
+    "reference": "https://healthvideos.bfwh.nhs.uk/c2p?videoId=3736",
+    "publisher": "East Lancashire Hospitals NHS Trust (Connect2Physio)"
+  },
+  {
+    "id": "standing-calf-raise",
+    "name": "Standing calf raise",
+    "region": "Lower leg",
+    "reference": "https://healthvideos.bfwh.nhs.uk/c2p?videoId=3734",
+    "publisher": "East Lancashire Hospitals NHS Trust (Connect2Physio)"
+  },
+  {
+    "id": "seated-toe-raise",
+    "name": "Seated toe raise",
+    "region": "Lower leg",
+    "reference": "https://healthvideos.bfwh.nhs.uk/c2p?videoId=3735",
+    "publisher": "East Lancashire Hospitals NHS Trust (Connect2Physio)"
+  },
+  {
+    "id": "straight-knee-calf-stretch-at-a-wall",
+    "name": "Straight-knee calf stretch at a wall",
+    "region": "Lower leg",
+    "reference": "https://www.cornell.edu/video/standing-gastrocnemius-stretch-at-wall",
+    "publisher": "Cornell Health / CornellCast"
+  },
+  {
+    "id": "bent-knee-calf-stretch-at-a-wall",
+    "name": "Bent-knee calf stretch at a wall",
+    "region": "Lower leg",
+    "reference": "https://www.cornell.edu/video/standing-soleus-stretch-at-wall",
+    "publisher": "Cornell Health / CornellCast"
+  },
+  {
+    "id": "eccentric-heel-lowering",
+    "name": "Eccentric heel lowering",
+    "region": "Lower leg",
+    "reference": "https://www.youtube.com/watch?v=VfT-qv1-c9s",
+    "publisher": "East Cheshire NHS Trust"
+  },
+  {
+    "id": "banded-ankle-dorsiflexion",
+    "name": "Banded ankle dorsiflexion (lift the foot)",
+    "region": "Ankle or foot",
+    "reference": "https://www.cornell.edu/video/ankle-dorsiflexion-with-band",
+    "publisher": "Cornell Health / CornellCast"
+  },
+  {
+    "id": "banded-ankle-eversion",
+    "name": "Banded ankle eversion (turn the foot outward)",
+    "region": "Ankle or foot",
+    "reference": "https://www.cornell.edu/video/ankle-eversion-with-band",
+    "publisher": "Cornell Health / CornellCast"
+  },
+  {
+    "id": "banded-ankle-inversion",
+    "name": "Banded ankle inversion (turn the foot inward)",
+    "region": "Ankle or foot",
+    "reference": "https://www.cornell.edu/video/ankle-inversion-with-band",
+    "publisher": "Cornell Health / CornellCast"
+  },
+  {
+    "id": "single-leg-balance",
+    "name": "Single-leg balance",
+    "region": "Ankle or foot",
+    "reference": "https://www.cornell.edu/video/single-leg-balance",
+    "publisher": "Cornell Health / CornellCast"
+  },
+  {
+    "id": "wobble-board-balance",
+    "name": "Wobble-board balance",
+    "region": "Ankle or foot",
+    "reference": "https://commons.wikimedia.org/wiki/File:Trabajo_propioceptivo_en_miembro_inferior.webm",
+    "publisher": "Wikimedia Commons / WikiArS",
+    "video": "/exercise-media/wobble-board-balance.mp4",
+    "poster": "/exercise-media/wobble-board-balance.webp",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "credit": "Miguel Ángel Rodríguez Vázquez, with physiotherapy guidance from Abraham Gil Sánchez."
+  },
+  {
+    "id": "towel-scrunch-with-the-toes",
+    "name": "Towel scrunch with the toes",
+    "region": "Ankle or foot",
+    "reference": "https://thephysios.com/videos/level-1-toe-curls/",
+    "publisher": "The Physios (Jon Grayson)"
+  }
+]

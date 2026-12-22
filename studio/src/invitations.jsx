@@ -7,7 +7,8 @@ export function InvitationList() {
   return (
     <section className="panel invitations">
       <div className="bar wrap">
-        <h2>Patient invitations</h2>
+        <h2>Invitations</h2>
+        {data.user.id === 2 && <button className="secondary small" onClick={() => open('invite', { colleague: true })}>Invite therapist</button>}
         <button className="secondary small" onClick={() => open('invite')}>
           <UserRoundPlus /> Invite patient
         </button>
@@ -37,7 +38,7 @@ export function InvitationList() {
   )
 }
 
-export function InvitePatient() {
+export function InvitePatient({ colleague = false }) {
   const { close, save } = useStudio()
   const [invitation, setInvitation] = useState(null)
   const [feedback, setFeedback] = useState('')
@@ -58,11 +59,11 @@ export function InvitePatient() {
   }
 
   return (
-    <Modal title={invitation ? 'Invitation ready' : 'Invite patient'} close={close}>
+    <Modal title={invitation ? 'Invitation ready' : colleague ? 'Invite therapist' : 'Invite patient'} close={close}>
       {invitation ? (
         <div className="stack">
           <p>
-            Share this link privately with your patient. They can use it once before{' '}
+            Share this link privately with your {colleague ? 'colleague' : 'patient'}. They can use it once before{' '}
             {fullDate(invitation.expires)} IST.
           </p>
           <label>
@@ -92,7 +93,7 @@ export function InvitePatient() {
         <Form
           label="Create invitation"
           submit={async ({ label }) => {
-            const issued = await save('invite', { label: label.trim() })
+            const issued = await save('invite', { label: label.trim(), role: colleague ? 'therapist' : 'patient' })
             if (!issued?.code)
               throw new Error(
                 'The invitation could not be displayed. Check your pending invitations.',
@@ -101,11 +102,11 @@ export function InvitePatient() {
           }}
         >
           <label>
-            Patient name or reference
+            {colleague ? 'Therapist name or reference' : 'Patient name or reference'}
             <input name="label" required pattern=".*\S.*" maxLength="60" autoComplete="off" />
           </label>
           <p className="muted">
-            This reference appears only in your invitation list. The patient chooses their own name
+            This reference appears only in your invitation list. The recipient chooses their own name
             when they join.
           </p>
         </Form>

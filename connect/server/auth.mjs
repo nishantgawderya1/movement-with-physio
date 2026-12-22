@@ -5,6 +5,7 @@ import { encodeInvitation, findPatientInvitation, revokePatientInvitation } from
 
 const derive = promisify(scrypt)
 const sessionLifetime = 12 * 60 * 60 * 1000
+export const deviceSessionSeconds = 30 * 24 * 60 * 60
 const roles = ['patient', 'therapist']
 
 export function check(ok, status, message) {
@@ -57,15 +58,16 @@ export function revoke(db, key) {
   leaveRooms(db, key)
 }
 
-function issue(db, id) {
+export function issue(db, id, device) {
   // An account is active on one device at a time. Retire any prior call too.
   for (const s of db.sessions) if (s.id === id || s.expires <= Date.now()) revoke(db, s.key)
   const token = randomBytes(32).toString('base64url')
-  db.sessions.push({ id, key: digest(token), expires: Date.now() + sessionLifetime })
+  const lifetime = device ? deviceSessionSeconds * 1000 : sessionLifetime
+  db.sessions.push({ id, key: digest(token), expires: Date.now() + lifetime })
   return { token, role: db.users.find((u) => u.id === id).role }
 }
 
-export async function signIn(db, action, input, inviteKey, expires) {
+export async function signIn(db, action, input, inviteKey, expires, device = false) {
   const username = typeof input.username === 'string' ? input.username.trim().toLowerCase() : ''
   check(
     /^[a-z0-9_.-]{3,32}$/.test(username),
@@ -104,6 +106,8 @@ export async function signIn(db, action, input, inviteKey, expires) {
       400,
       'Enter a screen name with 2 to 40 characters.',
     )
+    const city = input.city ?? '', area = input.area ?? ''
+    check([city, area].every(v => typeof v === 'string' && v.length <= 64), 400, 'Enter a valid city and area.')
     const salt = randomBytes(24).toString('hex')
     const hash = await passwordHash(password, salt)
     let account = reserved
@@ -116,18 +120,19 @@ export async function signIn(db, action, input, inviteKey, expires) {
       )
       account = {
         id,
-        role: 'patient',
+        role: invite.role === 'therapist' ? 'therapist' : 'patient',
         name,
         goal: '',
-        specialty: '',
-        therapistId: invite.therapist,
+        specialty: invite.role === 'therapist' ? 'Physiotherapy' : '',
+        ...(invite.role !== 'therapist' && { therapistId: invite.therapist }),
       }
       revokePatientInvitation(db, invite.therapist, invite.id, Date.now())
       db.users.push(account)
+      if (invite.role === 'therapist') db.chatLinks = [...(db.chatLinks ?? []), [invite.therapist, id]]
     }
     db.auth.push({ id: account.id, username, salt, hash })
-    account.name = name
-    return issue(db, account.id)
+    Object.assign(account, { name, city: city.trim(), area: area.trim() })
+    return issue(db, account.id, device)
   }
   check(action === 'login', 404, 'Action unavailable.')
   const result = await passwordHash(password, auth?.salt ?? randomBytes(24).toString('hex'))
@@ -136,5 +141,5 @@ export async function signIn(db, action, input, inviteKey, expires) {
     401,
     'Check your username and password.',
   )
-  return issue(db, auth.id)
+  return issue(db, auth.id, device)
 }

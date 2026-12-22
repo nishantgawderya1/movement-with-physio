@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowRight, CalendarDays, ChevronRight, Send } from 'lucide-react'
+import { ArrowRight, CalendarDays, ChevronRight, Send, UserRound, MapPin, ClipboardList, ChartNoAxesColumnIncreasing, UsersRound, LogOut } from 'lucide-react'
 import {
   useStudio,
   Avatar,
@@ -8,6 +8,7 @@ import {
   active,
   Empty,
   fullDate,
+  dayKey, time, when,
   BookButton,
   byPeer,
 } from './common'
@@ -89,6 +90,7 @@ export function PatientHome() {
         <div className="visit-empty">
           <p>You have no upcoming appointments.</p>
           <BookButton />
+          {__CONNECTED_RELEASE__ && <button className="link" onClick={() => go('Messages')}>Find a therapist nearby</button>}
         </div>
       )}
     </section>
@@ -204,8 +206,55 @@ export function TherapistHome() {
   )
 }
 
-export function Profile() {
+export function ProfilePage({ logout, googleAccess }) {
+  const { data, patient, open, go, save } = useStudio()
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  async function changeAppearance(appearance) {
+    setSaving(true)
+    setError('')
+    try { await save('appearance', {appearance}) }
+    catch (e) { setError(e.message) }
+    finally { setSaving(false) }
+  }
+  const { user } = data
+  const location = [user.area, user.city].filter(Boolean).join(', ')
+  const account = [[UserRound, 'Personal details', patient ? 'Name and movement goal' : 'Name and account details', () => open('profile')]]
+  if (__CONNECTED_RELEASE__) account.push([MapPin, 'City and area', location || 'Add your location', () => open('profile', 'city')])
+  const care = []
+  if (patient && __CONNECTED_RELEASE__) care.push([ClipboardList, 'Consultation intake', 'Symptoms, history and goals', () => open('intake')])
+  if (data.paired !== false) {
+    if (patient) care.push([ChartNoAxesColumnIncreasing, 'Practice progress', 'Saved sessions and activity', () => go('Progress')])
+    else care.push([UsersRound, 'Patient roster', 'Patient files and exercise plans', () => go('Patients')],
+      [CalendarDays, 'Appointments', 'Requests and confirmed visits', () => go('Appointments')])
+  }
+  return <div className="profile-page">
+    <div className="profile-card"><Avatar name={user.name}/><div><h2>{user.name}</h2>
+      <p>{[patient ? 'Patient' : 'Physiotherapist', user.city].filter(Boolean).join(' · ')}</p></div></div>
+    {[['Account', account], [patient ? 'My care' : 'My practice', care]].filter(([, rows]) => rows.length).map(([title, rows]) =>
+      <section className="profile-section" key={title}><h2>{title}</h2><div className="profile-list">
+        {rows.map(([Icon, label, detail, action]) => <button key={label} aria-label={label} onClick={action}>
+          <Icon aria-hidden="true"/><span><strong>{label}</strong><small>{detail}</small></span><ChevronRight aria-hidden="true"/>
+        </button>)}
+      </div></section>)}
+    {__CONNECTED_RELEASE__ && <section className="profile-section"><h2>Settings</h2>
+      <label htmlFor="appearance">Appearance</label><select id="appearance" value={user.appearance || 'warm'} disabled={saving}
+        onChange={event => changeAppearance(event.target.value)}>
+        <option value="warm">Warm White</option><option value="charcoal">Charcoal</option>
+      </select>
+      {error && <p role="alert">{error}</p>}
+    </section>}
+    {googleAccess}
+    <button className="profile-exit" onClick={logout}><LogOut aria-hidden="true"/>Sign out</button>
+  </div>
+}
+
+export function Profile({ focusCity = false }) {
   const { data, patient, save, close } = useStudio()
+  const cityInput = useRef(null)
+  useEffect(() => {
+    if (focusCity) cityInput.current?.focus()
+  }, [focusCity])
   return (
     <Modal title="My profile" close={close}>
       <Form
@@ -226,6 +275,17 @@ export function Profile() {
           Name
           <input name="name" defaultValue={data.user.name} maxLength="60" required />
         </label>
+        {__CONNECTED_RELEASE__ && <>
+          <label>City<input name="city" ref={cityInput} maxLength="64" defaultValue={data.user.city} autoComplete="address-level2"/></label>
+          <label>Area or neighbourhood<input name="area" maxLength="64" defaultValue={data.user.area}/></label>
+          {!patient && <fieldset className="intake-group"><legend>Professional details</legend>
+            <label>Qualification<input name="qualification" maxLength={80} defaultValue={data.user.qualification} placeholder="e.g. Bachelor of Physiotherapy"/></label>
+            <label>Practice specialty<input name="specialty" maxLength={64} defaultValue={data.user.specialty}/></label>
+            <label>Years of practice<input name="experience" type="number" min={0} max={80} step={1} defaultValue={data.user.experience ?? ''}/></label>
+            <label>Registration number (private, optional)<input name="registration" maxLength={64} defaultValue={data.user.registration}/></label>
+          </fieldset>}
+          {!patient && <small>Adding your city lists your name and practice area for other members in that city. Clear the city to hide your listing.</small>}
+        </>}
         {patient && (
           <label>
             Movement goal
@@ -237,14 +297,58 @@ export function Profile() {
   )
 }
 
-export function Messages() {
-  const { data, peer, patient, setPeer, save, go } = useStudio()
-  const [text, write] = useState('')
+export function Messages({ initialText = '', chatPeer, back }) {
+  const { data, patient, setPeer, save, go, open } = useStudio()
+  const peer = chatPeer
+  const [text, write] = useState(initialText)
+  const actions = useRef(null)
   const history = useRef()
-  const msgs = data.messages.filter((m) => byPeer(m, peer?.id))
+  const follow = useRef(true)
+  const [pending, setPending] = useState(null)
+  const [below, setBelow] = useState(false)
+  const msgs = data.messages.filter((m) => (byPeer(m, peer?.id) || m.author === peer?.id || m.recipient === peer?.id))
+  const incoming = msgs.filter(m => m.author === peer?.id).at(-1)?.id
+  const seen = data.readThrough?.[peer?.id] || 0
+  const saveRef = useRef(save)
+  saveRef.current = save
   useEffect(() => {
-    if (history.current) history.current.scrollTop = history.current.scrollHeight
-  }, [msgs.length, peer?.id])
+    if (!__CONNECTED_RELEASE__ || !incoming || incoming <= seen) return
+    let done = false, retry, busy = false
+    async function read() {
+      if (done || busy || document.hidden) return
+      busy = true
+      try { await saveRef.current('markread', { peer: peer.id, id: incoming }) }
+      catch { if (!done) retry = setTimeout(read, 4000) }
+      finally { busy = false }
+    }
+    read()
+    document.addEventListener('visibilitychange', read)
+    return () => { done = true; clearTimeout(retry); document.removeEventListener('visibilitychange', read) }
+  }, [peer?.id, incoming, seen])
+  useEffect(() => {
+    if (!history.current) return
+    if (follow.current) history.current.scrollTop = history.current.scrollHeight
+    else setBelow(true)
+  }, [msgs.length, pending, peer?.id])
+  useEffect(() => {
+    if (__CONNECTED_RELEASE__) return // The connected shell tracks the keyboard for all screens.
+    const shell = document.querySelector('.chat-shell')
+    const viewport = window.visualViewport
+    if (!viewport || !shell) return
+    const resize = () => {
+      shell.style.setProperty('--chat-height', viewport.height + 'px')
+      shell.style.setProperty('--chat-top', viewport.offsetTop + 'px')
+    }
+    resize()
+    viewport.addEventListener('resize', resize)
+    viewport.addEventListener('scroll', resize)
+    return () => {
+      viewport.removeEventListener('resize', resize)
+      viewport.removeEventListener('scroll', resize)
+      shell.style.removeProperty('--chat-height')
+      shell.style.removeProperty('--chat-top')
+    }
+  }, [])
   if (
     !peer ||
     (!__CONNECTED_RELEASE__ &&
@@ -269,58 +373,79 @@ export function Messages() {
       </section>
     )
   return (
-    <div className="directory">
-      <div className="panel compact">
+    <div className={back ? "chat-layout open-thread" : "chat-layout"}>
+      {!back && <section aria-label="Conversations" className={'thread-list' + (data.contacts.length === 1 ? ' single' : '')}>
         <h2>Conversations</h2>
         {data.contacts.map((c) => (
-          <button
-            key={c.id}
-            className="person"
-            aria-pressed={peer.id === c.id}
-            onClick={() => {
-              setPeer(c.id)
-              write('')
-            }}
-          >
-            <Avatar name={c.name} />
-            {c.name}
+          <button className="person" key={c.id} aria-label={c.name} aria-pressed={c.id === peer.id}
+            onClick={() => { if (c.id !== peer.id) setPeer(c.id) }}>
+            <Avatar name={c.name} /><span>{c.name}</span>
           </button>
         ))}
-      </div>
-      <section className="panel conversation">
-        <h2>{peer.name}</h2>
-        <div ref={history} className="messages" role="log">
-          {msgs.length ? (
-            msgs.map((m) => (
+      </section>}
+      <section className="thread">
+        <header className="thread-head">
+          {back && <button className="secondary small" onClick={back} aria-label="Back to conversations">← Inbox</button>}
+          <Avatar name={peer.name} />
+          <div><h2>{peer.name}</h2><small>{peer.role === 'therapist' ? 'Physiotherapist' : 'Patient'}</small></div>
+          {__CONNECTED_RELEASE__ && !patient && <details className="chat-actions" ref={actions}>
+            <summary>Care tools</summary><div>
+              {data.contacts.some(c=>c.id===peer.id) && <button type="button" onClick={()=>{
+                actions.current.open = false
+                open('assign', {...peer, shareInChat:true})
+              }}>Assign an exercise</button>}
+              <small>Quick replies</small>
+              {['How did your last practice session feel?', 'What would you like to discuss at your next visit?'].map(reply=>
+                <button type="button" key={reply} onClick={()=>{
+                  write(draft => draft ? draft + ' ' + reply : reply)
+                  actions.current.open = false
+                  actions.current.closest('.thread').querySelector('[name=body]').focus()
+                }}>{reply}</button>)}
+            </div></details>}
+          {back && patient && <button className="link" onClick={() => open('book', peer)}>Book visit</button>}
+        </header>
+        <div className="thread-body">
+          <div ref={history} className="messages" role="log" aria-label={'Conversation with ' + peer.name}
+            onScroll={({ currentTarget: el }) => {
+              follow.current = el.scrollHeight - el.clientHeight - el.scrollTop < 48
+              if (follow.current) setBelow(false)
+            }}>
+            {msgs.map((m, i) => (
               <article key={m.id} className={m.author === data.user.id ? 'mine' : ''}>
-                <div>{m.body}</div>
-                <small>{fullDate(m.at)}</small>
+                {(!i || dayKey(m.at) !== dayKey(msgs[i - 1].at)) &&
+                  <span className="message-date">{when(m.at, { day: 'numeric', month: 'short', year: 'numeric' })}</span>}
+                <div>{m.plan && <strong className="shared-exercise"><ClipboardList size={16}/>Exercise plan</strong>}{m.body}
+                  {m.plan && patient && <button className="plan-in-chat" onClick={() => go('Exercises')}>View my plan <ChevronRight size={14}/></button>}
+                </div><small>{time(m.at)}</small>
               </article>
-            ))
-          ) : (
-            <Empty>Send the first message to {peer.name}.</Empty>
-          )}
+            ))}
+            {!msgs.length && !pending && <Empty>Send the first message to {peer.name}.</Empty>}
+            {pending && !msgs.some((m) => m.id > pending.after && m.author === data.user.id && m.body === pending.body.trim()) &&
+              <article className="mine pending"><div>{pending.body}</div><small role="status">Sending…</small></article>}
+          </div>
+          {below && <button className="latest" onClick={() => { history.current.scrollTop = history.current.scrollHeight }}>Latest messages ↓</button>}
         </div>
-        <Form
-          key={peer.id}
-          className="compose"
-          label="Send"
-          icon={Send}
+        <Form key={peer.id} className="compose" label="Send" icon={Send}
           retryable={typeof data.paired === 'boolean'}
           submit={async ({ body }, requestId) => {
-            await save('message', { peer: peer.id, body, requestId })
-            write((draft) => (draft === body ? '' : draft))
-          }}
-        >
-          <input
-            name="body"
-            value={text}
+            if (!body.trim()) throw new Error('Write a message before sending.')
+            follow.current = true
+            setBelow(false)
+            setPending({ body, after: msgs.at(-1)?.id || 0 })
+            try {
+              await save('message', { peer: peer.id, body, requestId })
+              write((draft) => draft === body ? '' : draft)
+            } finally { setPending(null) }
+          }}>
+          <textarea rows={1} name="body" autoFocus={Boolean(initialText)} value={text}
             onChange={(e) => write(e.target.value)}
-            required
-            aria-label="Message"
-            placeholder="Write a message"
-            maxLength="1000"
-          />
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault()
+                e.currentTarget.form.requestSubmit()
+              }
+            }}
+            required aria-label="Message" placeholder="Write a message" maxLength="1000" />
         </Form>
       </section>
     </div>

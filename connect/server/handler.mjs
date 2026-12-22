@@ -1,4 +1,5 @@
-import { check, mac } from './auth.mjs'
+import { createHash } from 'node:crypto'
+import { check, deviceSessionSeconds, mac } from './auth.mjs'
 import { createStore } from './store.mjs'
 import { execute } from './service.mjs'
 
@@ -15,6 +16,12 @@ export function configure(env, client) {
 }
 
 let production
+const cookiePrefix = '__Secure-movement_session_'
+const cookieOptions = '; Path=/api/; Secure; HttpOnly; SameSite=Strict'
+const sessionHandle = (token) =>
+  'device.' + createHash('sha256').update('handle:' + token).digest('base64url')
+const cookieName = (handle) => cookiePrefix + handle.slice('device.'.length)
+
 export default async function handler(req, res) {
   return handleRequest(req, res, () => (production ??= configure(process.env)))
 }
@@ -29,6 +36,7 @@ export async function handleRequest(req, res, getRuntime, expectedOrigin = 'http
   }
   try {
     const action = req.query.action
+    if (action === 'teamdemo') return reply(404, { error: 'Unknown action.' })
     check(typeof action === 'string' && /^[a-z]{1,20}$/.test(action), 404, 'Unknown action.')
     check(req.method === 'POST', 405, 'Use POST.')
     check(
@@ -52,8 +60,34 @@ export async function handleRequest(req, res, getRuntime, expectedOrigin = 'http
     )
       .split(',')[0]
       .trim()
-    const token = req.headers.authorization?.match(/^Bearer ([\w-]{43})$/)?.[1]
-    return reply(200, await execute(getRuntime(), action, body, token, ip))
+    const deviceHeader = req.headers['x-movement-session']
+    const signingIn = ['login','activate','googlefinish'].includes(action)
+    const remember = signingIn && deviceHeader === 'remember'
+    const cookies = String(req.headers.cookie || '').split(/;\s*/)
+    let token = req.headers.authorization?.match(/^Bearer ([\w-]{43})$/)?.[1]
+    if (deviceHeader && !signingIn) {
+      check(typeof deviceHeader === 'string' && /^device\.[\w-]{43}$/.test(deviceHeader),
+        401, 'Sign in to continue.')
+      const name = cookieName(deviceHeader)
+      const cookie = cookies.find((entry) => entry.startsWith(name + '='))?.slice(name.length + 1)
+      check(cookie && /^[\w-]{43}$/.test(cookie) && deviceHeader === sessionHandle(cookie),
+        401, 'Your session ended. Sign in again.')
+      token = cookie
+    }
+    const result = await execute(getRuntime(), action, body, token, ip, remember)
+    if (remember) {
+      const handle = sessionHandle(result.token)
+      // Scope deletion to the previous handle, including a delayed logout from an older login.
+      const replaced = cookies.map((entry) => entry.split('=')[0])
+        .filter((name) => name.startsWith(cookiePrefix) && /^[\w-]{43}$/.test(name.slice(cookiePrefix.length)))
+        .map((name) => name + '=' + cookieOptions + '; Max-Age=0')
+      const current = cookieName(handle) + '=' + result.token + cookieOptions + '; Max-Age=' + deviceSessionSeconds
+      res.setHeader('Set-Cookie', [...replaced, current])
+      return reply(200, { role: result.role, token: handle })
+    }
+    if (deviceHeader && action === 'logout')
+      res.setHeader('Set-Cookie', cookieName(deviceHeader) + '=' + cookieOptions + '; Max-Age=0')
+    return reply(200, result)
   } catch (err) {
     if (
       Number.isInteger(err.status) &&

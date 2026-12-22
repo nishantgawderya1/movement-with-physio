@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   AppRegistry,
   BackHandler,
+  Image,
   Pressable,
   ScrollView,
   StatusBar,
@@ -34,40 +35,43 @@ function Connection({ retry }) {
     return () => subscription.remove()
   }, [status])
 
+  const surface = {backgroundColor: '#faf8f4'}
+  const ink = {color: '#292822'}
   const loading = status === 'loading'
   const slow = status === 'slow'
   return (
-    <View style={styles.page}>
-      <StatusBar barStyle={status === 'ready' ? 'dark-content' : 'light-content'} />
+    <View style={[styles.page, surface]}>
+      <StatusBar barStyle="dark-content" />
       {status !== 'failed' && (
         <Portal
-          style={styles.page}
+          style={[styles.page, surface]}
           backPress={backPress}
           importantForAccessibility={status === 'ready' ? 'auto' : 'no-hide-descendants'}
           onConnectionChange={({ nativeEvent }) => setStatus(nativeEvent.ok ? 'ready' : 'failed')}
         />
       )}
       {status !== 'ready' && (
-        <ScrollView style={styles.overlay} contentContainerStyle={styles.content}>
+        <ScrollView style={[styles.overlay, surface]} contentContainerStyle={styles.content}>
           <View style={styles.message}>
-            <Text style={styles.brand}>Movement Connect</Text>
+            <Image accessible={false} resizeMode="contain" source={{ uri: 'movement_mark' }} style={styles.mark} />
+            <Text style={[styles.brand, ink]}>Revive</Text>
             {loading ? (
               <View style={styles.row}>
-                <ActivityIndicator color="#D8ED9E" />
-                <Text style={styles.body} accessibilityLiveRegion="polite">
+                <ActivityIndicator color="#006977" />
+                <Text style={[styles.body, ink]} accessibilityLiveRegion="polite">
                   Opening your workspace…
                 </Text>
               </View>
             ) : (
               <>
                 <Text
-                  style={styles.title}
+                  style={[styles.title, ink]}
                   accessibilityRole="header"
                   accessibilityLiveRegion="assertive"
                 >
                   {slow ? 'Still connecting' : 'Couldn’t connect'}
                 </Text>
-                <Text style={styles.body}>
+                <Text style={[styles.body, ink]}>
                   {slow
                     ? 'The service is taking longer than usual. You can wait or try again.'
                     : 'Check your internet connection. If you’re online, the service may be temporarily unavailable.'}
@@ -94,25 +98,27 @@ function MovementConnect() {
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: '#F7F6EC' },
-  overlay: { ...StyleSheet.absoluteFillObject, backgroundColor: '#153F35' },
+  page: { flex: 1, backgroundColor: '#FAF8F4' },
+  overlay: { ...StyleSheet.absoluteFillObject, backgroundColor: '#222320' },
   content: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 28 },
-  message: { width: '100%', maxWidth: 420 },
-  brand: { fontSize: 34, fontFamily: 'serif', color: '#D8ED9E', marginBottom: 26 },
+  message: { width: '100%', maxWidth: 420, alignItems: 'center' },
+  mark: { width: 72, height: 72, marginBottom: 12 },
+  brand: { fontSize: 34, fontFamily: 'serif', color: '#D7EEF0', marginBottom: 26, textAlign: 'center' },
   row: { flexDirection: 'row', gap: 12, alignItems: 'center' },
-  title: { fontSize: 26, fontFamily: 'serif', color: '#FFFEF6', marginBottom: 10 },
-  body: { fontSize: 17, lineHeight: 25, color: '#E3EADB' },
+  title: { fontSize: 26, fontFamily: 'serif', color: '#FFFFFF', marginBottom: 10, textAlign: 'center' },
+  body: { fontSize: 17, lineHeight: 25, color: '#E0E9FF', textAlign: 'center', flexShrink: 1 },
   button: {
     minHeight: 52,
+    minWidth: 136,
     marginTop: 24,
     borderRadius: 12,
-    backgroundColor: '#D8ED9E',
+    backgroundColor: '#D7EEF0',
     alignItems: 'center',
     justifyContent: 'center',
     padding: 12,
   },
-  pressed: { backgroundColor: '#BCD57D' },
-  action: { color: '#153F35', fontSize: 17, fontWeight: '700' },
+  pressed: { backgroundColor: '#C4D4FF' },
+  action: { color: '#004E58', fontSize: 17, fontWeight: '700' },
 })
 
 AppRegistry.registerComponent('MovementConnect', () => MovementConnect)

@@ -19,7 +19,7 @@ export function pendingInvitations(db, therapist, now) {
     .map(({ id, label, expires }) => ({ id, label, expires }))
 }
 
-export function issuePatientInvitation(db, therapist, label, now) {
+export function issuePatientInvitation(db, therapist, label, now, role = 'patient') {
   if (
     typeof label !== 'string' ||
     !label.trim() ||
@@ -33,7 +33,7 @@ export function issuePatientInvitation(db, therapist, label, now) {
   const code = encodeInvitation(randomBytes(16))
   const id = randomUUID()
   const expires = now + lifetime
-  db.invitations = [...pending, { id, label: label.trim(), expires, therapist, hash: digest(code) }]
+  db.invitations = [...pending, { id, label: label.trim(), expires, therapist, role, hash: digest(code) }]
   return { id, code, expires }
 }
 

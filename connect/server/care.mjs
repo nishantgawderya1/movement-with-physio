@@ -1,5 +1,8 @@
 // Each request runs against one authenticated JSON snapshot. The storage
 // layer must retry this whole operation on a revision conflict before replying.
+import { consultationVisits, regionForVisit, regions, interviewFor, validateIntake } from './consultation.mjs'
+import { movementById } from '../catalogue.mjs'
+import { validateChart, issuePrescription } from './clinical-notes.mjs'
 import {
   issuePatientInvitation,
   pendingInvitations,
@@ -76,7 +79,7 @@ function related(db, patient, therapist) {
   )
     return false
   const owner = enrolledTherapist(db, person)
-  if (owner) return owner === therapist
+  if (owner === therapist) return true
   return careBookings(db).some((b) => pair(b, patient, therapist) && linked(b))
 }
 
@@ -91,6 +94,17 @@ function fields(row, keys) {
   return result
 }
 
+const participant = (m, id) => m.author === id || m.recipient === id || m.patient === id || m.therapist === id
+const publicMessage = m => fields(m, 'id patient therapist recipient author body at plan')
+const chatLink = (db, a, b) => (db.chatLinks ?? []).some(([x,y]) => (x === a && y === b) || (x === b && y === a))
+function inboxAfter(db, actor, after) {
+  requireThat(Number.isSafeInteger(after) && after >= 0, 'Invalid message cursor.')
+  return { messages: db.messages
+    .filter((m) => participant(m, actor.id) && m.id > after)
+    .map(publicMessage)
+    .sort((a, b) => a.id - b.id) }
+}
+
 function snapshot(db, user, now) {
   const patient = user.role === 'patient'
   const peer = patient ? 'therapist' : 'patient'
@@ -100,14 +114,18 @@ function snapshot(db, user, now) {
     .filter(
       (u) =>
         u.role === peer &&
-        (patient ? !therapistId || u.id === therapistId : related(db, u.id, user.id)),
+        (patient ? (therapistId ? related(db, user.id, u.id) : u.id === 2 || related(db, user.id, u.id)) : related(db, u.id, user.id)),
     )
     .map((u) => fields(u, patient ? 'id role name specialty' : 'id role name specialty goal'))
   const visits = careBookings(db)
+  const initialVisits = consultationVisits(visits, db.users)
   const bookings = visits
     .filter(mine)
     .map((b) => ({
-      ...fields(b, 'id patient therapist start kind status reason address summary'),
+      ...fields(b, 'id patient therapist start kind status reason address summary purpose followUpOf'),
+      ...(b.chart?.issued && {hasPrescription:true}),
+      ...(b.kind === 'video' && (patient || contacts.some(c => c.id === b.patient)) &&
+        {initialConsultation: initialVisits.has(b.id), careRegion:regionForVisit(b,db.users)}),
       partner:
         fields(db.users.find((u) => u.id === b[peer] && u.role === peer) ?? {}, 'name').name ?? '',
     }))
@@ -132,20 +150,25 @@ function snapshot(db, user, now) {
     })
     .sort((a, b) => b.at - a.at || b.id - a.id)
   const messages = db.messages
-    .filter(mine)
-    .map((m) => fields(m, 'id patient therapist author body at'))
+    .filter(m => participant(m, user.id))
+    .map(publicMessage)
     .sort((a, b) => a.id - b.id)
   const busy = patient
     ? visits
         .filter(
-          (b) => active(b) && b.start > now - slot && (!therapistId || b.therapist === therapistId),
+          (b) => active(b) && b.start > now - slot && (contacts.some(c => c.id === b.therapist) || chatLink(db, user.id, b.therapist)),
         )
         .map((b) => fields(b, 'therapist start'))
     : []
   return {
     ...(patient ? {} : { pendingInvitations: pendingInvitations(db, user.id, now) }),
-    user: fields(user, 'id name role specialty email goal'),
+    user: fields(user, 'id name role specialty qualification experience registration email goal city area appearance'),
+    ...(patient && { hasIntake: Boolean(user.intake) }),
     contacts,
+    chatContacts: [...contacts, ...db.users.filter(u => chatLink(db, user.id, u.id) && !contacts.some(c => c.id === u.id)).map(u => fields(u, 'id role name specialty city area'))],
+    directory: user.city ? db.users.filter(u => u.role === 'therapist' && u.id !== user.id && u.city?.toLowerCase() === user.city.toLowerCase() && db.auth?.some(a => a.id === u.id))
+      .map(u => fields(u, 'id name city area specialty')).sort((a,b) => Number(Boolean(user.area) && b.area?.toLowerCase() === user.area.toLowerCase()) - Number(Boolean(user.area) && a.area?.toLowerCase() === user.area.toLowerCase()) || a.name.localeCompare(b.name)) : [],
+    readThrough: db.readThrough?.[user.id] ?? {},
     bookings,
     plans,
     results,
@@ -169,26 +192,33 @@ function commit(db, changes) {
 
 // A lost HTTP response may reach the server before the user retries. Keep the
 // receipt on the saved row so concurrent retries and later sign-ins agree.
+function receiptFor(actorId, requestId) {
+  if (requestId === undefined) return undefined
+  requireThat(
+    typeof requestId === 'string' && /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(requestId),
+    'Invalid request identifier.',
+  )
+  return actorId + ':' + requestId.toLowerCase()
+}
+
+function alreadySaved(rows, receipt, fields) {
+  if (!receipt) return false
+  const saved = rows.find((row) => row.receipt === receipt)
+  if (!saved) return false
+  requireThat(
+    Object.entries(fields).every(([key, value]) => saved[key] === value),
+    'This entry was already saved with different details. Check your history.',
+    409,
+  )
+  return true
+}
+
 function appendEntry(db, table, actorId, requestId, fields, now) {
   const rows = db[table]
+  const receipt = receiptFor(actorId, requestId)
+  if (alreadySaved(rows, receipt, fields)) return
   const entry = { ...fields, at: now, id: nextId(rows) }
-  if (requestId !== undefined) {
-    requireThat(
-      typeof requestId === 'string' &&
-        /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(requestId),
-      'Invalid request identifier.',
-    )
-    entry.receipt = actorId + ':' + requestId.toLowerCase()
-    const saved = rows.find((row) => row.receipt === entry.receipt)
-    if (saved) {
-      requireThat(
-        Object.entries(fields).every(([key, value]) => saved[key] === value),
-        'This entry was already saved with different details. Check your history.',
-        409,
-      )
-      return
-    }
-  }
+  if (receipt) entry.receipt = receipt
   commit(db, { [table]: [...rows, entry] })
 }
 
@@ -197,7 +227,7 @@ function book(db, user, body, now) {
   const assignedTherapist = enrolledTherapist(db, user)
   requireThat(
     validId(therapist) &&
-      (!assignedTherapist || assignedTherapist === therapist) &&
+      (!assignedTherapist || related(db, user.id, therapist) || chatLink(db, user.id, therapist)) &&
       db.users.some((u) => u.role === 'therapist' && u.id === therapist),
     'Select a therapist.',
   )
@@ -222,9 +252,18 @@ function book(db, user, body, now) {
     'This time is already booked.',
     409,
   )
+  const purpose = body.purpose
+  if (purpose !== undefined) requireThat(['Consultation', 'Prescription review', 'Follow-up'].includes(purpose), 'Choose a valid visit purpose.')
+  if (body.followUpOf !== undefined) {
+    requireThat(purpose === 'Follow-up' && careBookings(db).some(b => b.id === body.followUpOf &&
+      pair(b,user.id,therapist) && (b.status === 'completed' || b.chart?.issued)), 'Choose a previous visit with this clinician.')
+  }
   const visit = {
     id: nextId(db.bookings),
     requestedBy: user.id,
+    ...(purpose && {purpose}),
+    ...(body.followUpOf !== undefined && {followUpOf:body.followUpOf}),
+    ...(kind === 'video' && user.intake?.region && {careRegion:user.intake.region}),
     patient: user.id,
     therapist,
     start,
@@ -241,23 +280,31 @@ function assign(db, therapist, body, now) {
   const { patient, exercise, reps } = body
   requireThat(related(db, patient, therapist), 'This patient is not linked to your workspace.', 403)
   requireThat(
-    ['curl', 'raise', 'knee'].includes(exercise) && integer(reps, 1, 30),
+    movementById(exercise) && integer(reps, 1, 30),
     'Choose an exercise and 1 to 30 repetitions.',
   )
-  const plan = {
-    id: nextId(db.plans),
+  const prescription = {
     patient,
     therapist,
     exercise,
     reps,
-    active: 1,
-    created: now,
     instructions: text(body.instructions, 300, true),
+    ...(body.shareInChat === true && {sharedInChat: true}),
   }
+  const receipt = receiptFor(therapist, body.requestId)
+  if (alreadySaved(db.plans, receipt, prescription)) return
+  const plan = { ...prescription, id: nextId(db.plans), active: 1, created: now }
+  if (receipt) plan.receipt = receipt
   const plans = db.plans.map((p) =>
     pair(p, patient, therapist) && p.exercise === exercise && assigned(p) ? { ...p, active: 0 } : p,
   )
-  commit(db, { plans: [...plans, plan] })
+  const changes = {plans: [...plans, plan]}
+  if (prescription.sharedInChat) {
+    const movement = movementById(exercise).name
+    changes.messages = [...db.messages, {id:nextId(db.messages), at:now, patient, therapist, author:therapist,
+      plan:plan.id, body:movement + ' · ' + reps + (reps === 1 ? ' rep daily' : ' reps daily')}]
+  }
+  commit(db, changes)
 }
 
 function saveResult(db, patient, body, now) {
@@ -271,6 +318,7 @@ function saveResult(db, patient, body, now) {
     409,
   )
   requireThat(practiceSource(source), 'Choose camera tracking or a manual entry.')
+  requireThat(source !== 'camera' || movementById(plan.exercise)?.tracked, 'Log this movement by hand.')
   requireThat(integer(reps, 1, plan.reps), 'Check your repetition count.')
   requireThat(tempo === null || within(tempo, 0, 3600))
   requireThat(range === null || integer(range, 0, 180))
@@ -355,13 +403,18 @@ function roomAction(db, user, sessionKey, body, now) {
   const member = current?.members[role]
   const other = current?.members[peer]
   if (op === 'join') {
+    const receipt = receiptFor(user.id, body.requestId)
+    // The mobile client can lose the HTTP response after membership commits.
+    // A fresh tab still has to wait for the existing membership to end.
+    if (receipt && member?.receipt === receipt && member.sessionKey === sessionKey)
+      return { key: current.key }
     requireThat(
       !member,
       'This role is already in the room. Leave the other device or retry in 45 seconds.',
       409,
     )
     const room = current ?? { key: crypto.randomUUID(), sequence: 0, members: {} }
-    const participant = { id: user.id, sessionKey, at: now, queue: [] }
+    const participant = { id: user.id, sessionKey, at: now, queue: [], ...(receipt && { receipt }) }
     const next = { ...room, members: { ...room.members, [role]: participant } }
     rooms = { ...rooms, [id]: next }
     requireThat(size(rooms) <= roomLimit, 'The call service is busy. Try again later.', 409)
@@ -420,12 +473,68 @@ export function handleCare(db, user, action, body = {}, sessionKey) {
   switch (action) {
     case 'state':
       break
+    case 'appearance': {
+      requireThat(['warm', 'charcoal'].includes(body.appearance), 'Choose a supported appearance.')
+      commit(db, {users: db.users.map(u => u === actor ? {...u, appearance: body.appearance} : u)})
+      break
+    }
     case 'profile': {
       const name = text(body.name, 60)
       const goal = patient ? text(body.goal, 180, true) : ''
-      const users = db.users.map((u) => (u === actor ? { ...u, name, goal } : u))
+      const city = text(body.city ?? actor.city ?? '', 64, true), area = text(body.area ?? actor.area ?? '', 64, true)
+      const practice = {}
+      if (!patient) {
+        for (const [key, limit] of [['specialty',64],['qualification',80],['registration',64]]) {
+          if (body[key] !== undefined) practice[key] = text(body[key],limit,true)
+        }
+        if (body.experience !== undefined) {
+          const years = body.experience === '' ? null : Number(body.experience)
+          requireThat(years === null || integer(years,0,80), 'Enter years of practice from 0 to 80.')
+          practice.experience = years
+        }
+      }
+      const users = db.users.map((u) => (u === actor ? { ...u, name, goal, city, area, ...practice } : u))
       commit(db, { users })
       break
+    }
+    case 'intakeview': {
+      const person = patient ? actor : db.users.find(u => u.id === body.patient && u.role === 'patient' && related(db, u.id, actor.id))
+      requireThat(person, 'Patient intake unavailable.', 403)
+      const visits = patient ? [] : careBookings(db).filter(b => b.patient === person.id && b.therapist === actor.id && b.interview)
+        .map(b => ({ visit: b.id, start: b.start, interview: b.interview })).sort((a,b) => b.start - a.start)
+      return { intake: person.intake || null, regions: Object.keys(regions), visits }
+    }
+    case 'intakesave': {
+      only('patient')
+      const intake = validateIntake(body, actor.intake)
+      const previous = actor.intake
+      const priorIntakes = {...actor.priorIntakes}
+      if (previous && previous.region !== intake.region) priorIntakes[previous.region] = previous
+      delete priorIntakes[intake.region]
+      commit(db, { users: db.users.map(u => u.id === actor.id ? { ...u, intake, priorIntakes } : u) })
+      break
+    }
+    case 'interview':
+    case 'answer': {
+      only('therapist')
+      const b = visit()
+      requireThat(b.kind === 'video' && b.status === 'confirmed', 'This video appointment must be confirmed.', 409)
+      requireThat(consultationVisits(careBookings(db),db.users).has(b.id), 'Questions are available on the first video visit for each selected body area.', 409)
+      const person = db.users.find(u => u.id === b.patient)
+      const region = regionForVisit(b, db.users)
+      const intake = person.intake?.region === region ? person.intake : person.priorIntakes?.[region]
+      const record = b.interview || interviewFor(intake, region)
+      if (action === 'interview') return record
+      requireThat(record.region === body.region && record.intakeRevision === body.intakeRevision,
+        'The intake changed. Reload the questions before saving.', 409)
+      const q = record.questions.find(q => q.id === body.question)
+      requireThat(q && q.options.includes(body.value), 'Choose an available answer.')
+      const previous = record.answers[q.id] ?? null
+      if (previous === body.value) return record
+      requireThat(previous === body.previous, 'This answer changed. Reload the saved answers.', 409)
+      const interview = { ...record, answers: { ...record.answers, [q.id]: body.value }, updated: now }
+      commit(db, { bookings: db.bookings.map(row => row.id === b.id ? { ...row, interview } : row) })
+      return interview
     }
     case 'book':
       only('patient')
@@ -433,7 +542,9 @@ export function handleCare(db, user, action, body = {}, sessionKey) {
       break
     case 'invite': {
       only('therapist')
-      const issuedInvitation = issuePatientInvitation(db, actor.id, body.label, now)
+      const role = body.role ?? 'patient'
+      requireThat(role === 'patient' || (role === 'therapist' && actor.id === 2), 'Only the lead therapist can invite a colleague.', 403)
+      const issuedInvitation = issuePatientInvitation(db, actor.id, body.label, now, role)
       return { ...snapshot(db, actor, now), issuedInvitation }
     }
     case 'revokeinvite':
@@ -446,16 +557,58 @@ export function handleCare(db, user, action, body = {}, sessionKey) {
       if (status !== 'cancelled') only('therapist')
       const allowed = {
         requested: ['confirmed', 'cancelled'],
-        confirmed: ['cancelled', 'completed'],
+        confirmed: ['cancelled', 'completed', 'reschedule requested'],
       }
       requireThat(
         allowed[item.status]?.includes(status),
         'This appointment has already changed.',
         409,
       )
-      const summary = status === 'completed' ? text(body.summary, 800) : ''
-      commit(db, { bookings: db.bookings.map((b) => (b === item ? { ...b, status, summary } : b)) })
+      const summary = ['completed', 'reschedule requested'].includes(status) ? text(body.summary, 800) : ''
+      const careRegion = item.kind === 'video' ? regionForVisit(item,db.users) : null
+      const updated = { ...item, status, summary, ...(careRegion && {careRegion}) }
+      if (status === 'completed' && item.kind === 'video' && item.initialConsultation === undefined && !item.interview)
+        updated.initialConsultation = false
+      commit(db, { bookings: db.bookings.map(b => b === item ? updated : b) })
       removeRoom(db, item.id)
+      break
+    }
+    case 'prescription':
+    case 'chartview':
+    case 'chartdraft':
+    case 'chartapprove': {
+      const item = visit()
+      const chart = item.chart ?? {revision:0, draft:null, issued:null}
+      if (action === 'chartview' || action === 'prescription') {
+        if (patient || action === 'prescription') {
+          requireThat(chart.issued, 'This clinician has not released a prescription.', 403)
+          return {issued:chart.issued}
+        }
+        requireThat(chart.revision || linked(item), 'Confirm the visit to begin charting.', 409)
+        return {revision:chart.revision, draft:chart.draft, issued:chart.issued}
+      }
+      only('therapist')
+      requireThat(linked(item), 'Charting requires a confirmed or completed visit.',409)
+      requireThat(validId(body.revision) || body.revision === 0,'Invalid note revision.')
+      const write = next => commit(db,{bookings:db.bookings.map(b => b === item ? {...b, chart:next} : b)})
+      if (action === 'chartdraft') {
+        requireThat(!chart.issued, 'This prescription has already been approved.',409)
+        const draft = validateChart(body)
+        if (body.revision + 1 === chart.revision && JSON.stringify(chart.draft) === JSON.stringify(draft))
+          return {revision:chart.revision}
+        requireThat(body.revision === chart.revision, 'Another edit was saved. Reopen these notes before editing.',409)
+        write({...chart, draft, revision:chart.revision+1})
+        return {revision:chart.revision+1}
+      }
+      requireThat(body.reviewed === true,'Confirm that you reviewed the saved prescription.')
+      requireThat(body.revision === chart.revision,'The saved draft changed. Reopen and review it.',409)
+      if (!chart.issued) {
+        const issued = issuePrescription(chart.draft, actor, db.users.find(p=>p.id===item.patient), item, now)
+        // Work on a candidate snapshot. A later invalid row or size limit must not partially assign the plan.
+        const candidate = {...db}
+        for (const row of chart.draft.exercises) assign(candidate, actor.id, {...row,patient:item.patient},now)
+        commit(db,{plans:candidate.plans, bookings:db.bookings.map(b=>b===item?{...b,chart:{...chart,issued}}:b)})
+      }
       break
     }
     case 'assign':
@@ -475,17 +628,34 @@ export function handleCare(db, user, action, body = {}, sessionKey) {
       only('patient')
       saveResult(db, actor.id, body, now)
       break
+    case 'startchat': {
+      const target = db.users.find(u => u.id === body.peer && u.id !== actor.id && u.role === 'therapist')
+      requireThat(target && actor.city && target.city?.toLowerCase() === actor.city.toLowerCase() && db.auth.some(a => a.id === target.id), 'Therapist unavailable in this city.', 403)
+      if (!chatLink(db, actor.id, target.id)) db.chatLinks = [...(db.chatLinks ?? []), [actor.id, target.id]]
+      break
+    }
+    case 'markread': {
+      const m = db.messages.find(m => m.id === body.id && m.author === body.peer && m.author !== actor.id && participant(m, actor.id))
+      requireThat(m, 'Message unavailable.', 404)
+      db.readThrough ??= {}
+      const read = db.readThrough[actor.id] ??= {}
+      read[m.author] = Math.max(read[m.author] || 0, m.id)
+      return { through: read[m.author] }
+    }
+    case 'inbox':
+      return inboxAfter(db, actor, body.after)
     case 'message': {
       const p = patient ? actor.id : body.peer
       const t = patient ? body.peer : actor.id
-      requireThat(related(db, p, t), 'This contact is not linked to your workspace.', 403)
+      const carePair = related(db, p, t)
+      requireThat(carePair || chatLink(db, actor.id, body.peer), 'This contact is not linked to your workspace.', 403)
       const message = {
-        patient: p,
-        therapist: t,
+        ...(carePair ? { patient: p, therapist: t } : { recipient: body.peer }),
         author: actor.id,
         body: text(body.body, 1000),
       }
       appendEntry(db, 'messages', actor.id, body.requestId, message, now)
+      if (body.after !== undefined) return inboxAfter(db, actor, body.after)
       break
     }
     case 'room': {
@@ -495,7 +665,19 @@ export function handleCare(db, user, action, body = {}, sessionKey) {
         'Only confirmed video visits can be joined.',
         403,
       )
-      return roomAction(db, actor, sessionKey, body, now)
+      const result = roomAction(db, actor, sessionKey, body, now)
+      if (body.op === 'join' && result.key && item.initialConsultation === undefined) {
+        const members = db.rooms[item.id]?.members
+        if (members?.patient && members.therapist) {
+          const careRegion = regionForVisit(item,db.users) || null
+          const history = careBookings(db).filter(b => b.patient === item.patient && regionForVisit(b,db.users) === careRegion)
+          const held = consultationVisits(history,db.users,true)
+          const initialConsultation = Boolean(careRegion && (!held.size || held.has(item.id)))
+          commit(db, {bookings: db.bookings.map(b => b === item ? {...b, careRegion, initialConsultation} : b)})
+        }
+      }
+      if (!patient && body.op === 'poll' && result.ready) result.initialConsultation = Boolean(item.initialConsultation)
+      return result
     }
     default:
       requireThat(false, 'No such action.', 404)

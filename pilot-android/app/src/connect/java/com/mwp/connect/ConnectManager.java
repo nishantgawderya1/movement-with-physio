@@ -2,8 +2,12 @@ package com.mwp.connect;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
+import android.net.Uri;
+import android.print.PrintManager;
 import android.os.Build;
 import android.webkit.CookieManager;
 import android.webkit.PermissionRequest;
@@ -27,6 +31,7 @@ import java.io.ByteArrayInputStream;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /** A single remote portal. Never inject credentials or expose a JavaScript interface. */
 public final class ConnectManager extends SimpleViewManager<ConnectManager.Portal> {
@@ -60,18 +65,89 @@ public final class ConnectManager extends SimpleViewManager<ConnectManager.Porta
     }
 
     private static final class SiteClient extends WebViewClient {
+        private final AtomicBoolean persistOnNextState = new AtomicBoolean(false);
+
+        private static boolean isExerciseReference(Uri uri) {
+            if (!"https".equals(uri.getScheme()) || uri.getUserInfo() != null || uri.getPort() != -1) return false;
+            String host = uri.getHost(), path = uri.getPath();
+            if (host == null || path == null) return false;
+            switch (host) {
+                case "commons.wikimedia.org": return path.startsWith("/wiki/File:");
+                case "creativecommons.org": return path.startsWith("/licenses/by-sa/");
+                case "www.cornell.edu": return path.startsWith("/video/");
+                case "www.youtube.com": return "/watch".equals(path);
+                case "www.csp.org.uk": return path.startsWith("/conditions/");
+                case "healthvideos.bfwh.nhs.uk": return "/c2p".equals(path);
+                case "thephysios.com": return path.startsWith("/videos/");
+                case "us.physitrack.com": return path.startsWith("/home-exercise-video/");
+                case "www.ouh.nhs.uk": return "/physiotherapy/outpatients/videos/".equals(path);
+                default: return false;
+            }
+        }
+
         @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-            return !request.isForMainFrame() || !SITE.matches(request.getUrl().toString());
+            if (request.isForMainFrame() && SITE.matches(view.getUrl()) && SITE.matches(request.getUrl().toString())
+                    && "/android/print-prescription".equals(request.getUrl().getPath())) {
+                Portal portal = (Portal) view;
+                Uri page = Uri.parse(view.getUrl());
+                String visit = page.getQueryParameter("printVisit");
+                Activity activity = portal.react.getCurrentActivity();
+                if (request.hasGesture() && "/".equals(page.getPath()) && visit != null && visit.matches("[1-9][0-9]{0,9}")
+                        && !portal.disposed && !portal.failed && !portal.paused && activity != null) {
+                    PrintManager printer = (PrintManager) activity.getSystemService(Activity.PRINT_SERVICE);
+                    if (printer != null) {
+                        String title = "Revive prescription";
+                        printer.print(title, view.createPrintDocumentAdapter(title), null);
+                    }
+                }
+                return true;
+            }
+            if (request.isForMainFrame() && SITE.matches(view.getUrl()) && SITE.matches(request.getUrl().toString())
+                    && "/android/google".equals(request.getUrl().getPath())) {
+                Portal portal = (Portal) view;
+                if (!portal.disposed && !portal.failed && !portal.paused) {
+                    portal.googleSignIn.choose(view, portal.react.getCurrentActivity(),
+                            request.getUrl().getQueryParameter("client"), request.getUrl().getFragment());
+                }
+                return true;
+            }
+            String destination = request.getUrl().toString();
+            if (request.isForMainFrame() && request.hasGesture() && SITE.matches(view.getUrl())
+                    && isExerciseReference(request.getUrl())) {
+                Activity activity = ((Portal) view).react.getCurrentActivity();
+                if (activity != null) {
+                    try { activity.startActivity(new Intent(Intent.ACTION_VIEW, request.getUrl())); }
+                    catch (ActivityNotFoundException ignored) {
+                        android.widget.Toast.makeText(activity, "No browser is available for this reference.", android.widget.Toast.LENGTH_SHORT).show();
+                    }
+                }
+                return true;
+            }
+            return !request.isForMainFrame() || !SITE.matches(destination);
         }
 
         @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-            if (SITE.matches(request.getUrl().toString())) return null;
+            if (SITE.matches(request.getUrl().toString())) {
+                String path = request.getUrl().getPath();
+                if ("/api/login".equals(path) || "/api/googlefinish".equals(path) || "/api/activate".equals(path)) {
+                    persistOnNextState.set(true);
+                } else if ("/api/state".equals(path) && persistOnNextState.getAndSet(false)) {
+                    // The login response has arrived. Persist its HttpOnly cookie before the workspace opens.
+                    CookieManager.getInstance().flush();
+                }
+                if ("/api/logout".equals(path)) {
+                    Portal portal = (Portal) view;
+                    portal.post(() -> portal.googleSignIn.signedOut(portal.react.getCurrentActivity()));
+                }
+                return null;
+            }
             return new WebResourceResponse("text/plain", "UTF-8", 403, "Blocked",
                     null, new ByteArrayInputStream(new byte[0]));
         }
 
         @Override public void onPageStarted(WebView view, String url, Bitmap favicon) {
             Portal portal = (Portal) view;
+            portal.googleSignIn.cancel();
             portal.cancelMediaRequest();
             if (!SITE.matches(url)) {
                 view.stopLoading();
@@ -107,6 +183,7 @@ public final class ConnectManager extends SimpleViewManager<ConnectManager.Porta
 
     static final class Portal extends WebView implements LifecycleEventListener {
         final ThemedReactContext react;
+        final GoogleSignIn googleSignIn = new GoogleSignIn();
         boolean disposed, rendererGone, failed, paused;
         PermissionRequest pending;
         boolean granted;
@@ -117,6 +194,7 @@ public final class ConnectManager extends SimpleViewManager<ConnectManager.Porta
             WebView.setWebContentsDebuggingEnabled(false);
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, false);
             WebSettings settings = getSettings();
+            settings.setUserAgentString(settings.getUserAgentString() + " MovementConnect/" + BuildConfig.VERSION_NAME + " ReviveCredentialManager ReviveNativePrint");
             settings.setJavaScriptEnabled(true);
             settings.setDomStorageEnabled(true);
             settings.setAllowFileAccess(false);
@@ -208,6 +286,7 @@ public final class ConnectManager extends SimpleViewManager<ConnectManager.Porta
         @Override public void onHostPause() {
             if (disposed || rendererGone) return;
             paused = true;
+            CookieManager.getInstance().flush();
             // An OS camera or microphone permission prompt can itself pause the host.
             if (pending == null && SITE.matches(getUrl())) evaluateJavascript("window.stopMedia?.()", null);
             onPause();
@@ -225,7 +304,9 @@ public final class ConnectManager extends SimpleViewManager<ConnectManager.Porta
         void dispose() {
             if (disposed) return;
             disposed = true;
+            googleSignIn.cancel();
             react.removeLifecycleEventListener(this);
+            CookieManager.getInstance().flush();
             cancelMediaRequest();
             if (!rendererGone) stopLoading();
             destroy();

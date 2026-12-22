@@ -1,0 +1,23 @@
+.intake-prompt { display: flex; align-items: center; gap: 16px; margin-bottom: 20px; }
+.intake-prompt > svg { color: var(--green); flex: none; }
+.intake-prompt h2, .intake-prompt p, .patient-brief h3 { margin: 0; }
+.intake-prompt button { margin-left: auto; flex: none; }
+.intake-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.intake-pair > label { display: flex; flex-direction: column; justify-content: space-between; min-width: 0; }
+@media (max-width: 345px) { .intake-form .intake-pair { grid-template-columns: 1fr; } }
+label.intake-consent, .visit-options label { display: flex; align-items: baseline; gap: 10px; cursor: pointer; }
+.intake-consent input, .visit-options input { min-height: 0; width: 17px; height: 17px; flex: none; accent-color: var(--green); }
+.patient-brief { margin: 22px 0; padding-top: 20px; border-top: 1px solid var(--line); }
+.intake-details { margin: 8px 0 12px; overflow-wrap: anywhere; }
+.intake-details > div { display: grid; grid-template-columns: minmax(80px, 32%) 1fr; gap: 12px; padding: 6px 0; align-items: baseline; }
+.intake-details dt { color: var(--sub); font-size: .88rem; }
+.intake-details dd { margin: 0; white-space: pre-wrap; }
+.visit-record { padding: 12px 0; border-top: 1px solid var(--line); }
+.visit-record summary, .call-intake summary { cursor: pointer; font-weight: 700; }
+@media (max-width: 550px) {
+  .intake-prompt { flex-wrap: wrap; align-items: flex-start; gap: 10px; }
+  .intake-prompt > div { flex: 1; }
+  .intake-prompt button { margin-left: 0; }
+  .intake-prompt > svg { display: none; }
+  .intake-pair { gap: 8px; }
+}

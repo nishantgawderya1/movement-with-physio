@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client'
-import { useEffect, useState, useRef } from 'react'
+import { useEffect, useLayoutEffect, useState, useRef } from 'react'
 import {
   House,
   CalendarDays,
@@ -11,73 +11,136 @@ import {
   Activity,
   CalendarClock,
   UserRoundCheck,
-  Menu,
-  X,
+  CircleUserRound,
 } from 'lucide-react'
-import { api, Avatar, BookButton, Brand, longDate, Studio } from './common'
+import { api, currentTicket, saveTicket, forgetTicket, useStudio, Avatar, BookButton, Brand, SessionPending, longDate, Studio } from './common'
 import { Auth } from './auth'
+import { IntakePrompt, PatientIntake } from './consultation'
 import { Appointments, BookingForm, StatusForm } from './appointments'
-import { PatientHome, TherapistHome, Messages, Profile } from './home'
-import { Assignment, History, Patients, PlanList, Retire, Tracker, Week } from './exercises'
+import { ClinicalRecord, PrintVisit } from './clinical-record'
+import { PatientHome, TherapistHome, Messages, Profile, ProfilePage } from './home'
+import { Assignment, ExercisePlan, History, Patients, PlanList, Retire, Tracker, Week } from './exercises'
 import { Call } from './call'
 import { InvitePatient, RevokeInvitation } from './invitations'
 import './style.css'
 import './responsive.css'
+
+function appendMessages(state, incoming) {
+  if (!state) return state
+  const cursor = state.messages.at(-1)?.id || 0
+  const newer = incoming.filter((message) => message.id > cursor)
+  return newer.length ? { ...state, messages: [...state.messages, ...newer] } : state
+}
+
+function unreadFor(data, id) {
+  return data.messages.filter(m => m.author !== data.user.id && (!id || m.author === id) && m.id > (data.readThrough?.[m.author] || 0)).length
+}
+function ConversationList({ openThread, selected, discover }) {
+  const { data, save, open } = useStudio()
+  const contacts = data.chatContacts || data.contacts
+  const [error, setError] = useState('')
+  const [query, setQuery] = useState('')
+  const [areaQuery, setAreaQuery] = useState('')
+  const directoryHeading = useRef(null)
+  useEffect(() => {
+    if (discover && !selected) directoryHeading.current?.focus()
+  }, [discover, selected])
+  const matching = contacts.filter(c => c.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
+  const area = areaQuery.trim().toLocaleLowerCase()
+  const nearby = (data.directory || []).filter(person =>
+    [person.area, person.name, person.city].join(' ').toLocaleLowerCase().includes(area))
+  const latest = new Map()
+  for (const m of data.messages) {
+    const id = m.author !== data.user.id ? m.author : m.recipient ?? (m.patient === data.user.id ? m.therapist : m.patient)
+    latest.set(id, m)
+  }
+  async function start(person) {
+    try {
+      await save('startchat', { peer: person.id })
+      openThread(person.id)
+    } catch (e) { setError(e.message) }
+  }
+  return <section className="inbox-list">
+    <h2>Conversations</h2>
+    {contacts.length > 1 && <input className="care-search" type="search" aria-label="Search conversations" placeholder="Search conversations" value={query} onChange={e => setQuery(e.target.value)} />}
+    {contacts.length > 0 && !matching.length && <p role="status">No conversations match your search.</p>}
+    {matching.sort((a,b) => (latest.get(b.id)?.id || 0) - (latest.get(a.id)?.id || 0)).map(person => {
+      const count = unreadFor(data, person.id)
+      return <button className="inbox-person" aria-current={selected === person.id ? "true" : undefined} aria-label={person.name} key={person.id} onClick={() => openThread(person.id)}>
+        <Avatar name={person.name} /><span><strong>{person.name}</strong><small>{latest.get(person.id)?.body || (person.role === 'patient' ? 'Patient' : 'Physiotherapist')}</small></span>
+        {count > 0 && <b className="unread-count">{count}</b>}
+      </button>
+    })}
+    {!contacts.length && <p>No conversations yet.</p>}
+    <h3 ref={directoryHeading} tabIndex={-1}>Find a therapist nearby</h3>
+    <p>{data.user.city ? 'Showing therapists in ' + data.user.city : 'Add your city to find local therapists.'}</p>
+    <button className="link" onClick={() => open('profile')}>Edit city and area</button>
+    {data.user.city && !data.directory?.length && <p>No therapists are listed in this city yet.</p>}
+    {Boolean(data.directory?.length) && <label>Search therapists by area or name<input type="search" value={areaQuery} onChange={e=>setAreaQuery(e.target.value)} /></label>}
+    {Boolean(data.directory?.length) && !nearby.length && <p role="status">No matching therapists in this city.</p>}
+    {nearby.map(person => <div className="nearby-clinician" key={person.id}><button className="inbox-person"
+      aria-label={'Message ' + person.name} onClick={() => contacts.some(c => c.id === person.id) ? openThread(person.id) : start(person)}>
+      <Avatar name={person.name}/><span><strong>{person.name}</strong><small>{[person.area,person.city].filter(Boolean).join(', ')}</small></span>
+    </button><button className="secondary small" onClick={() => open('book', {...person, fromDirectory: true})}>Request visit with {person.name}</button></div>)}
+    {error && <p role="alert">{error}</p>}
+  </section>
+}
 
 function App() {
   const [invitationCode, setInvitationCode] = useState(() =>
     __CONNECTED_RELEASE__ ? new URLSearchParams(location.hash.slice(1)).get('code') || '' : '',
   )
   useEffect(() => {
-    if (invitationCode) history.replaceState(history.state, '', location.pathname + location.search)
-  }, [invitationCode])
+    if (!__CONNECTED_RELEASE__) return
+    const receiveInvitation = () => {
+      const code = new URLSearchParams(location.hash.slice(1)).get('code')
+      if (!code) return
+      history.replaceState(history.state, '', location.pathname + location.search)
+      setInvitationCode(code)
+    }
+    receiveInvitation()
+    window.addEventListener('hashchange', receiveInvitation)
+    return () => window.removeEventListener('hashchange', receiveInvitation)
+  }, [])
   const [data, setData] = useState(null),
-    [loading, load] = useState(!!sessionStorage.getItem('ticket'))
+    [loading, load] = useState(!!currentTicket())
+  const charcoal = data?.user.appearance === 'charcoal'
+  useLayoutEffect(() => {
+    if (!__CONNECTED_RELEASE__) return
+    document.documentElement.toggleAttribute('data-charcoal', charcoal)
+    document.querySelector('meta[name="theme-color"]').content = charcoal ? '#222320' : '#faf8f4'
+  }, [charcoal])
   const [restoreError, setRestoreError] = useState('')
   const [notice, inform] = useState(''),
     [offline, warn] = useState(''),
     [toast, notify] = useState('')
   const [page, navigate] = useState('Home'),
     [dialog, show] = useState(null),
-    [peerId, setPeer] = useState(null),
-    [menu, expand] = useState(false)
+    [peerId, setPeer] = useState(null)
+  const [chatId, openThread] = useState(null)
+  const [messageDraft, setMessageDraft] = useState(null)
   const version = useRef(0),
     timer = useRef()
-  const menuButton = useRef(null)
-  const menuClose = useRef(null)
-  useEffect(() => {
-    if (!menu) return
-    menuClose.current?.focus()
-    const onEscape = (event) => {
-      if (event.key === 'Escape') expand(false)
-    }
-    const desktop = window.matchMedia('(min-width: 1021px)')
-    const onResize = () => {
-      if (desktop.matches) expand(false)
-    }
-    document.addEventListener('keydown', onEscape)
-    desktop.addEventListener('change', onResize)
-    return () => {
-      document.removeEventListener('keydown', onEscape)
-      desktop.removeEventListener('change', onResize)
-      menuButton.current?.focus()
-    }
-  }, [menu])
-  function go(page) {
+  function selectPeer(id) {
+    setMessageDraft(null)
+    setPeer(id)
+  }
+  function go(page, draft = null) {
+    openThread(draft?.peerId ?? null)
+    setMessageDraft(draft)
+    if (draft?.peerId) setPeer(draft.peerId)
     navigate(page)
-    expand(false)
     window.scrollTo(0, 0)
   }
   function open(kind, item) {
     show({ kind, item })
-    expand(false)
   }
   function close() {
     show(null)
   }
   function clear(message = '') {
     version.current++
-    sessionStorage.removeItem('ticket')
+    forgetTicket()
     close()
     go('Home')
     setData(null)
@@ -87,9 +150,9 @@ function App() {
     warn('')
     notify('')
   }
-  async function authenticate(token) {
+  async function authenticate(token, newAccount = false) {
     const state = await api('state', {}, token)
-    sessionStorage.setItem('ticket', token)
+    saveTicket(token)
     setInvitationCode('')
     if (__CONNECTED_RELEASE__) {
       const url = new URL(location.href)
@@ -99,10 +162,12 @@ function App() {
       }
     }
     setData(state)
+    if (__CONNECTED_RELEASE__ && newAccount && state.user.role === 'patient' && !state.hasIntake) open('intake')
+    if (__CONNECTED_RELEASE__ && newAccount && state.user.role === 'therapist') open('profile')
     inform('')
   }
   async function logout() {
-    const token = sessionStorage.getItem('ticket')
+    const token = currentTicket()
     clear()
     try {
       await api('logout', {}, token)
@@ -111,14 +176,20 @@ function App() {
     }
   }
   async function save(action, fields, message) {
-    const ticket = sessionStorage.getItem('ticket')
+    const ticket = currentTicket()
     try {
-      const result = await api(action, fields, ticket)
-      if (sessionStorage.getItem('ticket') !== ticket) return
+      const delta = __CONNECTED_RELEASE__ && action === 'message'
+      const payload = delta ? { ...fields, after: lastMessageId.current } : fields
+      const result = await api(action, payload, ticket)
+      if (currentTicket() !== ticket) return
       version.current++
       // The invitation code belongs only in the issuing dialog until it is dismissed.
       const { issuedInvitation, ...workspace } = result
-      setData(workspace)
+      if (action === 'markread') {
+        setData(state => state && ({ ...state, readThrough: { ...state.readThrough,
+          [fields.peer]: Math.max(state.readThrough?.[fields.peer] || 0, result.through) } }))
+      } else if (delta) setData((state) => appendMessages(state, result.messages))
+      else setData(workspace)
       warn('')
       if (message) {
         notify(message)
@@ -127,20 +198,20 @@ function App() {
       }
       return issuedInvitation
     } catch (e) {
-      if (e.status === 401 && sessionStorage.getItem('ticket') === ticket) clear(e.message)
+      if (e.status === 401 && currentTicket() === ticket) clear(e.message)
       throw e
     }
   }
   async function restore() {
-    const token = sessionStorage.getItem('ticket')
+    const token = currentTicket()
     if (!token) return
     load(true)
     setRestoreError('')
     try {
       const state = await api('state', {}, token)
-      if (sessionStorage.getItem('ticket') === token) setData(state)
+      if (currentTicket() === token) setData(state)
     } catch (e) {
-      if (sessionStorage.getItem('ticket') !== token) return
+      if (currentTicket() !== token) return
       if (e.status === 401) clear(e.message)
       else
         setRestoreError('Your workspace could not be loaded. Check your connection and try again.')
@@ -151,43 +222,67 @@ function App() {
   useEffect(() => {
     restore()
   }, [])
+  const lastMessageId = useRef(0)
+  lastMessageId.current = data?.messages.at(-1)?.id || 0
+  const chatOpen = __CONNECTED_RELEASE__ && page === 'Messages'
+  const inboxOpen = chatOpen && !chatId
   useEffect(() => {
     if (!data) return
-    const token = sessionStorage.getItem('ticket')
-    let done = false,
-      refresh
-    const poll = async () => {
-      if (document.hidden) {
-        refresh = setTimeout(poll, 2500)
-        return
-      }
+    const token = currentTicket()
+    let done = false, inFlight = false, timer, lastFull = inboxOpen ? 0 : Date.now(), failures = 0
+    const interval = chatOpen ? 650 : 2200
+    async function poll() {
+      clearTimeout(timer)
+      if (done || document.hidden || inFlight) return
+      inFlight = true
       const current = version.current
+      const delta = chatOpen && Date.now() - lastFull < (inboxOpen ? 10000 : 30000)
       try {
-        const next = await api('state', {}, token)
+        let next = delta
+          ? await api('inbox', { after: lastMessageId.current }, token)
+          : await api('state', {}, token)
+        const missingContact = delta && next.messages.some(m => m.author !== data.user.id && !(data.chatContacts || data.contacts).some(c => c.id === m.author))
+        if (missingContact) next = await api('state', {}, token)
         if (!done && current === version.current) {
-          setData(next)
+          if (!delta || missingContact) {
+            setData(next)
+            lastFull = Date.now()
+          } else if (next.messages.length) {
+            setData((previous) => {
+              if (!previous || current !== version.current) return previous
+              return appendMessages(previous, next.messages)
+            })
+          }
           warn('')
         }
+        failures = 0
       } catch (e) {
+        failures++
         if (!done && current === version.current) {
           if (e.status === 401) clear(e.message)
           else warn('Sync paused. Trying to reconnect…')
         }
+      } finally {
+        inFlight = false
+        if (!done && !document.hidden) timer = setTimeout(poll, Math.min(10000, interval * 2 ** Math.min(failures, 4)))
       }
-      if (!done) refresh = setTimeout(poll, 2200)
     }
-    refresh = setTimeout(poll, 2200)
+    timer = setTimeout(poll, chatOpen ? 0 : interval)
+    document.addEventListener('visibilitychange', poll)
+    window.addEventListener('online', poll)
     return () => {
       done = true
-      clearTimeout(refresh)
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', poll)
+      window.removeEventListener('online', poll)
     }
-  }, [data?.user.id])
+  }, [data?.user.id, chatOpen, inboxOpen])
   if (loading || restoreError)
     return (
       <main className="loading">
-        <Brand />
         {restoreError ? (
           <>
+            <Brand />
             <p role="alert">{restoreError}</p>
             <button className="primary" onClick={restore}>
               Try again
@@ -197,11 +292,11 @@ function App() {
             </button>
           </>
         ) : (
-          <p role="status">Opening your workspace…</p>
+          <SessionPending>Opening your workspace…</SessionPending>
         )}
       </main>
     )
-  if (!data) return <Auth authenticate={authenticate} notice={notice} invitationCode={invitationCode} />
+  if (!data) return <Auth key={invitationCode} authenticate={authenticate} notice={notice} invitationCode={invitationCode} />
   const { user, contacts } = data
   const patient = user.role === 'patient',
     other = patient ? 'therapist' : 'patient'
@@ -214,12 +309,25 @@ function App() {
       : { Patients: UsersRound }),
     Messages: MessageCircle,
   }
+  const mobileTabs = ['Home', patient ? 'Exercises' : 'Patients', 'Appointments', 'Messages', 'Profile']
   const screens = {
     Home: patient ? <PatientHome /> : <TherapistHome />,
     Appointments: <Appointments />,
     Patients: <Patients />,
-    Messages: <Messages key={peer?.id} />,
-    Exercises: (
+    Profile: <ProfilePage logout={logout} />,
+    Messages: __CONNECTED_RELEASE__ ? (
+      <div className={'message-workspace' + (chatId ? ' has-thread' : '')}>
+        <ConversationList selected={chatId} discover={messageDraft?.directory} openThread={id => {
+          setMessageDraft(null)
+          openThread(id)
+        }}/>
+        {chatId ? <Messages key={chatId} chatPeer={(data.chatContacts || contacts).find(c => c.id === chatId)}
+          back={() => { setMessageDraft(null); openThread(null) }}
+          initialText={messageDraft?.peerId === chatId ? messageDraft.text : ''} /> :
+          <div className="conversation-placeholder"><MessageCircle aria-hidden="true"/><h2>Select a conversation</h2></div>}
+      </div>
+    ) : <Messages key={peer?.id} chatPeer={peer}/>,
+    Exercises: __CONNECTED_RELEASE__ ? <ExercisePlan /> : (
       <section className="panel">
         <h2>Daily plan</h2>
         <PlanList plans={data.plans.filter((p) => p.active)} />
@@ -236,16 +344,28 @@ function App() {
       </div>
     ),
   }
+  const unread = __CONNECTED_RELEASE__ ? unreadFor(data) : 0
+  const badge = unread > 0 ? <b className="unread-count" aria-label={unread + ' unread messages'}>{unread}</b> : null
+  function navButton(id, mobile = false) {
+    const Icon = id === 'Profile' ? CircleUserRound : tabs[id]
+    const label = mobile && id === 'Appointments' ? 'Visits' : id
+    return <button key={id} aria-label={label} aria-current={id === page ? 'page' : undefined}
+      disabled={data.paired === false && id !== 'Home' && id !== 'Profile'} onClick={() => go(id)}>
+      <Icon aria-hidden="true"/><span>{label}</span>{id === 'Messages' && badge}
+    </button>
+  }
   const item = dialog?.item
   const dialogs = {
-    profile: <Profile />,
-    book: <BookingForm />,
+    profile: <Profile focusCity={item === 'city'} />,
+    intake: __CONNECTED_RELEASE__ && patient && <PatientIntake />,
+    book: <BookingForm selected={item} />,
     assign: <Assignment peer={item} />,
     retire: <Retire plan={item} />,
     track: <Tracker plan={item} />,
     call: <Call item={item} />,
+    chart: __CONNECTED_RELEASE__ && <ClinicalRecord item={item}/>,
     ...(__CONNECTED_RELEASE__ && !patient && {
-      invite: <InvitePatient />,
+      invite: <InvitePatient colleague={Boolean(item?.colleague)} />,
       revokeinvite: <RevokeInvitation invitation={item} />,
     }),
   }
@@ -257,55 +377,12 @@ function App() {
     </a>
   )
   return (
-    <Studio.Provider value={{ patient, peer, setPeer, open, close, go, save, data }}>
-      <div className="shell">
-        <header className="mobile bar" inert={menu}>
-          <Brand />
-          <button
-            className="icon"
-            aria-label="Menu"
-            aria-expanded={menu}
-            aria-controls="workspace-menu"
-            ref={menuButton}
-            onClick={() => expand(!menu)}
-          >
-            {menu ? <X /> : <Menu />}
-          </button>
-        </header>
-        <aside
-          id="workspace-menu"
-          className={menu ? 'shown' : ''}
-          role={menu ? 'dialog' : undefined}
-          aria-label={menu ? 'Workspace menu' : undefined}
-          aria-modal={menu || undefined}
-          onKeyDown={(event) => {
-            if (!menu || event.key !== 'Tab') return
-            const items = event.currentTarget.querySelectorAll('button:not(:disabled), a[href]')
-            const first = items[0],
-              last = items[items.length - 1]
-            if (event.shiftKey && document.activeElement === first) {
-              event.preventDefault()
-              last.focus()
-            } else if (!event.shiftKey && document.activeElement === last) {
-              event.preventDefault()
-              first.focus()
-            }
-          }}
-        >
-          <div className="bar">
-            <Brand />
-            {menu && (
-              <button
-                ref={menuClose}
-                className="icon"
-                aria-label="Close menu"
-                onClick={() => expand(false)}
-              >
-                <X />
-              </button>
-            )}
-          </div>
-          <button className="profile row" onClick={() => open('profile')}>
+    <Studio.Provider value={{ patient, peer, setPeer: selectPeer, open, close, go, save, data }}>
+      <div className={page === 'Messages' ? 'shell chat-shell' : 'shell'}>
+        <header className="mobile bar"><Brand /></header>
+        <aside>
+          <div className="bar"><Brand /></div>
+          <button className="profile row" aria-label="Profile" aria-current={page === 'Profile' ? 'page' : undefined} onClick={() => go('Profile')}>
             <Avatar name={user.name} />
             <span>
               {user.name}
@@ -313,17 +390,7 @@ function App() {
             </span>
           </button>
           <nav aria-label="Main">
-            {Object.entries(tabs).map(([id, Icon]) => (
-              <button
-                key={id}
-                disabled={data.paired === false && id !== 'Home'}
-                aria-current={id === page ? 'page' : undefined}
-                onClick={() => go(id)}
-              >
-                <Icon />
-                {id}
-              </button>
-            ))}
+            {Object.keys(tabs).map(id => navButton(id))}
           </nav>
           <div className="aside-foot">
             <button onClick={logout}>
@@ -336,15 +403,7 @@ function App() {
             </div>
           </div>
         </aside>
-        {menu && (
-          <button
-            className="backdrop"
-            tabIndex={-1}
-            aria-hidden="true"
-            onClick={() => expand(false)}
-          />
-        )}
-        <main className="workspace" inert={menu}>
+        <main className="workspace">
           <header className="bar wrap page-title">
             <div>
               <h1>
@@ -352,12 +411,13 @@ function App() {
                   ? 'Hello, ' + (patient ? user.name.split(' ')[0] : user.name)
                   : page}
               </h1>
-              <p>
+              {(page !== 'Profile' && (!__CONNECTED_RELEASE__ || page === 'Home' || page === 'Appointments')) && <p>
                 <CalendarClock aria-hidden="true" /> {longDate(Date.now())} · IST
-              </p>
+              </p>}
             </div>
-            {patient && data.paired !== false && <BookButton />}
+            {patient && page !== 'Profile' && data.paired !== false && (!__CONNECTED_RELEASE__ || page === 'Appointments') && <BookButton />}
           </header>
+          {__CONNECTED_RELEASE__ && patient && data.paired === false && page === 'Home' && <IntakePrompt />}
           {offline && <p role="alert">{offline}</p>}
           {__CONNECTED_RELEASE__ && invitationCode && (
             <section className="panel stack" role="status">
@@ -365,7 +425,7 @@ function App() {
               <button className="secondary" onClick={logout}>Sign out to use invitation</button>
             </section>
           )}
-          {data.paired === false ? (
+          {data.paired === false && page !== 'Profile' ? (
             <section className="panel stack pairing" role="status">
               <UserRoundCheck className="pair-icon" aria-hidden="true" />
               <h2>Waiting for your {patient ? 'therapist' : 'patient'}</h2>
@@ -389,6 +449,9 @@ function App() {
             {!__CONNECTED_RELEASE__ && <small>Local demo · Fictional data</small>}
           </footer>
         </main>
+        <nav className="bottom-tabs" aria-label="Workspace navigation">
+          {mobileTabs.map(id => navButton(id, true))}
+        </nav>
       </div>
       {toast && (
         <div role="status" className="toast">
@@ -399,4 +462,5 @@ function App() {
     </Studio.Provider>
   )
 }
-createRoot(document.getElementById('root')).render(<App />)
+const printVisit = __CONNECTED_RELEASE__ && new URLSearchParams(location.search).get('printVisit')
+createRoot(document.getElementById('root')).render(printVisit ? <PrintVisit id={Number(printVisit)}/> : <App />)

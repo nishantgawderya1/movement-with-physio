@@ -15,14 +15,16 @@ import {
   when,
 } from './common'
 
-export function BookingForm() {
+export function BookingForm({ selected }) {
   const { data, save, close, go } = useStudio()
   const [kind, choose] = useState('video'),
     [instant, now] = useState(false)
+  const [purpose,setPurpose] = useState(selected?.followUpOf ? 'Follow-up' : 'Consultation')
   const [day, date] = useState(dayStart() + 86400000),
     [start, slot] = useState(0)
-  const [therapist, setTherapist] = useState(data.contacts[0].id)
-  const peer = data.contacts.find((c) => c.id === therapist)
+  const options = selected && !data.contacts.some(c => c.id === selected.id) ? [...data.contacts, selected] : data.contacts
+  const [therapist, setTherapist] = useState(selected?.id ?? options[0].id)
+  const peer = options.find((c) => c.id === therapist)
   const slots = Array.from({ length: 18 }, (_, i) => day + (18 + i) * 1800000)
   const unavailable = (t) =>
     t <= Date.now() ||
@@ -36,9 +38,12 @@ export function BookingForm() {
         submit={async (fields) => {
           if (!instant && (!start || unavailable(start)))
             throw new Error('Choose an available time.')
+          if (selected?.fromDirectory && therapist === selected.id &&
+              !(data.chatContacts || data.contacts).some(contact => contact.id === therapist))
+            await save('startchat', {peer: therapist})
           await save(
             'book',
-            { ...fields, therapist, kind, start, instant },
+            { ...fields, therapist, kind, start, instant, ...(__CONNECTED_RELEASE__ && {purpose,followUpOf:selected?.followUpOf}) },
             'Request sent to ' + peer.name,
           )
           close()
@@ -48,8 +53,8 @@ export function BookingForm() {
         <div className="stack visit-fields">
           <label>
             Physiotherapist
-            <select value={therapist} onChange={(e) => setTherapist(+e.target.value)}>
-              {data.contacts.map((c) => (
+            <select disabled={Boolean(selected?.followUpOf)} value={therapist} onChange={(e) => {setTherapist(+e.target.value);slot(0)}}>
+              {options.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
                 </option>
@@ -57,6 +62,8 @@ export function BookingForm() {
             </select>
             <small>{peer.specialty}</small>
           </label>
+          {__CONNECTED_RELEASE__ && <label>Purpose of visit<select value={purpose} disabled={Boolean(selected?.followUpOf)} onChange={e=>setPurpose(e.target.value)}>
+            {['Consultation','Prescription review','Follow-up'].map(p=><option key={p}>{p}</option>)}</select></label>}
           <div className="switch kinds">
             {Object.entries(types).map(([key, [label, Icon]]) => (
               <button
@@ -112,6 +119,7 @@ export function BookingForm() {
             <label>
               Date
               <select
+                aria-label="Date"
                 value={day}
                 onChange={(e) => {
                   date(+e.target.value)
@@ -150,17 +158,20 @@ export function BookingForm() {
 
 export function Visit({ item, featured = false }) {
   const { open, patient } = useStudio()
-  const [label, Icon] = types[item.kind]
+  const [kindLabel, Icon] = types[item.kind]
+  const label = item.kind === 'video' && typeof item.initialConsultation === 'boolean'
+    ? item.initialConsultation ? 'Initial consultation · ' + item.careRegion : item.careRegion ? 'Follow-up · ' + item.careRegion : 'Video visit'
+    : kindLabel
   const canCall = item.status === 'confirmed' && item.kind === 'video'
   return (
     <article className={featured ? 'feature' : 'visit'}>
       <div className="row">
-        <div className={'type-icon ' + item.kind}>
-          <Icon />
-        </div>
+        {__CONNECTED_RELEASE__ ? <div className="visit-date" aria-hidden="true">
+          <span>{when(item.start, {month:'short'})}</span><b>{when(item.start, {day:'numeric'})}</b>
+        </div> : <div className={'type-icon ' + item.kind}><Icon /></div>}
         <div className="grow">
           <h3>{item.partner}</h3>
-          <p>{label}</p>
+          <p>{item.purpose && item.purpose!=='Consultation' ? item.purpose+' · ' : ''}{label}</p>
         </div>
         <Status value={item.status} />
       </div>
@@ -181,6 +192,10 @@ export function Visit({ item, featured = false }) {
         </div>
       )}
       <div className="row wrap">
+        {__CONNECTED_RELEASE__ && !featured && ((!patient && ['confirmed','completed'].includes(item.status)) || item.hasPrescription) &&
+          <button className="secondary" onClick={()=>open('chart',item)}>{item.hasPrescription?'View approved prescription':'Assessment and prescription'}</button>}
+        {__CONNECTED_RELEASE__ && patient && !featured && (item.status==='completed'||item.hasPrescription) && <button className="link" onClick={()=>
+          open('book',{id:item.therapist,name:item.partner,followUpOf:item.id})}>Book follow-up</button>}
         {canCall && (
           <button className="primary" onClick={() => open('call', item)}>
             <Video />
@@ -218,11 +233,13 @@ function Details() {
 }
 
 export function StatusForm({ mode, item }) {
-  const { close, save } = useStudio()
+  const { close, save, go, setPeer } = useStudio()
+  const [note, writeNote] = useState('')
+  const [reschedule, setReschedule] = useState(false)
   const [status, title] = {
     cancel: ['cancelled', 'Cancel appointment'],
     accept: ['confirmed', 'Confirm appointment'],
-    summary: ['completed', 'Complete visit'],
+    summary: reschedule ? ['reschedule requested', 'Request new time'] : ['completed', 'Complete visit'],
   }[mode]
   return (
     <Modal title={title} close={close}>
@@ -230,8 +247,12 @@ export function StatusForm({ mode, item }) {
         label={title}
         icon={mode === 'cancel' ? X : Check}
         submit={async (fields) => {
-          await save('status', { ...fields, id: item.id, status }, 'Appointment ' + status)
+          await save('status', { summary: fields.summary, id: item.id, status }, 'Appointment ' + status)
           close()
+          if (__CONNECTED_RELEASE__ && status === 'completed' && fields.reviewPlan === 'on') {
+            setPeer(item.patient)
+            go('Patients')
+          }
         }}
       >
         <p>
@@ -242,10 +263,19 @@ export function StatusForm({ mode, item }) {
         </div>
         {item.address && <div>{item.address}</div>}
         {mode === 'summary' && (
-          <label>
-            Notes shared with the patient
-            <textarea required name="summary" maxLength="800" />
-          </label>
+          <>
+            {__CONNECTED_RELEASE__ && <fieldset className="visit-outcomes"><legend>Visit outcome</legend>
+              {[['Visit completed', 'Consultation completed.'], ['Follow-up needed', 'Consultation completed. Please arrange a follow-up visit.'], ['Reschedule', 'Please request a new appointment time.']].map(([label, value]) =>
+                <button type="button" key={label} className="secondary small" onClick={() => { setReschedule(label === 'Reschedule'); writeNote(value) }}>{label}</button>)}
+            </fieldset>}
+            {reschedule && <p>This releases the original time. The patient can book a new appointment.</p>}
+            <label>Notes shared with the patient
+              <textarea required name="summary" maxLength="800" value={note} onChange={e => writeNote(e.target.value)}/>
+            </label>
+            {__CONNECTED_RELEASE__ && !reschedule && <label className="intake-consent">
+              <input type="checkbox" name="reviewPlan" />Open this patient’s exercise plan after completing the visit
+            </label>}
+          </>
         )}
         {mode === 'cancel' && (
           <p>This releases the time for both people and closes any open call.</p>

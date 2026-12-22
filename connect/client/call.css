@@ -1,83 +1,127 @@
 .visit-call {
   display: grid;
-  gap: 14px;
+  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
 }
+.visit-layout {
+  min-height: 0;
+  min-width: 0;
+  display: grid;
+}
+.visit-layout.with-questions { position: relative; grid-template-columns: minmax(0,1fr); }
 .visit-screen {
   overflow: hidden;
   position: relative;
-  width: 100%;
-  min-height: 165px;
-  height: min(calc(var(--viewport-height) * 0.55), 455px);
-  background: #0e312b;
-  border-radius: 12px;
+  min-height: 0;
+  background: #0b1d18;
 }
 .visit-screen video {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain;
 }
-.visit-screen .self {
-  transform: scaleX(-1);
-  background: #0e312b;
-}
+.visit-screen .self { transform: scaleX(-1); background: #0b1d18; }
 .visit-screen .inset {
-  inset: auto 10px 10px auto;
-  max-width: 28%;
-  max-height: 32%;
-  height: auto;
-  width: auto;
-  border: 1px solid var(--mint);
-  border-radius: 9px;
+  inset: auto clamp(10px,2vw,26px) 12px auto;
+  width: clamp(76px,22%,195px); height: 25%; max-height: 150px;
+  border: 1px solid #719183; border-radius: 9px; object-fit: cover;
 }
 .visit-screen span {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  color: white;
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 10px;
 }
-.visit-controls {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 9px;
+.call-toolbar { padding: 6px clamp(10px,3vw,30px) max(10px,env(safe-area-inset-bottom)); }
+.visit-state { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-bottom: 6px; }
+.visit-state small { color: #c9dbd0; }
+.visit-state .interview-toggle { padding: 6px 12px; min-height: 40px; }
+.visit-controls { display: flex; gap: 8px; justify-content: center; }
+.visit-controls button { min-height: 46px; padding: 6px 12px; gap: 6px; }
+.visit-call .interview-panel {
+  position: absolute; inset: 0 0 0 auto; width: 29%; z-index: 1;
+  min-height: 0; overflow: auto; overscroll-behavior: contain; background: var(--paper);
+  color: var(--ink); padding: 16px clamp(14px,2vw,28px); scrollbar-gutter: stable;
 }
-.visit-controls button {
-  min-height: 50px;
-  padding: 9px 5px;
-  font-size: 0.9rem;
-  gap: 6px;
+.interview-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.interview-heading h3 { margin: 0; font-size: 1.28rem; }
+.interview-heading small { color: var(--sub); }
+.call-intake { padding: 12px 0; margin-bottom: 10px; border-bottom: 1px solid var(--line); }
+.interview-steps { display: flex; align-items: center; gap: 10px; }
+.interview-steps select { flex: 1; min-width: 0; }
+.visit-options { padding: 0; margin: 16px 0; border: 0; min-width: 0; }
+.visit-options legend { padding: 0; margin-bottom: 8px; font-weight: 750; line-height: 1.4; }
+.interview-panel .visit-options label { align-items: center; min-height: 44px; padding: 4px 9px; border-bottom: 1px solid var(--line); }
+.visit-options label:has(:checked) { background: var(--mint); }
+.visit-options label input { margin: 0; }
+.question-nav { display: flex; justify-content: space-between; gap: 8px; }
+@media (max-width: 700px) and (orientation: portrait) {
+  .visit-call .interview-panel { inset: auto 0 0; width: 100%; height: 29%; border-top: 2px solid var(--green); padding: 10px 16px 16px; }
+  .with-questions .visit-screen .inset { inset: 10px 10px auto auto; }
 }
-@media (max-width: 670px) {
+@media (max-width: 700px), (orientation: landscape) and (max-height: 500px) {
+  dialog.practice-screen:has(> .visit-call) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  dialog:has(> .visit-call) > header h2 {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .visit-state { gap: 4px 8px; font-size: .83rem; overflow-wrap: anywhere; }
   .visit-controls {
-    grid-template-columns: 1fr 1fr;
-  }
-  .visit-screen {
-    height: clamp(165px, var(--viewport-height) - 340px, var(--viewport-height) * 0.59);
-  }
-  .visit-call {
-    gap: 10px;
-  }
-}
-@media (max-height: 485px) and (min-width: 540px) {
-  .visit-call {
-    grid-template-columns: minmax(0, 1fr) 140px;
-    align-items: center;
-    gap: 8px 12px;
-  }
-  .visit-screen {
-    grid-row: 1 / span 3;
-    height: max(200px, var(--viewport-height) * 0.85 - 86px);
-  }
-  .visit-controls {
-    grid-template-columns: 1fr;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 5px;
+    max-width: 36rem;
+    margin-inline: auto;
   }
   .visit-controls button {
-    min-height: 44px;
-    padding-block: 4px;
+    min-width: 0;
+    min-height: 48px;
+    flex-direction: column;
+    padding: 5px 2px;
+    gap: 2px;
+    font-size: .82rem;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
   }
+  .visit-controls svg { width: 18px; height: 18px; }
+}
+@media (min-width: 701px), (orientation: landscape) {
+  .with-questions .visit-screen .inset { inset: auto auto 12px 12px; }
+  .visit-call .interview-panel { border-left: 2px solid var(--green); }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .visit-call .interview-panel { padding: 8px; }
+  .interview-steps, .question-nav { flex-wrap: wrap; }
+  .question-nav button { flex: 1; min-width: 0; }
+}
+/* Keep both interview actions inside the scrollable panel, including at tablet widths. */
+.visit-call .question-nav {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr));
+}
+.visit-call .question-nav button {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.interview-panel :is(.interview-heading, .intake-details dd, legend) {
+  overflow-wrap: anywhere;
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  /* Scroll long camera cues from their start when large type fills the side rail. */
+  .camera-controls {
+    min-height: 0;
+    align-content: safe center;
+  }
+  .camera-feedback > div, .camera-actions button {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* Let the question picker use a full row when the panel cannot hold its label too. */
+.visit-call .interview-steps {
+  flex-wrap: wrap;
+}
+.visit-call .interview-steps select {
+  flex: 1 1 10rem;
 }

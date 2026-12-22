@@ -101,7 +101,6 @@ try {
   await click(p, 'Close')
   console.log('PASS WebRTC test video in both roles, hangup')
   await open('therapist')
-  await click(t, 'Menu')
   await click(t, 'Patients')
   await click(t, 'Assign exercise')
   await t.getByRole('combobox', { name: /Movement/ }).selectOption('raise')

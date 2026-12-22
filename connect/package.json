@@ -13,9 +13,10 @@
     "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
-    "@libsql/client": "0.18.0"
+    "@libsql/client": "0.18.0",
+    "jose": "^6.3.1"
   },
   "devDependencies": {
-    "esbuild": "0.28.0"
+    "esbuild": "0.28.2"
   }
 }
