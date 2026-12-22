@@ -17,6 +17,7 @@ import { api, currentTicket, saveTicket, forgetTicket, useStudio, Avatar, BookBu
 import { Auth } from './auth'
 import { IntakePrompt, PatientIntake } from './consultation'
 import { Appointments, BookingForm, StatusForm } from './appointments'
+import { ClinicalRecord, PrintVisit } from './clinical-record'
 import { PatientHome, TherapistHome, Messages, Profile, ProfilePage } from './home'
 import { Assignment, ExercisePlan, History, Patients, PlanList, Retire, Tracker, Week } from './exercises'
 import { Call } from './call'
@@ -39,11 +40,15 @@ function ConversationList({ openThread, selected, discover }) {
   const contacts = data.chatContacts || data.contacts
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
+  const [areaQuery, setAreaQuery] = useState('')
   const directoryHeading = useRef(null)
   useEffect(() => {
     if (discover && !selected) directoryHeading.current?.focus()
   }, [discover, selected])
   const matching = contacts.filter(c => c.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
+  const area = areaQuery.trim().toLocaleLowerCase()
+  const nearby = (data.directory || []).filter(person =>
+    [person.area, person.name, person.city].join(' ').toLocaleLowerCase().includes(area))
   const latest = new Map()
   for (const m of data.messages) {
     const id = m.author !== data.user.id ? m.author : m.recipient ?? (m.patient === data.user.id ? m.therapist : m.patient)
@@ -71,10 +76,12 @@ function ConversationList({ openThread, selected, discover }) {
     <p>{data.user.city ? 'Showing therapists in ' + data.user.city : 'Add your city to find local therapists.'}</p>
     <button className="link" onClick={() => open('profile')}>Edit city and area</button>
     {data.user.city && !data.directory?.length && <p>No therapists are listed in this city yet.</p>}
-    {data.directory?.map(person => <button className="inbox-person" key={person.id}
+    {Boolean(data.directory?.length) && <label>Search therapists by area or name<input type="search" value={areaQuery} onChange={e=>setAreaQuery(e.target.value)} /></label>}
+    {Boolean(data.directory?.length) && !nearby.length && <p role="status">No matching therapists in this city.</p>}
+    {nearby.map(person => <div className="nearby-clinician" key={person.id}><button className="inbox-person"
       aria-label={'Message ' + person.name} onClick={() => contacts.some(c => c.id === person.id) ? openThread(person.id) : start(person)}>
       <Avatar name={person.name}/><span><strong>{person.name}</strong><small>{[person.area,person.city].filter(Boolean).join(', ')}</small></span>
-    </button>)}
+    </button><button className="secondary small" onClick={() => open('book', {...person, fromDirectory: true})}>Request visit with {person.name}</button></div>)}
     {error && <p role="alert">{error}</p>}
   </section>
 }
@@ -356,6 +363,7 @@ function App() {
     retire: <Retire plan={item} />,
     track: <Tracker plan={item} />,
     call: <Call item={item} />,
+    chart: __CONNECTED_RELEASE__ && <ClinicalRecord item={item}/>,
     ...(__CONNECTED_RELEASE__ && !patient && {
       invite: <InvitePatient colleague={Boolean(item?.colleague)} />,
       revokeinvite: <RevokeInvitation invitation={item} />,
@@ -454,4 +462,5 @@ function App() {
     </Studio.Provider>
   )
 }
-createRoot(document.getElementById('root')).render(<App />)
+const printVisit = __CONNECTED_RELEASE__ && new URLSearchParams(location.search).get('printVisit')
+createRoot(document.getElementById('root')).render(printVisit ? <PrintVisit id={Number(printVisit)}/> : <App />)

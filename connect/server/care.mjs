@@ -2,6 +2,7 @@
 // layer must retry this whole operation on a revision conflict before replying.
 import { consultationVisits, regionForVisit, regions, interviewFor, validateIntake } from './consultation.mjs'
 import { movementById } from '../catalogue.mjs'
+import { validateChart, issuePrescription } from './clinical-notes.mjs'
 import {
   issuePatientInvitation,
   pendingInvitations,
@@ -121,7 +122,8 @@ function snapshot(db, user, now) {
   const bookings = visits
     .filter(mine)
     .map((b) => ({
-      ...fields(b, 'id patient therapist start kind status reason address summary'),
+      ...fields(b, 'id patient therapist start kind status reason address summary purpose followUpOf'),
+      ...(b.chart?.issued && {hasPrescription:true}),
       ...(b.kind === 'video' && (patient || contacts.some(c => c.id === b.patient)) &&
         {initialConsultation: initialVisits.has(b.id), careRegion:regionForVisit(b,db.users)}),
       partner:
@@ -250,9 +252,17 @@ function book(db, user, body, now) {
     'This time is already booked.',
     409,
   )
+  const purpose = body.purpose
+  if (purpose !== undefined) requireThat(['Consultation', 'Prescription review', 'Follow-up'].includes(purpose), 'Choose a valid visit purpose.')
+  if (body.followUpOf !== undefined) {
+    requireThat(purpose === 'Follow-up' && careBookings(db).some(b => b.id === body.followUpOf &&
+      pair(b,user.id,therapist) && (b.status === 'completed' || b.chart?.issued)), 'Choose a previous visit with this clinician.')
+  }
   const visit = {
     id: nextId(db.bookings),
     requestedBy: user.id,
+    ...(purpose && {purpose}),
+    ...(body.followUpOf !== undefined && {followUpOf:body.followUpOf}),
     ...(kind === 'video' && user.intake?.region && {careRegion:user.intake.region}),
     patient: user.id,
     therapist,
@@ -561,6 +571,44 @@ export function handleCare(db, user, action, body = {}, sessionKey) {
         updated.initialConsultation = false
       commit(db, { bookings: db.bookings.map(b => b === item ? updated : b) })
       removeRoom(db, item.id)
+      break
+    }
+    case 'prescription':
+    case 'chartview':
+    case 'chartdraft':
+    case 'chartapprove': {
+      const item = visit()
+      const chart = item.chart ?? {revision:0, draft:null, issued:null}
+      if (action === 'chartview' || action === 'prescription') {
+        if (patient || action === 'prescription') {
+          requireThat(chart.issued, 'This clinician has not released a prescription.', 403)
+          return {issued:chart.issued}
+        }
+        requireThat(chart.revision || linked(item), 'Confirm the visit to begin charting.', 409)
+        return {revision:chart.revision, draft:chart.draft, issued:chart.issued}
+      }
+      only('therapist')
+      requireThat(linked(item), 'Charting requires a confirmed or completed visit.',409)
+      requireThat(validId(body.revision) || body.revision === 0,'Invalid note revision.')
+      const write = next => commit(db,{bookings:db.bookings.map(b => b === item ? {...b, chart:next} : b)})
+      if (action === 'chartdraft') {
+        requireThat(!chart.issued, 'This prescription has already been approved.',409)
+        const draft = validateChart(body)
+        if (body.revision + 1 === chart.revision && JSON.stringify(chart.draft) === JSON.stringify(draft))
+          return {revision:chart.revision}
+        requireThat(body.revision === chart.revision, 'Another edit was saved. Reopen these notes before editing.',409)
+        write({...chart, draft, revision:chart.revision+1})
+        return {revision:chart.revision+1}
+      }
+      requireThat(body.reviewed === true,'Confirm that you reviewed the saved prescription.')
+      requireThat(body.revision === chart.revision,'The saved draft changed. Reopen and review it.',409)
+      if (!chart.issued) {
+        const issued = issuePrescription(chart.draft, actor, db.users.find(p=>p.id===item.patient), item, now)
+        // Work on a candidate snapshot. A later invalid row or size limit must not partially assign the plan.
+        const candidate = {...db}
+        for (const row of chart.draft.exercises) assign(candidate, actor.id, {...row,patient:item.patient},now)
+        commit(db,{plans:candidate.plans, bookings:db.bookings.map(b=>b===item?{...b,chart:{...chart,issued}}:b)})
+      }
       break
     }
     case 'assign':

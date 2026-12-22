@@ -438,6 +438,7 @@ export function Tracker({ plan }) {
             <RotateCcw />
             Start over
           </button>
+          {__CONNECTED_RELEASE__ && mode === 'camera' && <button type="button" className="link" onClick={()=>reset('manual')}>Use my own count</button>}
         </Form>
       ) : (
         <div className={live ? 'live-practice' : 'stack'}>
@@ -485,6 +486,7 @@ export function Tracker({ plan }) {
               </>
             )}
             <div className={live ? 'camera-actions' : 'row wrap'}>
+              {__CONNECTED_RELEASE__ && live && (stats.angle == null || stats.stalled) && <button type="button" className="secondary" onClick={()=>reset('manual')}>Log by hand</button>}
               <button className="secondary" onClick={() => reset('')}>
                 {live && <Square aria-hidden="true" />} Stop
               </button>

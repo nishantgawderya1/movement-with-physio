@@ -4,6 +4,16 @@
 
 ## Run locally
 
+### Clinical records and prescriptions
+
+In the connected app, a patient can search the nearby therapist directory by area or name, choose a visit purpose and request a slot. The assigned clinician opens **Appointments → Assessment and prescription** on a confirmed or completed visit. Clinical observations and assessment are entered manually. After saving a draft, the clinician reviews and approves the patient instructions, exercise targets and follow-up.
+
+The patient can open **View approved prescription → Open printable prescription** from that visit. Private notes stay in the treating clinician’s view. The printable page requires the participant’s existing signed-in session and displays the issued snapshot. Use the browser print dialog or a compatible Android release with native printing. Patients can book a linked follow-up, practise assigned exercises, log repetitions manually or review the camera estimate, and discuss results in Messages.
+
+Notes and approvals use the existing transactional care database. Existing visits require no migration. Production Google entry uses the configured OAuth clients; clinician and patient enrollment use the existing account and invitation flows. Dictation is unavailable. Test the care logic without creating persistent records with `node --test connect/test/clinical-notes.test.mjs`; after building Connect, `node connect/test/browser-clinical.mjs` exercises the actual interface against an in-memory case.
+
+### Development server
+
 Use Node 24.x, npm and Chrome. From the repository root, run
 
 ```sh

@@ -1,0 +1,125 @@
+.chart-editor fieldset {
+  min-width: 0;
+  margin: 0;
+}
+.chart-editor > form > fieldset {
+  border: 0;
+  padding: 0;
+}
+.chart-editor textarea,
+.chart-editor select,
+.chart-editor input:not([type='checkbox']) {
+  width: 100%;
+  min-height: 44px;
+  font-size: 1rem;
+}
+.chart-editor textarea {
+  min-height: 70px;
+  resize: vertical;
+}
+.chart-editor h3 {
+  margin: 8px 0;
+}
+.chart-exercise {
+  display: grid;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px;
+}
+.chart-exercise .link {
+  justify-self: start;
+}
+.prescription-sheet {
+  display: grid;
+  gap: 10px;
+  padding: 12px 0 18px;
+  overflow-wrap: anywhere;
+}
+.prescription-sheet p,
+.private-notes p {
+  white-space: pre-line;
+}
+.prescription-sheet dl {
+  margin: 0;
+}
+.prescription-sheet dl div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.prescription-sheet dt {
+  font-weight: 750;
+}
+.prescription-sheet dd {
+  margin: 0;
+}
+.prescription-sheet ol {
+  padding-left: 22px;
+}
+.prescription-sheet li {
+  break-inside: avoid;
+}
+.nearby-clinician {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 8px;
+}
+.nearby-clinician > .secondary {
+  margin-inline: 8px;
+}
+.prescription-page {
+  width: min(100%, 760px);
+  margin: auto;
+  padding: clamp(16px, 4vw, 42px);
+}
+@media print {
+  .print-control {
+    display: none !important;
+  }
+  .prescription-page {
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    color: #111;
+    background: white;
+  }
+  body:has(dialog[open] .prescription-sheet),
+  body:has(.prescription-sheet) #root {
+    display: block !important;
+    overflow: visible !important;
+    height: auto !important;
+    background: white !important;
+    color: #111 !important;
+  }
+  #root:has(.prescription-sheet) > :not(dialog),
+  dialog:has(.prescription-sheet) > :not(.prescription-sheet) {
+    display: none !important;
+  }
+  dialog[open]:has(.prescription-sheet) {
+    display: block !important;
+    position: static !important;
+    inset: auto !important;
+    width: 100% !important;
+    height: auto !important;
+    max-width: none !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    overflow: visible !important;
+    background: white !important;
+    color: #111 !important;
+    box-shadow: none !important;
+  }
+  dialog:has(.prescription-sheet)::backdrop {
+    background: transparent;
+  }
+  .prescription-sheet {
+    display: block;
+  }
+  .prescription-sheet h2,
+  .prescription-sheet h3,
+  .prescription-sheet dl {
+    margin: 12pt 0 5pt;
+  }
+}

@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.net.Uri;
+import android.print.PrintManager;
 import android.os.Build;
 import android.webkit.CookieManager;
 import android.webkit.PermissionRequest;
@@ -85,6 +86,22 @@ public final class ConnectManager extends SimpleViewManager<ConnectManager.Porta
         }
 
         @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+            if (request.isForMainFrame() && SITE.matches(view.getUrl()) && SITE.matches(request.getUrl().toString())
+                    && "/android/print-prescription".equals(request.getUrl().getPath())) {
+                Portal portal = (Portal) view;
+                Uri page = Uri.parse(view.getUrl());
+                String visit = page.getQueryParameter("printVisit");
+                Activity activity = portal.react.getCurrentActivity();
+                if (request.hasGesture() && "/".equals(page.getPath()) && visit != null && visit.matches("[1-9][0-9]{0,9}")
+                        && !portal.disposed && !portal.failed && !portal.paused && activity != null) {
+                    PrintManager printer = (PrintManager) activity.getSystemService(Activity.PRINT_SERVICE);
+                    if (printer != null) {
+                        String title = "Revive prescription";
+                        printer.print(title, view.createPrintDocumentAdapter(title), null);
+                    }
+                }
+                return true;
+            }
             if (request.isForMainFrame() && SITE.matches(view.getUrl()) && SITE.matches(request.getUrl().toString())
                     && "/android/google".equals(request.getUrl().getPath())) {
                 Portal portal = (Portal) view;
@@ -177,7 +194,7 @@ public final class ConnectManager extends SimpleViewManager<ConnectManager.Porta
             WebView.setWebContentsDebuggingEnabled(false);
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, false);
             WebSettings settings = getSettings();
-            settings.setUserAgentString(settings.getUserAgentString() + " MovementConnect/" + BuildConfig.VERSION_NAME + " ReviveCredentialManager");
+            settings.setUserAgentString(settings.getUserAgentString() + " MovementConnect/" + BuildConfig.VERSION_NAME + " ReviveCredentialManager ReviveNativePrint");
             settings.setJavaScriptEnabled(true);
             settings.setDomStorageEnabled(true);
             settings.setAllowFileAccess(false);

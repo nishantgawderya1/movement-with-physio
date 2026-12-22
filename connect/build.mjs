@@ -38,8 +38,10 @@ await build({
     },
   ],
 })
-await build({ ...options, entryPoints: ['client/team-demo.jsx'], outfile: join(site, 'team-demo.js'), jsx: 'automatic', minify: true, target: 'es2022', external: ['/*.woff2'] })
-await cp(join(root, 'client/team-demo.html'), join(site, 'team-demo.html'))
+// Earlier builds emitted a standalone rehearsal here. Retire only those generated assets on rebuild.
+for (const name of ['team-demo.html', 'team-demo.js', 'team-demo.css', 'team-demo.js.LEGAL.txt']) {
+  try { await unlink(join(site, name)) } catch (err) { if (err.code !== 'ENOENT') throw err }
+}
 const client = await readFile(join(site, 'app.js'), 'utf8')
 if (
   /team-demo\.html|Open team demo|Open patient demo|@example\.test|Aarav-demo|Meera-demo|Join with test feed|Try sample replay|Save as replay|Sample analysis|Private pilot|Use a fictional address|Local demo/i.test(client) ||
@@ -119,4 +121,4 @@ deployment.rewrites = [{ source: '/motion/vendor/:file', destination: versionedV
 await writeFile(join(output, 'vercel.json'), JSON.stringify(deployment, null, 2))
 // Vercel link can create a local environment file in the staging directory.
 await writeFile(join(output, '.vercelignore'), '.env*\n.vercel\n.git*\nnode_modules\n')
-console.log('Prepared the connected client and isolated API deployment.')
+console.log('Built the local web app and API bundle in ' + output)

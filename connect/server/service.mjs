@@ -94,7 +94,7 @@ export async function execute(runtime, action, body, token, ip, device = false) 
       value.user.username = db.auth.find((a) => a.id === user.id).username
       if (!value.paired) value.contacts = []
     }
-    return { value, changed: action === 'room' ? db.rooms !== rooms : !['state', 'inbox', 'intakeview', 'interview'].includes(action) }
+    return { value, changed: action === 'room' ? db.rooms !== rooms : !['state', 'inbox', 'intakeview', 'interview', 'chartview', 'prescription'].includes(action) }
   })
   if (action !== 'ice') return result
   check(

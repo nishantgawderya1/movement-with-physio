@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto'
 import { check, deviceSessionSeconds, mac } from './auth.mjs'
 import { createStore } from './store.mjs'
-import { teamDemo } from './team-demo.mjs'
 import { execute } from './service.mjs'
 
 export function configure(env, client) {
@@ -13,8 +12,7 @@ export function configure(env, client) {
     throw Error('Configuration missing')
   const space = mac(secret, 'space:v1').toString('hex').slice(0, 20)
   const store = createStore({ space, secret: mac(secret, 'records:v1'), client })
-  const demoStore = createStore({ space: mac(secret, 'team-demo-space:v1').toString('hex').slice(0,20), secret: mac(secret, 'team-demo-records:v1'), client })
-  return { secret, expires, store, env, demoStore }
+  return { secret, expires, store, env }
 }
 
 let production
@@ -38,6 +36,7 @@ export async function handleRequest(req, res, getRuntime, expectedOrigin = 'http
   }
   try {
     const action = req.query.action
+    if (action === 'teamdemo') return reply(404, { error: 'Unknown action.' })
     check(typeof action === 'string' && /^[a-z]{1,20}$/.test(action), 404, 'Unknown action.')
     check(req.method === 'POST', 405, 'Use POST.')
     check(
@@ -61,7 +60,6 @@ export async function handleRequest(req, res, getRuntime, expectedOrigin = 'http
     )
       .split(',')[0]
       .trim()
-    if (action === 'teamdemo') return reply(200, await teamDemo(getRuntime(), body, ip))
     const deviceHeader = req.headers['x-movement-session']
     const signingIn = ['login','activate','googlefinish'].includes(action)
     const remember = signingIn && deviceHeader === 'remember'
