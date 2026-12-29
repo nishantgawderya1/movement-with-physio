@@ -1,0 +1,137 @@
+.patient-home {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+  gap: 30px 28px;
+}
+.patient-home > section { min-width: 0; overflow-wrap: anywhere; }
+.patient-home .patient-wide, .patient-care { grid-column: 1 / -1; }
+.patient-home h2, .patient-home h3 { font-family: inherit; }
+.patient-heading {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 4px 10px; padding-bottom: 8px; border-bottom: 1px solid var(--line);
+}
+.patient-heading h2 { font-size: 1.45rem; font-weight: 560; letter-spacing: -.035em; }
+.patient-text-action, .patient-care-actions button {
+  min-height: 44px; text-align: start; max-width: 100%; border-radius: 4px;
+}
+.patient-text-action { color: var(--green); font-size: .92rem; font-weight: 630; gap: 4px; }
+.patient-text-action:hover, .patient-care-actions button:hover { text-decoration: underline; text-underline-offset: .2em; }
+.patient-text-action svg { width: 16px; height: 16px; }
+.patient-home .patient-task {
+  display: flex; flex-flow: column nowrap; align-items: stretch; justify-content: flex-start;
+  gap: 0; padding: 25px 29px 23px; border-radius: 12px;
+  background: #133e41; color: #fffaf2;
+}
+.patient-task-label, .patient-task-label span:first-child {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+}
+.patient-task-label {
+  justify-content: space-between; padding-bottom: 16px; border-bottom: 1px solid #537072;
+  font-size: .88rem; font-weight: 530; color: #e6efdf;
+}
+.patient-task-label span + span { color: #c4d8d1; }
+.patient-task-label svg { width: 18px; height: 18px; }
+.patient-home .patient-task h2 {
+  margin: 18px 0 0; color: inherit;
+  font-family: inherit; font-weight: 550; font-size: 2.27rem; line-height: 1.12; letter-spacing: -.035em;
+}
+.patient-home .patient-task p { color: #e2ebe4; margin: 5px 0 0; max-width: 56ch; line-height: 1.45; }
+.patient-instruction { margin-top: 14px; }
+.patient-instruction strong { font-size: .86rem; }
+.patient-home .patient-instruction p { margin-top: 2px; white-space: pre-line; }
+.patient-home .patient-primary {
+  align-self: flex-start; gap: 14px; min-height: 48px; margin-top: 18px; padding: 10px 16px;
+  border-radius: 5px; font-weight: 650; color: #133e41; background: #faf3e5; font-size: .96rem;
+}
+.patient-home .patient-primary:hover { background: #fff9ed; }
+.patient-home .patient-primary:focus-visible { outline: 3px solid #ffd79d; outline-offset: 3px; }
+.patient-primary svg { width: 17px; height: 17px; }
+.patient-daily-progress { margin-top: 17px; font-size: .84rem; color: #e0eae1; }
+.patient-daily-progress > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; justify-content: space-between; }
+.patient-daily-progress strong { font-weight: 610; color: #fbf7ed; }
+.patient-daily-progress progress {
+  display: block; width: 100%; height: 5px; margin-top: 7px; appearance: none;
+  overflow: hidden; border: 0; border-radius: 3px; background: #587676; color: #b7d8c7;
+}
+.patient-daily-progress progress.segmented {
+  mask-image: repeating-linear-gradient(to right, black 0 calc(100% / var(--target-count) - 3px), transparent calc(100% / var(--target-count) - 3px) calc(100% / var(--target-count)));
+}
+.patient-daily-progress progress::-webkit-progress-bar { background: #587676; }
+.patient-daily-progress progress::-webkit-progress-value { background: #b7d8c7; }
+.patient-daily-progress progress::-moz-progress-bar { background: #b7d8c7; }
+.patient-visit {
+  display: flex; flex-direction: column; padding: 23px 24px 14px;
+  background: var(--paper); border: 1px solid var(--line); border-radius: 12px;
+}
+.patient-visit .patient-heading { border-bottom: 0; padding-bottom: 0; }
+.patient-visit .patient-heading > svg { color: var(--sub); }
+.patient-visit > p { margin: 18px 0; }
+.patient-visit > .primary { align-self: flex-start; margin-top: auto; }
+.patient-when, .patient-visit-kind { display: flex; align-items: center; gap: 14px; }
+.patient-when { margin: 21px 0 13px; }
+.patient-visit-kind { padding: 7px 0 17px; }
+.patient-visit-kind > svg { width: 19px; }
+.patient-when strong, .patient-visit-kind strong { font-weight: 570; }
+.patient-when small, .patient-visit-kind small { display: block; color: var(--sub); font-weight: 450; }
+.patient-date {
+  align-self: flex-start; text-align: center; display: grid; justify-items: center; min-width: 56px;
+  padding: 6px 8px; background: #f2e4d5; color: #593d2b; border-radius: 5px; line-height: 1.15;
+}
+.patient-date b { font-size: 1.65rem; font-weight: 560; }
+.patient-date small { color: inherit; text-transform: uppercase; font-weight: 620; font-size: .7rem; letter-spacing: .04em; }
+.patient-visit-link { border-top: 1px solid var(--line); border-radius: 0; justify-content: flex-start; margin-top: auto; padding-top: 6px; }
+.patient-home .patient-plans .plan {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 9px 12px;
+  margin: 0; padding: 14px 0; border-top: 0; border-bottom: 1px solid var(--line);
+}
+.patient-plans .plan .grow { flex: 1 1 9rem; min-width: 0; }
+.patient-plans .plan h3 { font-weight: 560; }
+.patient-plans .plan p { font-size: .86rem; font-weight: 450; }
+.patient-plans .plan .type-icon { width: 34px; height: 34px; border-radius: 6px; background: var(--soft); color: var(--green); }
+.patient-plans .plan .type-icon svg { width: 18px; height: 18px; }
+.patient-home .patient-plans .plan .secondary {
+  min-height: 44px; border: 0; padding: 4px; background: transparent; color: var(--green); font-size: .9rem; font-weight: 620;
+}
+.patient-home .patient-plans .plan .secondary:hover { text-decoration: underline; }
+.patient-week > p { margin-top: 16px; font-size: .95rem; }
+.patient-week p strong { color: var(--ink); font-weight: 560; }
+.patient-week ul { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); padding: 0; margin: 16px 0 4px; list-style: none; }
+.patient-week li { display: grid; justify-items: center; gap: 4px; color: var(--sub); font-size: .76rem; }
+.patient-day-mark { width: 29px; height: 29px; display: grid; place-items: center; }
+.patient-day-mark i { width: 5px; height: 5px; border-radius: 50%; background: var(--sub); }
+.patient-day-mark svg { width: 14px; height: 14px; }
+.patient-week [data-logged=true] .patient-day-mark { border-radius: 50%; background: var(--mint); color: var(--green); }
+.patient-week [aria-current=date] { color: var(--ink); font-weight: 650; }
+.patient-week [aria-current=date] .patient-day-mark { border-radius: 50%; outline: 1px solid var(--green); }
+.patient-week [aria-current=date][data-logged=true] .patient-day-mark { background: var(--green); color: var(--paper); }
+.patient-sr { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.patient-care-actions { display: flex; flex-wrap: wrap; gap: 0 18px; }
+.patient-care-actions button { flex: 1 1 12rem; justify-content: flex-start; gap: 8px; padding: 9px 1px; color: var(--ink); font-weight: 530; }
+.patient-care-actions button svg { width: 18px; height: 18px; }
+.patient-care-actions button svg:last-child { margin-left: auto; width: 15px; }
+.patient-initial .patient-care { grid-column: auto; }
+.patient-initial .patient-care-actions { display: grid; }
+.patient-home:not(:has(.patient-plans)) .patient-week + .patient-care { grid-column: auto; }
+.patient-home:not(:has(.patient-plans)) .patient-week + .patient-care .patient-care-actions { display: grid; }
+[data-charcoal] .patient-home .patient-task { background: #234a4b; }
+[data-charcoal] .patient-date { background: #4a3f34; color: #f2d9be; }
+@media (max-width: 1120px) {
+  .patient-home { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 24px 19px; }
+  .patient-home .patient-task, .patient-visit { padding: 20px; }
+}
+@media (max-width: 760px) {
+  .patient-home { display: flex; flex-direction: column; gap: 25px; }
+  .patient-home .patient-task { padding: 18px 19px; }
+  .patient-home .patient-task h2 { margin-top: 14px; font-size: 1.9rem; }
+  .patient-task-label { padding-bottom: 11px; font-size: .82rem; }
+  .patient-home .patient-primary { margin-top: 14px; }
+  .patient-daily-progress { margin-top: 13px; }
+  .patient-heading h2 { font-size: 1.35rem; }
+  .patient-visit { padding: 17px 18px 10px; }
+  .patient-when { margin: 14px 0 2px; }
+  .patient-visit-kind { padding-block: 12px; }
+  .patient-date { min-width: 48px; }
+  .patient-date b { font-size: 1.45rem; }
+  .patient-care-actions { display: grid; }
+  .patient-care-actions button { border-bottom: 1px solid var(--line); border-radius: 0; }
+}

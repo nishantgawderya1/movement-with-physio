@@ -18,8 +18,13 @@ import {
   Plus,
   Archive,
   MessageCircle,
+  Volume2,
+  VolumeX,
 } from 'lucide-react'
 import { exercises, startMotion } from '/motion/index.js'
+import { framePrompt } from '../public/motion/prompts.js'
+import { openCoachVoice } from '../public/motion/voice.js'
+import './camera-practice.css'
 import { bodyAreas, movements, movementById } from '../../connect/catalogue.mjs'
 import { Avatar, dayStart, dayKey, deviceApp, Empty, Form, fullDate, Modal, today, useStudio, when } from './common'
 import { InvitationList } from './invitations'
@@ -122,7 +127,9 @@ export function Assignment({ peer }) {
         submit={async (fields, requestId) => {
           await save(
             'assign',
-            { ...fields, patient: peer.id, reps: +fields.reps, requestId, shareInChat: peer.shareInChat },
+            { ...fields, patient: peer.id, reps: +fields.reps,
+              ...(__CONNECTED_RELEASE__ && { shoulderHeightCue: fields.shoulderHeightCue === 'on' }),
+              requestId, shareInChat: peer.shareInChat },
             'Exercise assigned to ' + peer.name,
           )
           close()
@@ -150,6 +157,10 @@ export function Assignment({ peer }) {
           </select>
         </label>
         {__CONNECTED_RELEASE__ && selected && <Demonstration key={selected} item={exercise(selected)}/>}
+        {__CONNECTED_RELEASE__ && exercise(selected)?.shoulderHeightCue && <label className="intake-consent">
+          <input type="checkbox" name="shoulderHeightCue" />
+          Cue the patient to lower their hand if the camera sees it above shoulder height.
+        </label>}
         <label>
           Daily repetitions
           <input name="reps" type="number" min="1" max="30" required defaultValue={__CONNECTED_RELEASE__ ? '' : '4'} />
@@ -209,25 +220,6 @@ function rehearsalMode(mode) {
   }
 }
 
-// The points highlight the three landmarks used for this exercise.
-const frames = {
-  raise: {
-    head: [51, 20],
-    body: 'M41 37 Q51 31 62 37 L60 66 Q51 71 43 66 Z M41 37 L29 54 L22 57 M43 66 L41 84 M60 66 L65 84 M73 50 L78 58',
-    joints: [[60, 66], [62, 37], [73, 50]],
-  },
-  curl: {
-    head: [49, 20],
-    body: 'M46 34 Q54 32 57 39 L57 66 Q49 71 41 65 Z M41 65 L36 84 M56 66 L59 84',
-    joints: [[52, 38], [57, 58], [73, 55]],
-  },
-  knee: {
-    head: [43, 17],
-    body: 'M39 29 Q43 26 48 31 L48 46 L60 49 M39 29 L38 54 M69 78 L79 78 M33 44 L33 62 L58 62 M36 62 L35 82 M56 62 L57 82',
-    joints: [[42, 55], [67, 55], [69, 78]],
-  },
-}
-
 function SourceLink({ href, children }) {
   return <a href={href} target={deviceApp ? '_self' : '_blank'} rel="noreferrer">{children}</a>
 }
@@ -240,7 +232,7 @@ function Demonstration({ item }) {
     <small>{item.publisher}</small>
   </div>
   return <figure className="movement-demo">
-    <video controls playsInline preload="none" poster={item.poster} src={item.video}
+    <video controls playsInline preload="none" src={item.video}
       aria-label={item.name + ' demonstration'} onError={() => setFailed(true)}/>
     {failed && <p role="status">Video unavailable. <SourceLink href={item.reference}>Watch at the source</SourceLink></p>}
     <figcaption><details><summary>Video credits</summary>
@@ -251,22 +243,10 @@ function Demonstration({ item }) {
 }
 
 function CameraSetup({ item }) {
-  const frame = frames[item.id]
   return (
-    <section className="camera-setup" aria-label="Camera setup">
-      <svg viewBox="0 0 100 96" aria-hidden="true" fill="none">
-        <path className="frame-corners" d="M12 25V10H27 M73 10H88V25 M88 71V86H73 M27 86H12V71" />
-        <g className="frame-body">
-          <circle cx={frame.head[0]} cy={frame.head[1]} r="7" />
-          <path d={frame.body} />
-        </g>
-        <polyline className="frame-limb" points={frame.joints.map(point => point.join(',')).join(' ')} />
-        {frame.joints.map(([x, y]) => <circle className="frame-joint" key={x + ',' + y} cx={x} cy={y} r="3.4" />)}
-      </svg>
-      <div>
-        <h3>Camera setup</h3>
-        <p>{item.setup}</p>
-      </div>
+    <section className="practice-setup" aria-label="Camera setup">
+      <h3>Position your phone</h3>
+      <p>{item.setup}</p>
     </section>
   )
 }
@@ -280,13 +260,37 @@ export function Tracker({ plan }) {
     [review, finish] = useState(false)
   const [fillPreview, setFillPreview] = useState(false)
   const [previewReady, setPreviewReady] = useState(false)
+  const voice = useRef(null)
+  const [sound, setSound] = useState('off')
   const video = useRef(),
     canvas = useRef()
+  function silence() {
+    voice.current?.close()
+    voice.current = null
+    setSound('off')
+  }
+  function toggleVoice() {
+    if (voice.current) return silence()
+    setSound('on')
+    voice.current = openCoachVoice(() => {
+      voice.current = null
+      setSound('unavailable')
+    })
+  }
+  useEffect(() => {
+    const hidden = () => { if (document.hidden) silence() }
+    document.addEventListener('visibilitychange', hidden)
+    return () => {
+      document.removeEventListener('visibilitychange', hidden)
+      voice.current?.close()
+    }
+  }, [])
   function reset(next) {
+    silence()
     setFillPreview(false)
     setPreviewReady(false)
     setMode(next)
-    report({})
+    report(next === 'manual' && stats.reps ? { suggestedReps: stats.reps } : {})
     fail('')
     finish(next === 'manual')
   }
@@ -296,17 +300,22 @@ export function Tracker({ plan }) {
     const tracker = startMotion({
       exercise: item.id,
       target: !__CONNECTED_RELEASE__ && mode === 'inference' ? 1 : plan.reps,
+      shoulderHeightCue: plan.shoulderHeightCue,
       video: video.current,
       canvas: canvas.current,
       mode,
       onFrame: (s) => {
         if (active) {
+          if (mode === 'camera') {
+            if (s.done) voice.current?.finish()
+            else voice.current?.update(framePrompt(item, s), performance.now())
+          }
           report(s)
           if (s.done) finish(true)
         }
       },
       onError: (m) => {
-        if (active) fail(m)
+        if (active) { silence(); fail(m) }
       },
     })
     const stop = () => {
@@ -318,7 +327,7 @@ export function Tracker({ plan }) {
       stop()
       window.removeEventListener('pagehide', stop)
     }
-  }, [mode, review, error, plan.id, item.id])
+  }, [mode, review, error, plan.id, plan.reps, plan.shoulderHeightCue, item.id])
   const rehearsal = rehearsalMode(mode)
   const live = mode === 'camera' && !review && !error
   let trackerStatus = previewReady ? 'Preparing motion tracking' : 'Starting camera'
@@ -346,9 +355,10 @@ export function Tracker({ plan }) {
           {__CONNECTED_RELEASE__ && <Demonstration item={item}/>}
           {(!__CONNECTED_RELEASE__ || item.tracked) && <><CameraSetup item={item} />
           <p className="muted">
-            Rest your device on a steady surface. Video stays on this device. After your set, you
-            can review the count and choose whether to share it with your therapist.
+            Follow the range your therapist gave you. If a rep is missed, you can log it by hand.
+            Video stays on this device.
           </p>
+          {plan.shoulderHeightCue && <p>Your therapist enabled a cue if your hand passes shoulder height.</p>}
           <button className="primary" onClick={() => reset('camera')}>
             <Camera />
             Start camera
@@ -383,7 +393,7 @@ export function Tracker({ plan }) {
               {
                 plan: plan.id,
                 requestId,
-                reps: stats.reps || +f.reps,
+                reps: mode === 'manual' ? +f.reps : stats.reps,
                 tempo: stats.tempo,
                 range: stats.range,
                 source: rehearsal?.source || mode,
@@ -400,7 +410,7 @@ export function Tracker({ plan }) {
               <h3>{mode === 'manual' ? 'Your own count' : 'Camera estimate'}</h3>
               <p>{mode === 'manual'
                 ? 'Enter the repetitions you completed. Saving shares your count and feedback with your therapist.'
-                : 'Review your measured repetitions, average range and time per rep before sharing with your therapist.'}</p>
+                : 'The angle is an estimate from this camera view. Check the count before you share it with your therapist.'}</p>
             </div>
           )}
           {rehearsal && (
@@ -416,7 +426,7 @@ export function Tracker({ plan }) {
                 name="reps"
                 min="1"
                 max={plan.reps}
-                defaultValue={__CONNECTED_RELEASE__ ? undefined : plan.reps}
+                defaultValue={stats.suggestedReps ?? (__CONNECTED_RELEASE__ ? undefined : plan.reps)}
                 placeholder={__CONNECTED_RELEASE__ ? 'Enter your count' : undefined}
                 required
               />
@@ -454,6 +464,11 @@ export function Tracker({ plan }) {
               }
             />
             {live && (
+              <div className="practice-tools">
+              <button type="button" className="practice-audio" aria-pressed={sound === 'on'} onClick={toggleVoice}>
+                {sound === 'on' ? <Volume2 aria-hidden="true"/> : <VolumeX aria-hidden="true"/>}
+                {sound === 'on' ? 'Voice on' : 'Voice off'}
+              </button>
               <button
                 className="camera-fit"
                 onClick={() => setFillPreview(!fillPreview)}
@@ -462,14 +477,16 @@ export function Tracker({ plan }) {
                 {fillPreview ? <Minimize aria-hidden="true" /> : <Maximize aria-hidden="true" />}
                 {fillPreview ? 'Fit full frame' : 'Fill preview'}
               </button>
+              </div>
             )}
           </div>
           <div className={live ? 'camera-controls' : 'stack'}>
             {live ? (
-              <div className="camera-feedback">
+              <div className="camera-feedback" role="region" aria-label="Movement cue and repetitions" tabIndex={0}>
                 <div>
                   <small className="camera-state" role="status">{trackerStatus}</small>
-                  <b aria-live="polite">{stats.cue || (previewReady ? 'Move into view while tracking starts…' : 'Getting your camera ready…')}</b>
+                  <b aria-live="polite">{stats.cue ? framePrompt(item, stats) : (previewReady ? 'Move into view.' : 'Starting your camera…')}</b>
+                  {sound === 'unavailable' && <small role="status">Voice unavailable. Follow the on-screen cue.</small>}
                 </div>
                 <div className="camera-count" aria-label={`${stats.reps || 0} of ${plan.reps} repetitions`}>
                   <strong>{stats.reps || 0}<span> / {plan.reps}</span></strong>
@@ -486,11 +503,11 @@ export function Tracker({ plan }) {
               </>
             )}
             <div className={live ? 'camera-actions' : 'row wrap'}>
-              {__CONNECTED_RELEASE__ && live && (stats.angle == null || stats.stalled) && <button type="button" className="secondary" onClick={()=>reset('manual')}>Log by hand</button>}
+              {__CONNECTED_RELEASE__ && live && <button type="button" className="secondary" onClick={()=>reset('manual')}>Log by hand</button>}
               <button className="secondary" onClick={() => reset('')}>
                 {live && <Square aria-hidden="true" />} Stop
               </button>
-              <button className="primary" disabled={!stats.reps} onClick={() => finish(true)}>
+              <button className="primary" disabled={!stats.reps} onClick={() => { silence(); finish(true) }}>
                 Review result
               </button>
             </div>

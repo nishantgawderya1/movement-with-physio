@@ -20,9 +20,9 @@ export async function loadModel() {
 }
 
 // The handle is available while permission and model loading are pending.
-export function startMotion({ video, canvas, exercise, mode, target, onFrame, onError }) {
+export function startMotion({ video, canvas, exercise, mode, target, shoulderHeightCue, onFrame, onError }) {
   if (mode !== 'camera') throw new RangeError('Choose live camera tracking.')
-  const update = createCounter(exercise, target)
+  const update = createCounter(exercise, target, { shoulderHeightCue })
   canvas.width = WIDTH
   canvas.height = HEIGHT
   const ctx = canvas.getContext('2d')
@@ -71,7 +71,7 @@ export function startMotion({ video, canvas, exercise, mode, target, onFrame, on
     clearTimeout(stallTimer)
     stallTimer = setTimeout(() => {
       if (stopped) return
-      const { joints, ...metrics } = update(undefined, 0, 0, lastVideoTime * 1000 + CAMERA_STALL_MS)
+      const { joints, hand, ...metrics } = update(undefined, 0, 0, lastVideoTime * 1000 + CAMERA_STALL_MS)
       ctx.clearRect(0, 0, canvas.width, canvas.height)
       onFrame({ ...metrics, mode, stalled: true, cue: 'Camera feed paused. Check your camera or stop the set.' })
     }, CAMERA_STALL_MS)
@@ -97,7 +97,7 @@ export function startMotion({ video, canvas, exercise, mode, target, onFrame, on
       watchCamera()
       if (result.done || now - lastReport >= 100) {
         lastReport = now
-        const { joints, ...metrics } = result
+        const { joints, hand, ...metrics } = result
         onFrame({ ...metrics, mode })
       }
       if (result.done) stop()

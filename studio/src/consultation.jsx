@@ -92,11 +92,12 @@ function IntakeDetails({ intake }) {
   </dl>
 }
 
-export function PatientBrief({ patient }) {
+export function PatientBrief({ patient, renderVisitReview }) {
   const view = useVisitData('intakeview', 'patient', patient)
   return <section className="patient-brief">
-    <h3>Consultation intake</h3>
+    {!renderVisitReview && <h3>Consultation intake</h3>}
     {!view.result ? <LoadState view={view}/> : <>
+      {renderVisitReview && <>{renderVisitReview(view.result)}<h4>Latest intake on file</h4></>}
       <IntakeDetails intake={view.result.intake} />
       {view.result.visits.map(({visit, start, interview}) =>
         <details className="visit-record" key={visit}><summary>{fullDate(start)} IST · {interview.region} interview</summary>

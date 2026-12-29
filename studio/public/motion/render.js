@@ -216,7 +216,7 @@ export function drawInference(ctx, source, { joints, angle }) {
 
 // Both surfaces use object-fit: contain. Draw only joint feedback on the layer
 // above the native video so the patient sees the camera while the model loads.
-export function drawCamera(ctx, video, { joints, angle }) {
+export function drawCamera(ctx, video, { joints, angle, hand }) {
   const { videoWidth, videoHeight } = video
   const scale = Math.min(1, WIDTH / Math.max(videoWidth, videoHeight))
   const width = Math.max(1, Math.round(videoWidth * scale))
@@ -226,9 +226,13 @@ export function drawCamera(ctx, video, { joints, angle }) {
     ctx.canvas.height = height
   }
   ctx.clearRect(0, 0, width, height)
-  overlay(
-    ctx,
-    joints.map(({ x, y }) => [(video.dataset.mirrored === 'false' ? x : 1 - x) * width, y * height]),
-    angle,
-  )
+  const projectPoint = ({ x, y }) => [(video.dataset.mirrored === 'false' ? x : 1 - x) * width, y * height]
+  const limb = joints.map(projectPoint)
+  if (hand && limb.length === 3) {
+    const wrist = projectPoint(hand)
+    line(ctx, limb[2], wrist, 6, ink)
+    line(ctx, limb[2], wrist, 3, accent)
+    disk(ctx, wrist, 7, accent)
+  }
+  overlay(ctx, limb, angle)
 }

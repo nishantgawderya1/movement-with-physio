@@ -87,7 +87,7 @@ export function startMotion(options) {
       if (result.done || now - lastReport >= 100) {
         lastReport = now
         // The public callback gets metrics only, never image data or raw landmarks.
-        const { joints, ...metrics } = result
+        const { joints, hand, ...metrics } = result
         onFrame({ ...metrics, mode })
       }
       if (result.done) stop()

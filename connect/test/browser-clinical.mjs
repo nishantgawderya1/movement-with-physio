@@ -37,6 +37,22 @@ try {
     const c = await browser.newContext({ viewport: { width, height: 800 } })
     // A test marker selects the signed-in UI in this disposable context. No login or remote API is used.
     await c.addInitScript(() => sessionStorage.setItem('ticket', 'memory-only-ui-marker'))
+    if (actor.role === 'therapist') await c.addInitScript(() => {
+      class LocalRecognition {
+        static async available({langs, processLocally}) {
+          return langs[0] === 'en-IN' && processLocally ? 'available' : 'downloadable'
+        }
+        get processLocally() { return this.local === true }
+        set processLocally(value) { this.local = value }
+        start() { if (!this.processLocally) throw new Error('Local processing required') }
+        stop() {
+          this.onresult?.({results:[{isFinal:true, 0:{transcript:'Spoken observation for review'}}]})
+          this.onend?.()
+        }
+        abort() { this.onend?.() }
+      }
+      Object.defineProperty(window, 'SpeechRecognition', {value:LocalRecognition, configurable:true})
+    })
     await c.route('**/*', async (route) => {
       const u = new URL(route.request().url())
       if (u.origin !== origin) {
@@ -108,7 +124,26 @@ try {
   await button(t, 'Assessment and prescription').click()
   await t.getByText('Review intake and interview history').click()
   await t.getByText('Intake history for this test only', {exact:true}).waitFor()
-  await t.getByLabel('Clinician observations', { exact: true }).fill('Private observation for testing')
+  await button(t, 'Add history to patient report').click()
+  assert.match(await t.getByLabel('Patient report', {exact:true}).inputValue(), /Fictional intake/)
+  assert(await button(t, 'Included in patient report').isDisabled())
+  assert.equal(db.bookings[0].chart, undefined)
+  await t.getByText('Dictate a note', {exact:true}).click()
+  await t.getByLabel('Dictation language').selectOption('hi-IN')
+  await t.getByText(/On-device dictation is unavailable/).waitFor()
+  await t.getByLabel('Dictation language').selectOption('en-IN')
+  await t.getByLabel('Dictate into').selectOption('objective')
+  await button(t, 'Start on-device dictation').click()
+  await button(t, 'Stop dictation').click()
+  assert.equal(await t.getByLabel('Clinician observations', { exact: true }).inputValue(), '')
+  assert(await button(t, 'Save clinical draft').isDisabled())
+  await button(t, 'Discard transcript').click()
+  await button(t, 'Start on-device dictation').click()
+  await button(t, 'Stop dictation').click()
+  await t.getByLabel('Review transcript').fill('Private observation for testing')
+  await button(t, 'Add to draft').click()
+  assert.equal(await t.getByLabel('Clinician observations', {exact:true}).inputValue(), 'Private observation for testing')
+  assert.equal(db.bookings[0].chart, undefined)
   await t.getByLabel('Clinical assessment', { exact: true }).fill('Assessment recorded by clinician')
   await t
     .getByLabel('Prescription instructions for the patient')

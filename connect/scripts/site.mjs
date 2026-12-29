@@ -17,6 +17,7 @@ const types = {
   '.png': 'image/png',
   '.webp': 'image/webp',
   '.mp4': 'video/mp4',
+  '.mp3': 'audio/mpeg',
   '.html': 'text/html',
   '.task': 'application/octet-stream',
   '.wasm': 'application/wasm',

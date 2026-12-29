@@ -1,4 +1,24 @@
-# Motion tracking in Studio
+# Motion tracking in ReVive
+
+## Patient camera practice
+
+In the connected app a patient opens an assigned exercise, reads the camera positioning instructions, then starts the camera. The full-window practice view keeps the image uncropped by default. **Fill preview** changes the display crop and keeps the joint overlay aligned. **Voice off** turns on spoken English instructions. Fixed cues are synthesized during development with CMU Flite and played from one same-origin audio asset. They require neither a speech account nor a microphone. The player waits for sustained observations, suppresses repeat cues and stops when the camera session ends. If audio is unavailable, the written cue stays visible.
+
+The connected catalogue offers camera counts for 12 assignments. Elbow curl, neutral-grip elbow curl and active elbow bend and straighten use the same elbow-angle signal. Shoulder raise and stick-assisted sideways arm raise share the shoulder-angle signal. The remaining assignments are seated knee extension, standing hamstring curl, lying heel slide, straight-leg raise on the back, side-lying hip abduction, lying knee-to-chest and two-legged bridge. The latter six use extra visible landmarks to check the setup or bent/straight leg position. A camera count describes image-plane movement, including when two catalogue entries share a signal. Equipment use, load and treatment suitability require the clinician's judgement.
+
+In **Assign exercise**, a therapist may enable a shoulder-height cue on either sideways raise. A sustained, clearly visible wrist above the shoulder in a frontal view displays “Lower your hand to shoulder height.” When voice is enabled, the same cue is spoken. Existing assignments have this option off. The camera's internal recognition gates are separate from this clinician-selected cue. A patient can always switch to **Log by hand** and review an editable count.
+
+From the repository root, run the following checks using existing dependencies. The browser tests use loopback and fictional inputs. The first browser test uses moving pixel input for the original three exercises. The connected browser test uses a real audio decoder and checks four phone viewport sizes, including a short landscape layout at 200% text. The additional exercise profiles were tested with left/right synthetic joint trajectories, partial movements and loss of visibility. Physical testing at practice distance, including speech audibility, and clinician comparison with observed movement remain outstanding.
+
+```powershell
+node --test studio/test/motion.test.mjs studio/test/motion-expanded.test.mjs connect/test/care.test.mjs
+$env:MOTION_ANIMATED = '1'
+node studio/test/motion-browser.mjs
+node connect/build.mjs
+node connect/test/browser-motion-coach.mjs
+```
+
+The connected patient UI also passed a loopback check in an Android 15 x86_64 emulator running the installed Chromium WebView Shell 124.0.6367.219. A generated elbow curl and seated knee extension passed through the bundled pose model. Each produced one repetition, camera release, an explicit patient save and a camera result in the therapist's in-memory history. The optional test is `node connect/test/android-motion-webview.mjs <forwarded-cdp-port> <reversed-site-port>`. It expects a disposable WebView Shell already open on `about:blank` and rejects off-origin browser requests. The emulator used host graphics and was shut down without saving. This check exercised the web app inside Android WebView. The physical phone camera and release APK wrapper require a separate device test.
 
 ## Rehearsal
 
@@ -22,7 +42,7 @@ The camera path runs Google's pretrained [MediaPipe Pose Landmarker Lite](https:
 
 These are software recognition thresholds for the demo. They have no clinical target status. The displayed knee and elbow numbers are included angles, so a straight limb approaches 180°.
 
-- Each point must be inside the frame with at least 0.65 model visibility. Collapsed segments are discarded. A time-based filter smooths the angle.
+- Each point must be inside the frame with at least 0.65 model visibility and, when supplied, 0.5 model presence. Collapsed segments are discarded. A time-based filter smooths the angle.
 - On supported browsers, the camera advances inference on presented video frames and measures elapsed time from their media timestamps. Older browsers sample the video timeline in the animation loop. A 1.2-second interruption clears the last camera image and angle, keeps completed reps, and displays a pause cue. Fresh frames resume tracking from the start of a movement. Loss of the selected limb prompts the user to bring that side back into view. [Browser video frame callbacks](https://developer.mozilla.org/en-US/docs/Web/API/HTMLVideoElement/requestVideoFrameCallback)
 - A repetition requires a stable start, an excursion to the opposite gate and a return to the start. Each gate requires at least 100 ms of observations. Gaps over 450 ms discard the unfinished repetition. Completed repetitions remain counted.
 - The first moving side locks for the set. A switch of limbs cannot complete an unfinished repetition. After a completed repetition, start another set to switch sides.
