@@ -1,5 +1,5 @@
 import shortlist from './catalogue.json' with { type: 'json' }
-import { exercises as tracked } from '../studio/public/motion/counter.js'
+import { cameraExercises as tracked } from '../studio/public/motion/counter.js'
 
 const camera = new Map(tracked.map(item => [item.id, item]))
 const legacyAreas = { curl: 'Upper arm or elbow', raise: 'Shoulder' }

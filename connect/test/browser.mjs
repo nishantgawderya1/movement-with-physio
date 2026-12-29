@@ -112,6 +112,12 @@ const password = (role) => 'private-test-' + invitation(secret, role).slice(0, 9
 async function bookVisit(patient, therapist) {
   // A hosted rerun can contain unfinished visits from prior attempts.
   const reason = 'Video check ' + randomBytes(8).toString('hex')
+  const patientViewport = patient.viewportSize()
+  const therapistViewport = therapist.viewportSize()
+  if (!hosted) {
+    await patient.setViewportSize({ width: 1440, height: 900 })
+    await therapist.setViewportSize({ width: 1440, height: 900 })
+  }
   await click(patient, 'Book appointment')
   const form = patient.getByRole('dialog', { name: 'Book an appointment' })
   await form.getByRole('button', { name: 'Video', exact: true }).click()
@@ -126,18 +132,34 @@ async function bookVisit(patient, therapist) {
   assert.ok(await slots.count(), 'Expected an available future slot for the test visit')
   await slots.first().click()
   await click(form, 'Request appointment')
-  await navigate(therapist, 'Appointments')
+  if (hosted) await navigate(therapist, 'Appointments')
+  else {
+    await therapist.getByRole('button', {name: 'Review request', exact: true}).waitFor()
+    await snapshot(therapist, 'requested-visit-desktop')
+    await therapist.setViewportSize(therapistViewport)
+    await snapshot(therapist, 'requested-visit-mobile')
+    await therapist.setViewportSize({width:1440, height:900})
+    await click(therapist, 'Review request')
+    await therapist.getByRole('button', {name: 'Requested', pressed: true, exact:true}).waitFor()
+  }
   const visits = [patient, therapist].map((page) =>
     page.locator('article.visit').filter({ hasText: reason }),
   )
-  for (const visit of visits) {
-    await visit.getByText(/^requested$/i).waitFor()
+  for (const [index, visit] of visits.entries()) {
+    const status = index === 1 && !hosted ? therapist.locator('.desk-visit-summary[aria-expanded=true]') : visit
+    await status.getByText(/^requested$/i).waitFor()
     assert.equal(await visit.getByRole('button', { name: 'Join call' }).count(), 0)
   }
   await click(visits[1], 'Confirm')
   const confirmation = therapist.getByRole('dialog', { name: 'Confirm appointment' })
   await confirmation.getByText(reason, { exact: false }).waitFor()
   await click(confirmation, 'Confirm appointment')
+  if (!hosted) {
+    await therapist.getByText('No visits awaiting confirmation.', {exact:true}).waitFor()
+    await navigate(therapist, 'Appointments')
+    await patient.setViewportSize(patientViewport)
+    await therapist.setViewportSize(therapistViewport)
+  }
   for (const visit of visits) {
     await visit.getByText(/^confirmed$/i).waitFor()
     await btn(visit, 'Join call').waitFor()
@@ -177,14 +199,14 @@ async function checkPhoneCallControls(page, role) {
 async function desktopSnapshot(page, name) {
   if (!process.env.CONNECT_QA_SHOTS) return
   const phoneSize = page.viewportSize()
-  await page.setViewportSize({ width: 1440, height: 920 })
+  await page.setViewportSize({ width: 1440, height: 900 })
   await page.evaluate(() => document.fonts.ready)
   await snapshot(page, name + '-desktop')
   await page.setViewportSize(phoneSize)
 }
 const errors = []
 async function verifyAdditionalPatient(patient, therapist, originalPlanNote) {
-  const name = 'Rowan ' + randomBytes(3).toString('hex')
+  const name = hosted ? 'Rowan ' + randomBytes(3).toString('hex') : 'Rowan'
   const username = 'patient_' + randomBytes(6).toString('hex')
   const passphrase = randomBytes(18).toString('base64url')
   await navigate(therapist, 'Patients')
@@ -216,8 +238,15 @@ async function verifyAdditionalPatient(patient, therapist, originalPlanNote) {
     await second.locator('[name=username]').fill(username)
     await second.locator('[name=password]').fill(passphrase)
     await click(second, 'Activate invitation')
-    await second.getByRole('heading', { name: 'Hello, Rowan', exact: true }).waitFor()
+    await second.getByRole('heading', { name: 'Your care today', exact: true }).waitFor()
     await click(second.getByRole('dialog', { name: 'Your consultation intake' }), 'Close')
+    await navigate(therapist, 'Home')
+    const quickSearch = therapist.getByRole('searchbox', {name: 'Find a patient'})
+    await quickSearch.fill('No matching fixture')
+    await therapist.getByText('No patients match this name.').waitFor()
+    await quickSearch.fill(name)
+    await therapist.getByRole('button', {name:new RegExp(name)}).click()
+    await therapist.getByRole('heading', { name, exact: true }).waitFor()
     const search = therapist.getByRole('searchbox', {name:'Search patients'})
     await search.fill(name)
     assert.equal(await btn(therapist, 'Priya').count(), 0)
@@ -296,6 +325,27 @@ async function verifyAdditionalPatient(patient, therapist, originalPlanNote) {
       await click(second,'View my plan')
       await second.getByRole('heading',{name:'Seated knee extension'}).waitFor()
       console.log('PASS clinician quick-reply draft, video references and assigned exercise card in the patient chat')
+
+      // Two assignments, one saved session and an open request should all be
+      // visible together. Exercise and visit priority must survive a resize.
+      await navigate(second,'Home')
+      await click(second,'Book appointment')
+      const booking = second.getByRole('dialog', {name:'Book an appointment'})
+      await booking.getByLabel('Purpose of visit').selectOption('Follow-up')
+      await booking.getByLabel('Reason for visit').fill('Review home practice')
+      await booking.locator('.times button:enabled').first().click()
+      await click(booking, 'Request appointment')
+      await second.getByRole('heading', {name:'Appointments',exact:true}).waitFor()
+      await navigate(second,'Home')
+      await second.getByRole('button',{name:'Start exercise: Seated knee extension'}).waitFor()
+      await second.getByText('Next visit',{exact:true}).waitFor()
+      await navigate(therapist,'Home')
+      await therapist.getByRole('button',{name:'Review request',exact:true}).waitFor()
+      for (const [page, role] of [[second,'patient'], [therapist,'therapist']]) {
+        await snapshot(page, role + '-dashboard-mobile')
+        await desktopSnapshot(page, role + '-dashboard')
+      }
+      console.log('PASS both populated dashboards, next exercise, visit queue and next visit')
     }
     await navigate(second, 'Sign out')
     console.log('PASS therapist invitation, independent patient plans and private conversations')
@@ -322,7 +372,7 @@ async function verifyNearbyTherapist(patient, lead) {
     const activation = colleague.waitForResponse(r => r.url().endsWith('/api/activate'))
     await click(colleague, 'Activate invitation')
     assert.equal((await activation).status(), 200)
-    await colleague.getByRole('heading', {name:'Hello, Local clinician', exact:true}).waitFor()
+    await colleague.getByRole('heading', {name:'Practice desk', exact:true}).waitFor()
     await click(colleague.getByRole('dialog',{name:'My profile'}),'Save changes')
     await navigate(patient, 'Messages')
     await click(patient, 'Edit city and area')
@@ -430,6 +480,7 @@ async function run() {
     )
     if (role === 'patient') {
       await page.goto(origin)
+      await page.getByRole('link', { name: 'Sign in', exact: true }).click()
       await btn(page, 'Sign in').waitFor()
       await snapshot(page, 'sign-in')
       await desktopSnapshot(page, 'sign-in')
@@ -448,7 +499,7 @@ async function run() {
     await page.locator('[name=password]').fill(password(role))
     await click(page, process.env.CONNECT_QA_RETURNING ? 'Sign in' : 'Activate invitation')
     await page
-      .getByText(role === 'patient' ? 'Hello, Priya' : 'Hello, Mira', { exact: true })
+      .getByText(role === 'patient' ? 'Your care today' : 'Practice desk', { exact: true })
       .waitFor()
     if (role === 'patient') {
       if (process.env.CONNECT_QA_RETURNING) {
@@ -486,7 +537,7 @@ async function run() {
     await desktopSnapshot(page, roles[i])
   }
   if (!process.env.CONNECT_QA_RETURNING) {
-    await t.getByRole('button', {name:/Visit requests/}).click()
+    await click(t, 'Requested')
     await t.getByText('No visits awaiting confirmation.').waitFor()
     await click(t, 'Open')
     await p.setViewportSize({width:320, height:655})
@@ -508,7 +559,7 @@ async function run() {
   await btn(p, 'Try again').waitFor()
   await p.unroute('**/api/state')
   await click(p, 'Try again')
-  await p.getByRole('heading', { name: 'Hello, Priya' }).waitFor()
+  await p.getByRole('heading', { name: 'Your care today' }).waitFor()
   for (const [role, page] of [['patient', p], ['therapist', t]]) {
     const nav = page.getByRole('navigation', {name:'Workspace navigation'})
     assert.equal(await nav.getByRole('button').last().textContent(), 'Profile')
@@ -583,22 +634,28 @@ async function run() {
   await checkPhoneCallControls(p, 'patient')
   await checkPhoneCallControls(t, 'therapist')
   console.log('PASS phone call controls fit and accept taps in portrait and landscape with enlarged text')
-  await t.setViewportSize({width:1365, height:768})
-  const video = await t.locator('.visit-screen').boundingBox()
-  const panel = await interview.boundingBox()
-  assert.ok(panel.width/video.width >= .26 && panel.width/video.width <= .31)
-  assert.ok(Math.abs(panel.x + panel.width - video.x - video.width) < 2)
-  await snapshot(t, 'therapist-interview')
-  await t.setViewportSize({width:393, height:852})
-  await t.waitForFunction(() => {
-    const stage = document.querySelector('.visit-screen').getBoundingClientRect()
-    const sheet = document.querySelector('.interview-panel').getBoundingClientRect()
-    return sheet.width >= stage.width - 2 && sheet.height / stage.height >= .26 && sheet.height / stage.height <= .31
-  })
-  const mobileStage = await t.locator('.visit-screen').boundingBox()
-  const sheet = await interview.boundingBox()
-  assert.ok(sheet.height/mobileStage.height >= .26 && sheet.height/mobileStage.height <= .31)
-  await snapshot(t, 'therapist-interview-mobile')
+  await t.bringToFront()
+  for (const [width, height, shot] of [[1365, 768, 'therapist-interview'], [393, 852, 'therapist-interview-mobile']]) {
+    await t.setViewportSize({ width, height })
+    // Mobile emulation can deliver the layout and visual viewport resizes in separate
+    // frames. Read both elements together once the intended viewport is in effect.
+    await t.waitForFunction(async ({ width, height }) => {
+      function fits() {
+        if (innerWidth !== width || innerHeight !== height) return false
+        const stage = document.querySelector('.visit-screen').getBoundingClientRect()
+        const sheet = document.querySelector('.interview-panel').getBoundingClientRect()
+        const portrait = height > width
+        const fraction = portrait ? sheet.height / stage.height : sheet.width / stage.width
+        return fraction >= .26 && fraction <= .31 && Math.abs(sheet.right - stage.right) < 2 &&
+          (portrait ? Math.abs(sheet.bottom - stage.bottom) < 2 && Math.abs(sheet.width - stage.width) < 2
+            : Math.abs(sheet.height - stage.height) < 2)
+      }
+      if (!fits()) return false
+      await new Promise(requestAnimationFrame)
+      return fits()
+    }, { width, height }, { polling: 80 })
+    await snapshot(t, shot)
+  }
   await click(t, 'Hide questions')
   await click(t, 'Consultation questions')
   await interview.getByLabel('Question', {exact:true}).selectOption('2')
@@ -649,7 +706,7 @@ async function run() {
   assert.equal(await t.getByLabel('Daily repetitions').inputValue(), '')
   await movement.selectOption('raise')
   await t.getByLabel('Daily repetitions').fill('1')
-  const note = 'QA ' + Date.now()
+  const note = hosted ? 'QA ' + Date.now() : 'Use the setup we reviewed together.'
   await t.locator('textarea[name=instructions]').fill(note)
   if (hosted) await click(t, 'Send to patient')
   else await retryCommittedWrite(t, 'assign', 'Send to patient')
@@ -660,9 +717,21 @@ async function run() {
   await click(p,'To do')
   await p.getByText(note,{exact:true}).waitFor()
   await navigate(p,'Home')
+  assert.equal(await p.locator('main img[src*="therapy"]').count(), 0)
+  await p.locator('.daily-lead').getByText(note, {exact:true}).waitFor()
+  assert.equal(await p.locator('main .plan').filter({hasText:note}).count(), 0)
   await snapshot(p, 'patient-practice')
+  await desktopSnapshot(p, 'patient-practice')
   await snapshot(t, 'patient-file')
-  await click(p, 'Start shoulder raise')
+  if (!hosted) {
+    const original = p.viewportSize()
+    await p.setViewportSize({ width: 1440, height: 900 })
+    await click(p, 'Start exercise: Shoulder raise')
+    await btn(p.getByRole('dialog'), 'Log by hand').waitFor()
+    await click(p.getByRole('dialog'), 'Close')
+    await p.setViewportSize(original)
+  }
+  await click(p, 'Start exercise: Shoulder raise')
   const practice = p.getByRole('dialog')
   await btn(practice, 'Start camera').waitFor()
   assert.equal(await practice.getByRole('button', { name: /sample|replay|simulat/i }).count(), 0)
@@ -674,12 +743,19 @@ async function run() {
   await t.getByText('Saved ' + note, { exact: true }).waitFor()
   console.log('PASS therapist assignment, patient completion and therapist history')
   if (!hosted) {
+    await navigate(p, 'Home')
+    await p.getByRole('heading', {name:'Daily plan complete', exact:true}).waitFor()
+    await click(p, 'See progress')
+    await p.getByText('Saved ' + note, {exact:true}).waitFor()
+    await navigate(p, 'Exercises')
     await verifyCameraHandoff(p, t, note)
     await verifyOtherVisits(p, t)
   }
   await navigate(p, 'Messages')
   await navigate(t, 'Messages')
+  await p.waitForFunction(() => document.activeElement?.textContent === 'Conversations')
   await click(p, 'Mira')
+  await p.waitForFunction(() => document.activeElement?.textContent === 'Mira')
   await p.getByPlaceholder('Write a message').fill('Message ' + note)
   if (hosted) await click(p, 'Send')
   else await retryCommittedWrite(p, 'message', 'Send')
@@ -718,11 +794,18 @@ async function run() {
   await p.locator('[name=username]').fill(identifier('patient'))
   await p.locator('[name=password]').fill(password('patient'))
   await click(p, 'Sign in')
-  await p.getByText('Hello, Priya', { exact: true }).waitFor()
+  await p.getByRole('heading', { name: 'Your care today', exact: true }).waitFor()
   await p.getByText(note, { exact: true }).waitFor()
   if (!hosted) {
-    await navigate(t,'Patients')
-    await click(t,'Priya')
+    const original = t.viewportSize()
+    await t.setViewportSize({ width: 1440, height: 900 })
+    await navigate(t, 'Home')
+    const search = t.getByRole('searchbox', {name:'Find a patient'})
+    await search.fill('Unlisted person')
+    await t.getByText('No patients match this name.', {exact:true}).waitFor()
+    await search.fill('Priya')
+    await t.locator('main').getByRole('button', {name:/Priya/}).first().click()
+    await t.setViewportSize(original)
     const record = t.getByRole('region',{name:'Patient analytics'})
     await record.getByText('28 days').click()
     await record.getByRole('combobox').selectOption('raise')
@@ -730,6 +813,10 @@ async function run() {
     await record.scrollIntoViewIfNeeded()
     await snapshot(t,'recovery-mobile')
     await desktopSnapshot(t,'recovery')
+    await navigate(t, 'Home')
+    await t.getByRole('heading', {name: 'Recent visit notes'}).waitFor()
+    await snapshot(t, 'practice-desk')
+    await desktopSnapshot(t, 'practice-desk')
     await verifyPlanAndProfile(p, t, note)
     await checkGoogle(p,'patient')
     await checkGoogle(t,'therapist')
@@ -751,7 +838,7 @@ try {
     if (alert) console.log('Alert', alert.slice(0, 115))
     console.log(
       'Screen',
-      await page.locator('h1, dialog h2, dialog [role=status]').allTextContents(),
+      await page.locator('h1, dialog h2, dialog [role=status]').allTextContents().catch(() => []),
     )
   }
   throw err

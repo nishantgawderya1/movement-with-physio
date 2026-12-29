@@ -158,7 +158,8 @@ public final class ConnectManager extends SimpleViewManager<ConnectManager.Porta
         private boolean requiredForStartup(WebResourceRequest request) {
             // A successful HTML response alone can still produce a blank page if the app script fails.
             String path = request.getUrl().getPath();
-            return request.isForMainFrame() || "/app.js".equals(path) || "/app.css".equals(path);
+            return request.isForMainFrame() || "/site-entry.js".equals(path)
+                    || "/app.js".equals(path) || "/app.css".equals(path);
         }
 
         @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {

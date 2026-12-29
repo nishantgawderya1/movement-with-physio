@@ -35,7 +35,7 @@ function appendMessages(state, incoming) {
 function unreadFor(data, id) {
   return data.messages.filter(m => m.author !== data.user.id && (!id || m.author === id) && m.id > (data.readThrough?.[m.author] || 0)).length
 }
-function ConversationList({ openThread, selected, discover }) {
+function ConversationList({ openThread, selected, discover, headingRef }) {
   const { data, save, open } = useStudio()
   const contacts = data.chatContacts || data.contacts
   const [error, setError] = useState('')
@@ -61,7 +61,7 @@ function ConversationList({ openThread, selected, discover }) {
     } catch (e) { setError(e.message) }
   }
   return <section className="inbox-list">
-    <h2>Conversations</h2>
+    <h2 ref={selected ? undefined : headingRef} tabIndex={-1}>Conversations</h2>
     {contacts.length > 1 && <input className="care-search" type="search" aria-label="Search conversations" placeholder="Search conversations" value={query} onChange={e => setQuery(e.target.value)} />}
     {contacts.length > 0 && !matching.length && <p role="status">No conversations match your search.</p>}
     {matching.sort((a,b) => (latest.get(b.id)?.id || 0) - (latest.get(a.id)?.id || 0)).map(person => {
@@ -119,6 +119,17 @@ function App() {
     [peerId, setPeer] = useState(null)
   const [chatId, openThread] = useState(null)
   const [messageDraft, setMessageDraft] = useState(null)
+  const heading = useRef(null)
+  const messageHeading = useRef(null)
+  const viewKey = page === 'Messages' && chatId ? page + '/' + chatId : page
+  const previousView = useRef(viewKey)
+  useEffect(() => {
+    if (previousView.current !== viewKey && !messageDraft?.directory) {
+      const target = page === 'Messages' ? messageHeading.current || heading.current : heading.current
+      target?.focus({ preventScroll: true })
+    }
+    previousView.current = viewKey
+  }, [viewKey, page, messageDraft?.directory])
   const version = useRef(0),
     timer = useRef()
   function selectPeer(id) {
@@ -300,6 +311,9 @@ function App() {
   const { user, contacts } = data
   const patient = user.role === 'patient',
     other = patient ? 'therapist' : 'patient'
+  const homeTitle = __CONNECTED_RELEASE__
+    ? (patient ? 'Your care today' : 'Practice desk')
+    : 'Hello, ' + (patient ? user.name.split(' ')[0] : user.name)
   const peer = contacts.find((c) => c.id === peerId) || contacts[0]
   const tabs = {
     Home: House,
@@ -310,6 +324,9 @@ function App() {
     Messages: MessageCircle,
   }
   const mobileTabs = ['Home', patient ? 'Exercises' : 'Patients', 'Appointments', 'Messages', 'Profile']
+  const desktopTabs = __CONNECTED_RELEASE__
+    ? ['Home', patient ? 'Exercises' : 'Patients', 'Appointments', ...(patient ? ['Progress'] : []), 'Messages']
+    : Object.keys(tabs)
   const screens = {
     Home: patient ? <PatientHome /> : <TherapistHome />,
     Appointments: <Appointments />,
@@ -317,11 +334,11 @@ function App() {
     Profile: <ProfilePage logout={logout} />,
     Messages: __CONNECTED_RELEASE__ ? (
       <div className={'message-workspace' + (chatId ? ' has-thread' : '')}>
-        <ConversationList selected={chatId} discover={messageDraft?.directory} openThread={id => {
+        <ConversationList selected={chatId} discover={messageDraft?.directory} headingRef={messageHeading} openThread={id => {
           setMessageDraft(null)
           openThread(id)
         }}/>
-        {chatId ? <Messages key={chatId} chatPeer={(data.chatContacts || contacts).find(c => c.id === chatId)}
+        {chatId ? <Messages key={chatId} headingRef={messageHeading} chatPeer={(data.chatContacts || contacts).find(c => c.id === chatId)}
           back={() => { setMessageDraft(null); openThread(null) }}
           initialText={messageDraft?.peerId === chatId ? messageDraft.text : ''} /> :
           <div className="conversation-placeholder"><MessageCircle aria-hidden="true"/><h2>Select a conversation</h2></div>}
@@ -378,38 +395,43 @@ function App() {
   )
   return (
     <Studio.Provider value={{ patient, peer, setPeer: selectPeer, open, close, go, save, data }}>
-      <div className={page === 'Messages' ? 'shell chat-shell' : 'shell'}>
-        <header className="mobile bar"><Brand /></header>
+      <div className={['shell', page === 'Messages' && 'chat-shell', __CONNECTED_RELEASE__ && 'connected-shell'].filter(Boolean).join(' ')}>
+        <header className="mobile bar workspace-mast">
+          <Brand />
+          {__CONNECTED_RELEASE__ && <>
+            <span className="workspace-role">{otherPortal}</span>
+            <span className="workspace-account" title={user.name}>{user.name}</span>
+          </>}
+        </header>
         <aside>
-          <div className="bar"><Brand /></div>
+          {!__CONNECTED_RELEASE__ && <><div className="bar"><Brand /></div>
           <button className="profile row" aria-label="Profile" aria-current={page === 'Profile' ? 'page' : undefined} onClick={() => go('Profile')}>
             <Avatar name={user.name} />
             <span>
               {user.name}
               <small>{patient ? 'Patient' : 'Physiotherapist'}</small>
             </span>
-          </button>
+          </button></>}
           <nav aria-label="Main">
-            {Object.keys(tabs).map(id => navButton(id))}
+            {desktopTabs.map(id => navButton(id))}
           </nav>
           <div className="aside-foot">
+            {__CONNECTED_RELEASE__ && navButton('Profile')}
             <button onClick={logout}>
               <LogOut />
               Sign out
             </button>
-            <div>
+            {!__CONNECTED_RELEASE__ && <div>
               {otherPortal}
-              {!__CONNECTED_RELEASE__ && <small>Local demo · Fictional data</small>}
-            </div>
+              <small>Local demo · Fictional data</small>
+            </div>}
           </div>
         </aside>
-        <main className="workspace">
+        <main className={'workspace' + (__CONNECTED_RELEASE__ && page === 'Home' ? ' dashboard-home' : '')}>
           <header className="bar wrap page-title">
             <div>
-              <h1>
-                {page === 'Home'
-                  ? 'Hello, ' + (patient ? user.name.split(' ')[0] : user.name)
-                  : page}
+              <h1 ref={heading} tabIndex={-1}>
+                {page === 'Home' ? homeTitle : page}
               </h1>
               {(page !== 'Profile' && (!__CONNECTED_RELEASE__ || page === 'Home' || page === 'Appointments')) && <p>
                 <CalendarClock aria-hidden="true" /> {longDate(Date.now())} · IST
@@ -444,10 +466,10 @@ function App() {
           ) : (
             screens[page]
           )}
-          <footer>
+          {!__CONNECTED_RELEASE__ && <footer>
             {otherPortal}
-            {!__CONNECTED_RELEASE__ && <small>Local demo · Fictional data</small>}
-          </footer>
+            <small>Local demo · Fictional data</small>
+          </footer>}
         </main>
         <nav className="bottom-tabs" aria-label="Workspace navigation">
           {mobileTabs.map(id => navButton(id, true))}

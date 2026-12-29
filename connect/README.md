@@ -6,11 +6,13 @@
 
 ### Clinical records and prescriptions
 
-In the connected app, a patient can search the nearby therapist directory by area or name, choose a visit purpose and request a slot. The assigned clinician opens **Appointments → Assessment and prescription** on a confirmed or completed visit. Clinical observations and assessment are entered manually. After saving a draft, the clinician reviews and approves the patient instructions, exercise targets and follow-up.
+In the connected app, a patient can search the nearby therapist directory by area or name, choose a visit purpose and request a slot. The assigned clinician opens **Appointments → Assessment and prescription** on a confirmed or completed visit. **Review intake and interview history** previews dated patient-reported details and identifies blank history or goals to clarify. The clinician can add the excerpt to the private patient report, edit it and save the draft. The clinician reviews and approves the patient instructions, exercise targets and follow-up.
 
 The patient can open **View approved prescription → Open printable prescription** from that visit. Private notes stay in the treating clinician’s view. The printable page requires the participant’s existing signed-in session and displays the issued snapshot. Use the browser print dialog or a compatible Android release with native printing. Patients can book a linked follow-up, practise assigned exercises, log repetitions manually or review the camera estimate, and discuss results in Messages.
 
-Notes and approvals use the existing transactional care database. Existing visits require no migration. Production Google entry uses the configured OAuth clients; clinician and patient enrollment use the existing account and invitation flows. Dictation is unavailable. Test the care logic without creating persistent records with `node --test connect/test/clinical-notes.test.mjs`; after building Connect, `node connect/test/browser-clinical.mjs` exercises the actual interface against an in-memory case.
+Notes and approvals use the existing transactional care database. Existing visits require no migration. Production Google entry uses the configured OAuth clients. Clinician and patient enrollment use the existing account and invitation flows.
+
+**Dictate a note** is available when the browser confirms it can recognise the selected language on device. The clinician starts and stops capture, edits the transcript and selects **Add to draft**. Audio stays on the device. Devices without verified support use the same typed note fields. ReVive does not install language packs. Test the care and review logic with `node --test connect/test/clinical-notes.test.mjs connect/test/visit-assist.test.mjs`. After building Connect, `node connect/test/browser-clinical.mjs` exercises the interface with an in-memory case and a test-only recogniser.
 
 ### Development server
 

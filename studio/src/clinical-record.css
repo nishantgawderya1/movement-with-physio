@@ -20,6 +20,45 @@
 .chart-editor h3 {
   margin: 8px 0;
 }
+.chart-tool {
+  border-block-end: 1px solid var(--line);
+}
+.chart-tool > summary {
+  min-block-size: 48px;
+  padding-block: 12px;
+  cursor: pointer;
+  font-weight: 700;
+}
+.chart-tool-body {
+  display: grid;
+  gap: 12px;
+  padding: 4px 0 14px;
+  min-width: 0;
+}
+.chart-tool-body :is(p, h3, h4, ul) {
+  margin: 0;
+}
+.chart-tool-body ul {
+  padding-inline-start: 1.25em;
+}
+.chart-tool-body > button {
+  justify-self: start;
+}
+.chart-tool-body label, .chart-input {
+  display: grid;
+  gap: 4px;
+}
+.chart-tool-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.report-excerpt {
+  border-inline-start: 3px solid var(--line);
+  padding-inline-start: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .chart-exercise {
   display: grid;
   gap: 6px;

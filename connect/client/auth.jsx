@@ -71,26 +71,14 @@ export function Auth({ authenticate, notice, invitationCode }) {
 
   return (
     <main className="connect-auth">
-      <div className="connect-cover" inert={busy}>
-        <div className="cover-body">
-          <Brand />
-          <p>Physiotherapy at home</p>
-        </div>
-        <div className="cover-image">
-          <img
-            src="/therapy.webp"
-            alt="A woman practising a shoulder movement at home with a tablet nearby"
-            fetchPriority="high"
-          />
-        </div>
-      </div>
       <div className="auth-side" inert={busy}>
         <div className="auth-form">
+          <Brand />
           <h1>{activating ? 'Set up your account' : 'Welcome back'}</h1>
           <p>
             {activating
               ? 'Your invitation connects you to your care workspace.'
-              : 'Sign in for video visits, exercise plans and live camera tracking.'}
+              : 'Sign in to your ReVive workspace.'}
           </p>
           {activating && <p>Patients get a code from their therapist. New therapists get a colleague invitation from the lead therapist.</p>}
           {info && <p role="alert">{info}</p>}

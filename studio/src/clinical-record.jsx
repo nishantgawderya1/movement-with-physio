@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, deviceApp, Modal, useStudio } from './common'
 import { PatientBrief } from './consultation'
+import { NoteDictation } from './note-dictation'
+import { appendDraftText, reviewVisit } from './visit-review.mjs'
 import { movements } from '../../connect/catalogue.mjs'
 import './clinical-record.css'
 
@@ -109,6 +111,29 @@ export function PrintVisit({ id }) {
   )
 }
 export function ClinicalRecord({ item }) {
+  return <VisitRecord key={item.id} item={item} />
+}
+
+function ReportReview({ item, history, report, change, disabled }) {
+  const { summary, prompts, notice } = reviewVisit(item, history)
+  const next = appendDraftText(report, summary)
+  const included = Boolean(summary && report.includes(summary))
+  return <section className="report-review chart-tool-body" aria-label="Visit documentation review">
+    <h3>History for this visit</h3>
+    {notice && <p>{notice}</p>}
+    {summary && <>
+      <p className="report-excerpt">{summary}</p>
+      <button type="button" className="secondary" disabled={disabled || !next || included}
+        onClick={() => change('subjective', next)}>
+        {included ? 'Included in patient report' : 'Add history to patient report'}
+      </button>
+      {!next && !included && <p>The patient report has limited space. Select the relevant details and enter them below.</p>}
+    </>}
+    {prompts.length > 0 && <div><h4>Points to clarify</h4><ul>{prompts.map(p => <li key={p}>{p}</li>)}</ul></div>}
+  </section>
+}
+
+function VisitRecord({ item }) {
   const { patient, close, save } = useStudio()
   const [view, show] = useState(null),
     [draft, edit] = useState(null),
@@ -118,6 +143,7 @@ export function ClinicalRecord({ item }) {
     [error, fail] = useState('')
   const [retry, refresh] = useState(0)
   const [showIntake, setShowIntake] = useState(false)
+  const [dictationPending, setDictationPending] = useState(false)
   const lock = useRef(false)
   useEffect(() => {
     let active = true
@@ -148,7 +174,7 @@ export function ClinicalRecord({ item }) {
       draft.exercises.map((r, n) => (n === i ? { ...r, [k]: value } : r)),
     )
   async function submit(approve) {
-    if (lock.current) return
+    if (lock.current || dictationPending) return
     lock.current = true
     wait(true)
     fail('')
@@ -225,12 +251,14 @@ export function ClinicalRecord({ item }) {
             <p>
               {item.partner} · {stamp(item.start)}
             </p>
-            <details onToggle={e => setShowIntake(e.currentTarget.open)}>
+            <details className="chart-tool" onToggle={e => setShowIntake(e.currentTarget.open)}>
               <summary>Review intake and interview history</summary>
-              {showIntake && <PatientBrief patient={item.patient} />}
+              {showIntake && <PatientBrief patient={item.patient} renderVisitReview={history =>
+                <ReportReview item={item} history={history} report={draft.subjective} change={change} disabled={busy}/>
+              }/>}
             </details>
             <h3>Private assessment</h3>
-            <p>Enter your findings manually. Dictation is unavailable.</p>
+            <NoteDictation fields={fields} draft={draft} change={change} onPending={setDictationPending} disabled={busy}/>
             <form
               className="stack"
               onSubmit={(e) => {
@@ -323,7 +351,8 @@ export function ClinicalRecord({ item }) {
                   Add exercise
                 </button>
               </fieldset>
-              <button className="secondary" disabled={busy || !dirty}>
+              {dictationPending && <p role="status">Finish dictation and add or discard the transcript before saving.</p>}
+              <button className="secondary" disabled={busy || !dirty || dictationPending}>
                 Save clinical draft
               </button>
             </form>
@@ -335,14 +364,14 @@ export function ClinicalRecord({ item }) {
               <input
                 type="checkbox"
                 checked={reviewed}
-                disabled={busy || dirty || !view.draft}
+                disabled={busy || dirty || dictationPending || !view.draft}
                 onChange={(e) => review(e.target.checked)}
               />
               I have reviewed the saved assessment, exercise targets and follow-up.
             </label>
             <button
               className="primary"
-              disabled={busy || !reviewed || dirty}
+              disabled={busy || !reviewed || dirty || dictationPending}
               onClick={() => submit(true)}
             >
               Approve and release prescription

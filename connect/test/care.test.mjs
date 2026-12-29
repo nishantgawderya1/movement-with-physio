@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { handleCare, leaveRooms } from '../server/care.mjs'
 import shortlist from '../catalogue.json' with { type: 'json' }
+import { movementById } from '../catalogue.mjs'
 
 const patientKey = '1'.repeat(64)
 const therapistKey = '2'.repeat(64)
@@ -98,13 +99,28 @@ test('each body area has six assignable movements visible only to the linked pat
       t('assign', {patient:1, exercise:movement.id, reps:2, shareInChat:true})
       const assignment = db.plans.at(-1)
       assert.ok(db.messages.at(-1).body.startsWith(movement.name + ' · '))
-      if (movement.id !== 'knee') rejected(db, 400, () => p('record', {plan:assignment.id, source:'camera', reps:2}))
-      p('record', {plan:assignment.id, source:'manual', reps:2})
+      const observation = {plan:assignment.id, source:'camera', reps:2}
+      if (movementById(movement.id).tracked) p('record', observation)
+      else {
+        rejected(db, 400, () => p('record', observation))
+        p('record', {...observation, source:'manual'})
+      }
     }
   }
   assert.equal(p().plans.length, 54)
   assert.equal(t().results.length, 54)
   assert.equal(other().plans.length, 0)
+})
+
+test('only a clinician can enable the shoulder-height cue on a matching assignment', () => {
+  const { p, t, db } = fixture()
+  t('assign', { ...plan, shoulderHeightCue: true })
+  assert.equal(p().plans[0].shoulderHeightCue, true)
+  rejected(db, 400, () => t('assign', { ...plan, exercise: 'curl', shoulderHeightCue: true }))
+  rejected(db, 400, () => t('assign', { ...plan, shoulderHeightCue: 'true' }))
+  assert.throws(() => p('assign', { ...plan, shoulderHeightCue: true }))
+  t('assign', { ...plan })
+  assert.equal(p().plans.find(p => p.active).shoulderHeightCue, undefined)
 })
 
 test('only authenticated stored roles can read care state, using allowlisted fields', () => {

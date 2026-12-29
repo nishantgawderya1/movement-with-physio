@@ -133,7 +133,7 @@ function snapshot(db, user, now) {
   const myPlans = db.plans.filter(mine)
   const plans = myPlans
     .filter((p) => p.archived !== true)
-    .map((p) => fields(p, 'id patient therapist exercise reps instructions created active'))
+    .map((p) => fields(p, 'id patient therapist exercise reps instructions shoulderHeightCue created active'))
     .sort((a, b) => b.created - a.created || a.id - b.id)
   // Use the original prescription to retain genuine historical results even
   // when the corresponding assignment has since been retired or archived.
@@ -283,12 +283,16 @@ function assign(db, therapist, body, now) {
     movementById(exercise) && integer(reps, 1, 30),
     'Choose an exercise and 1 to 30 repetitions.',
   )
+  requireThat(body.shoulderHeightCue == null || body.shoulderHeightCue === false ||
+    (body.shoulderHeightCue === true && movementById(exercise)?.shoulderHeightCue),
+    'The shoulder-height cue is available for sideways shoulder raises.')
   const prescription = {
     patient,
     therapist,
     exercise,
     reps,
     instructions: text(body.instructions, 300, true),
+    ...(body.shoulderHeightCue === true && { shoulderHeightCue: true }),
     ...(body.shareInChat === true && {sharedInChat: true}),
   }
   const receipt = receiptFor(therapist, body.requestId)

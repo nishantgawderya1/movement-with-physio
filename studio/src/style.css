@@ -316,9 +316,6 @@ nav button:hover,
 .local-note {
   align-self: center;
 }
-.art {
-  background: #c3dfbb url(/therapy.png) 50% 39% / cover no-repeat;
-}
 .switch {
   display: flex;
   gap: 4px;

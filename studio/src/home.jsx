@@ -297,7 +297,7 @@ export function Profile({ focusCity = false }) {
   )
 }
 
-export function Messages({ initialText = '', chatPeer, back }) {
+export function Messages({ initialText = '', chatPeer, back, headingRef }) {
   const { data, patient, setPeer, save, go, open } = useStudio()
   const peer = chatPeer
   const [text, write] = useState(initialText)
@@ -387,7 +387,7 @@ export function Messages({ initialText = '', chatPeer, back }) {
         <header className="thread-head">
           {back && <button className="secondary small" onClick={back} aria-label="Back to conversations">← Inbox</button>}
           <Avatar name={peer.name} />
-          <div><h2>{peer.name}</h2><small>{peer.role === 'therapist' ? 'Physiotherapist' : 'Patient'}</small></div>
+          <div><h2 ref={headingRef} tabIndex={-1}>{peer.name}</h2><small>{peer.role === 'therapist' ? 'Physiotherapist' : 'Patient'}</small></div>
           {__CONNECTED_RELEASE__ && !patient && <details className="chat-actions" ref={actions}>
             <summary>Care tools</summary><div>
               {data.contacts.some(c=>c.id===peer.id) && <button type="button" onClick={()=>{

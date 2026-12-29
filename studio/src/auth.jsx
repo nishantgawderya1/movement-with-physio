@@ -136,6 +136,7 @@ export function Auth({ authenticate, notice }) {
       </div>
       <div
         className="art"
+        style={{ background: '#c3dfbb url(/therapy.png) 50% 39% / cover no-repeat' }}
         role="img"
         aria-label="A physiotherapist guiding a patient's shoulder movement"
       ></div>

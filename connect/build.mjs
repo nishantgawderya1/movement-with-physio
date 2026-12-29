@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { cp, mkdir, readdir, readFile, realpath, unlink, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { asset as coachingAudio } from '../studio/public/motion/voice-cues.js'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
 const studio = resolve(root, '../studio')
@@ -38,8 +39,8 @@ await build({
     },
   ],
 })
-// Earlier builds emitted a standalone rehearsal here. Retire only those generated assets on rebuild.
-for (const name of ['team-demo.html', 'team-demo.js', 'team-demo.css', 'team-demo.js.LEGAL.txt']) {
+// Remove obsolete rehearsal and decorative photo assets from rebuilt connected output.
+for (const name of ['team-demo.html', 'team-demo.js', 'team-demo.css', 'team-demo.js.LEGAL.txt', 'therapy.png', 'therapy.webp', 'welcome.js', 'movement-study.webp', 'movement-study.svg']) {
   try { await unlink(join(site, name)) } catch (err) { if (err.code !== 'ENOENT') throw err }
 }
 const client = await readFile(join(site, 'app.js'), 'utf8')
@@ -58,15 +59,16 @@ await build({
   outfile: join(api, '[action].js'),
 })
 for (const [source,destination] of [['google-browser.js','google.js'],['google.html','google.html'],['google-button.html','google-button.html'],['google-g.png','google-g.png'],['revive-mark.png','revive-mark.png'],['revive-wordmark.png','revive-wordmark.png']]) await cp(join(root,'client',source), join(site,destination))
-const html = (await readFile(join(studio, 'public/index.html'), 'utf8')).replace(
-  'Movement With Physios',
-  'Revive',
-)
-await writeFile(join(site, 'index.html'), html.replace('/mark.svg','/revive-mark.png').replace('initial-scale=1', 'initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content'))
-await cp(join(root, 'client/therapy.webp'), join(site, 'therapy.webp'))
+const welcome = join(root, 'client/welcome')
+for (const name of [
+  'index.html', 'site-entry.js', 'welcome.css', 'practice-overview.html', 'home-practice.html', 'practice-print.js',
+  'instrument-sans.woff2', 'instrument-sans-license.txt',
+  'home-steps.webp', 'home-steps-small.webp', 'clinic-visit.webp', 'clinic-visit-small.webp',
+]) {
+  await cp(join(welcome,name),join(site,name))
+}
 await cp(join(root, 'media/exercises'), join(site, 'exercise-media'), { recursive: true })
 for (const name of [
-  'therapy.png',
   'lora.woff2',
   'nunito.woff2',
   'lora-LICENSE.txt',
@@ -87,6 +89,7 @@ for (const name of (await readdir(vendorSource)).sort()) {
 const runtimeId = digest.digest('hex').slice(0, 24)
 const versionedVendor = '/motion/assets/' + runtimeId
 await mkdir(motion, { recursive: true })
+await cp(join(motionSource, coachingAudio), join(motion, coachingAudio))
 // Previous Connect releases copied these Studio modules as individual files.
 // Only clean known build products in the default dist. Custom destinations
 // with previous assets must use a fresh staging directory.
