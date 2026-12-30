@@ -109,29 +109,13 @@ async function checkQuestions(page) {
   assert.equal(await item.evaluate(details => details.open), wasOpen)
 }
 
-// Verify the rendered wordmark against the token that also drives primary actions.
-async function checkBrandInk(wordmark, token) {
-  const capture = await wordmark.screenshot()
-  const matches = await wordmark.evaluate(async (element, { ink, png }) => {
-    const rendered = new Image()
-    rendered.src = 'data:image/png;base64,' + png
-    await rendered.decode()
-    const canvas = document.createElement('canvas')
-    canvas.width = rendered.width
-    canvas.height = rendered.height
-    const brush = canvas.getContext('2d')
-    brush.fillStyle = getComputedStyle(element).getPropertyValue(ink).trim()
-    brush.fillRect(0, 0, 1, 1)
-    const [r, g, b] = brush.getImageData(0, 0, 1, 1).data
-    brush.drawImage(rendered, 0, 0)
-    const pixels = brush.getImageData(0, 0, canvas.width, canvas.height).data
-    let inkPixels = 0
-    for (let i = 0; i < pixels.length; i += 4) {
-      if (pixels[i] === r && pixels[i + 1] === g && pixels[i + 2] === b) inkPixels++
-    }
-    return inkPixels > canvas.width * canvas.height * 0.1
-  }, { ink: token, png: capture.toString('base64') })
-  assert(matches, 'Wordmark must render using ' + token)
+async function checkOriginalWordmark(wordmark) {
+  const image = await wordmark.evaluate(async img => {
+    await img.decode()
+    const style = getComputedStyle(img)
+    return [new URL(img.currentSrc).pathname, style.filter, style.content]
+  })
+  assert.deepEqual(image, ['/revive-wordmark.png', 'none', 'normal'])
 }
 
 function checkPrivateAssets(requests) {
@@ -150,8 +134,8 @@ try {
       new URL(img.currentSrc).pathname === (small ? '/movement-study-small.webp' : '/movement-study.webp'), width <= 640))
     await checkSiteNavigation(page)
     if (width === 1440) {
-      await checkBrandInk(page.locator('.mast .brand img').last(), '--rv-brand-deep')
-      await checkBrandInk(page.locator('.foot .brand img').last(), '--rv-brand-mint')
+      await checkOriginalWordmark(page.locator('.mast .brand img').last())
+      await checkOriginalWordmark(page.locator('.foot .brand img').last())
       await page.evaluate(() => window.scrollTo({top: 0, behavior: 'instant'}))
     }
     assert(await page.getByRole('heading', { name: 'Physio for everyday life.', level: 1 }).isVisible())
@@ -275,7 +259,7 @@ try {
     ] : [])
     await page.goto(origin)
     await page.waitForSelector('main.workspace')
-    await checkBrandInk(page.locator('.workspace-mast .revive-wordmark'), '--rv-accent')
+    await checkOriginalWordmark(page.locator('.workspace-mast .revive-wordmark'))
     assert(requests.includes('/api/state'))
     assert.equal(await page.locator('#welcome').count(), 0)
     const home = role === 'patient' ? 'Your care today' : 'Practice desk'
@@ -302,7 +286,7 @@ try {
       await nav.getByRole('button', {name:label,exact:true,current:'page'}).waitFor()
       const photos = await page.locator('main.workspace img').evaluateAll(images => images
         .map(image => image.getAttribute('src'))
-        .filter(src => !/\/(?:revive-(?:mark|wordmark)\.svg|google-g\.png)$/.test(src)))
+        .filter(src => !/\/(?:revive-(?:mark|wordmark)\.png|google-g\.png)$/.test(src)))
       assert.deepEqual(photos, [], role + ' ' + label + ' should be photo-free')
     }
     await page.getByRole('heading', {name:home, level:1}).waitFor()

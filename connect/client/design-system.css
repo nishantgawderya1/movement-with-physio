@@ -28,15 +28,14 @@
   --rv-muted: #52635e;
   --rv-rule: #bdc8bd;
   --rv-control-rule: #718477;
-  --rv-brand-deep: #20564d;
-  --rv-brand-mint: #a9daca;
-  --rv-accent: var(--rv-brand-deep);
+  --rv-brand: #36c7de;
+  --rv-accent: #096573;
   --rv-on-accent: #fffef9;
-  --rv-accent-hover: #143e37;
-  --rv-sage: #e4eee1;
+  --rv-accent-hover: #074d59;
+  --rv-sage: #e0eff0;
   --rv-sky: #dcebef;
   --rv-gold: #edc576;
-  --rv-focus: #186c72;
+  --rv-focus: #087182;
   --rv-error: #923d31;
   --rv-error-surface: #fff0e9;
   --rv-sans: 'Instrument Sans', 'Segoe UI', system-ui, sans-serif;
@@ -61,29 +60,22 @@
   --rv-ease: cubic-bezier(.2,.7,.25,1);
 }
 :root[data-charcoal] {
-  --rv-paper: #172421;
-  --rv-surface: #1d2d29;
+  --rv-paper: #182426;
+  --rv-surface: #202e31;
   --rv-ink: #f4f5e9;
   --rv-muted: #bdcbc1;
   --rv-rule: #52675c;
   --rv-control-rule: #8fa99a;
-  --rv-accent: var(--rv-brand-mint);
-  --rv-on-accent: #132d26;
-  --rv-accent-hover: #c5eada;
-  --rv-sage: #293f35;
+  --rv-accent: #66d7e8;
+  --rv-on-accent: #103239;
+  --rv-accent-hover: #92e4ee;
+  --rv-sage: #244047;
   --rv-sky: #263d44;
   --rv-gold: #e0bd78;
   --rv-focus: #94d7df;
   --rv-error: #ffb8a9;
   --rv-error-surface: #422d28;
 }
-
-/* The connected workspace follows the user's saved appearance. Public pages
-   use the reversed signature explicitly on their dark footer. */
-:root[data-charcoal] :is(.revive-symbol, .pending-mark img[src="/revive-mark.svg"]) {
-  content: url('/revive-mark.svg#reverse');
-}
-:root[data-charcoal] .revive-wordmark { content: url('/revive-wordmark.svg#reverse'); }
 
 :where(.rv-action) {
   display: inline-flex;

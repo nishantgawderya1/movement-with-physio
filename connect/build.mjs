@@ -1,5 +1,4 @@
 import { build } from 'esbuild'
-import { writeBrandAssets } from './scripts/brand-assets.mjs'
 import { createHash } from 'node:crypto'
 import { cp, mkdir, readdir, readFile, realpath, unlink, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
@@ -41,7 +40,7 @@ await build({
   ],
 })
 // Remove obsolete rehearsal and decorative photo assets from rebuilt connected output.
-for (const name of ['team-demo.html', 'team-demo.js', 'team-demo.css', 'team-demo.js.LEGAL.txt', 'therapy.png', 'therapy.webp', 'welcome.js', 'movement-study.svg',
+for (const name of ['revive-mark.svg', 'revive-wordmark.svg', 'team-demo.html', 'team-demo.js', 'team-demo.css', 'team-demo.js.LEGAL.txt', 'therapy.png', 'therapy.webp', 'welcome.js', 'movement-study.svg',
   'home-steps.webp', 'home-steps-small.webp', 'clinic-visit.webp', 'clinic-visit-small.webp']) {
   try { await unlink(join(site, name)) } catch (err) { if (err.code !== 'ENOENT') throw err }
 }
@@ -61,7 +60,6 @@ await build({
   outfile: join(api, '[action].js'),
 })
 for (const [source,destination] of [['google-browser.js','google.js'],['google.html','google.html'],['google-button.html','google-button.html'],['google-g.png','google-g.png'],['revive-mark.png','revive-mark.png'],['revive-wordmark.png','revive-wordmark.png']]) await cp(join(root,'client',source), join(site,destination))
-await writeBrandAssets(join(root, 'client'), site)
 const welcome = join(root, 'client/welcome')
 await cp(join(root, 'client/design-system.css'), join(site, 'design-system.css'))
 await cp(join(studio, 'node_modules/@fontsource-variable/lora/files/lora-latin-wght-italic.woff2'), join(site, 'lora-italic.woff2'))

@@ -35,11 +35,11 @@ The shared stylesheet is `connect/client/design-system.css`. Both the connected 
 | Foundation | Use |
 | --- | --- |
 | Paper, surface, ink and muted ink | Warm paper is the default. Primary ink carries names, instructions and measurements. Secondary ink carries supporting context. |
-| Accent, sage, sky and gold | Deep teal marks an action. Sage groups the next exercise, sky anchors dates, and warm gold calls attention to a visit request. Each state also has a text label. |
+| Accent, sage, sky and gold | Turquoise highlights the invitation. Deep petrol marks other actions on paper. Pale aqua groups the next exercise, sky anchors dates, and warm gold calls attention to a visit request. Each state also has a text label. |
 | Rules and spacing | Use a fine rule to separate successive records. The eight spacing steps run from 4 to 64 pixels at default text size. Reserve the largest intervals for section changes. |
 | Shape and motion | The radius scale distinguishes a field, a working panel and a chip. The shared transition duration is 160 ms. The public particle trace responds to scrolling where supported and stays still with reduced motion or unsupported scroll timelines. |
 
-Charcoal is an explicit account preference. `:root[data-charcoal]` supplies alternate semantic colours. The folded-cross symbol and wordmark use the same deep teal as the primary action on warm paper. Use the mint version on charcoal and in the dark footer. Both come from the supplied transparent artwork and the shared brand ink tokens. Preserve the bottom navigation on phones, the navigation rail on tablets and the sidebar on wide screens.
+Charcoal is an explicit account preference. `:root[data-charcoal]` supplies alternate semantic colours. Use the original turquoise folded cross and wordmark on paper and charcoal, including the footer. The invitation pairs the signature turquoise with dark text. Workspace controls use deeper petrol on paper and light turquoise on charcoal. Preserve the bottom navigation on phones, the navigation rail on tablets and the sidebar on wide screens.
 
 ### Composable patterns
 
