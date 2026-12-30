@@ -416,7 +416,7 @@ export function Messages({ initialText = '', chatPeer, back, headingRef }) {
                   <span className="message-date">{when(m.at, { day: 'numeric', month: 'short', year: 'numeric' })}</span>}
                 <div>{m.plan && <strong className="shared-exercise"><ClipboardList size={16}/>Exercise plan</strong>}{m.body}
                   {m.plan && patient && <button className="plan-in-chat" onClick={() => go('Exercises')}>View my plan <ChevronRight size={14}/></button>}
-                </div><small>{time(m.at)}</small>
+                </div><small className="rv-measure">{time(m.at)}</small>
               </article>
             ))}
             {!msgs.length && !pending && <Empty>Send the first message to {peer.name}.</Empty>}

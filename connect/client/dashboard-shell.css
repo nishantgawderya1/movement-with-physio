@@ -1,29 +1,43 @@
-@font-face {
-  font-family: 'Instrument Sans';
-  src: url('/instrument-sans.woff2') format('woff2');
-  font-weight: 400 700;
-  font-style: normal;
-  font-display: swap;
-}
-
-.connected-shell {
-  --workspace-font: 'Instrument Sans', 'Segoe UI', sans-serif;
-  --mast-height: 71px;
-  --rail-surface: var(--soft);
-  background: var(--ground);
+/* The connected surfaces use semantic aliases so shared Studio components inherit
+   the same colors and type while the standalone Studio keeps its own appearance. */
+.connected-shell, .care-restore {
+  --workspace-font: var(--rv-sans, 'Instrument Sans', 'Segoe UI', sans-serif);
+  --mast-height: 68px;
+  --ground: var(--rv-paper, #faf7f0);
+  --ink: var(--rv-ink, #172d2a);
+  --sub: var(--rv-muted, #53635d);
+  --line: var(--rv-rule, #c9cdc1);
+  --headline: var(--ink);
+  --green: var(--rv-accent, #155249);
+  --mint: var(--rv-sage, #dce9d8);
+  --rail-surface: var(--ground);
+  --paper: var(--rv-surface);
+  --soft: var(--rv-sage);
+  --outline: var(--rv-control-rule);
+  --field: var(--rv-surface);
+  --focus-ring: var(--rv-focus);
+  --status-warm: var(--rv-gold);
+  --status-warm-ink: #5b4219;
+  --status-cool: var(--rv-sky);
+  --status-cool-ink: #214853;
+  --task-surface: var(--rv-sage);
   color: var(--ink);
+  background: var(--ground);
+  font-family: var(--workspace-font);
 }
-:root:not([data-charcoal]) .connected-shell {
-  --ground: #f9f6ef;
-  --paper: #fffdf8;
-  --ink: #1b302f;
-  --headline: #1b302f;
-  --sub: #52615b;
-  --line: #cfcfc2;
-  --green: #133e41;
-  --mint: #dce8df;
-  --soft: #eeeee5;
-  --rail-surface: #f1efe6;
+:root[data-charcoal] :is(.connected-shell,.care-restore) {
+  --status-warm: #473c28;
+  --status-warm-ink: #f5df9d;
+  --status-cool-ink: #cae7ee;
+}
+@supports (color: color-mix(in srgb, white, black)) {
+  .connected-shell, .care-restore {
+    --soft: color-mix(in srgb, var(--rv-sage) 42%, var(--ground));
+    --status-warm: color-mix(in srgb, var(--rv-gold) 43%, var(--paper));
+  }
+  :root[data-charcoal] :is(.connected-shell,.care-restore) {
+    --status-warm: color-mix(in srgb, var(--rv-gold) 16%, var(--paper));
+  }
 }
 .connected-shell .workspace-mast,
 .connected-shell > aside,
@@ -47,24 +61,29 @@
 .workspace-mast .revive-brand .revive-wordmark { width: 80px; }
 .workspace-role { border-inline-start: 1px solid var(--line); padding-inline-start: 23px; font-size: .94rem; }
 .workspace-role strong { font-weight: 550; }
-.workspace-account { color: var(--sub); margin-inline-start: auto; min-width: 0; max-width: 35%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: .94rem; }
+.workspace-account { display: flex; align-items: center; gap: 9px; margin-inline-start: auto; min-width: 0; max-width: 35%; font-size: .92rem; color: var(--ink); }
+.workspace-account .avatar { flex: none; width: 30px; min-width: 30px; height: 30px; font-size: .75rem; }
+.workspace-account > span:last-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .connected-shell > aside { background: var(--rail-surface); padding: 34px 16px 16px; }
 .connected-shell > aside nav { gap: 5px; }
 .connected-shell > aside button { min-height: 47px; padding: 9px 14px; border-radius: 5px; font-weight: 540; }
-.connected-shell > aside [aria-current] { color: var(--green); background: var(--mint); font-weight: 650; }
+.connected-shell > aside button[aria-current], .connected-shell > aside button[aria-current]:hover {
+  color: var(--rv-on-accent); background: var(--rv-accent); font-weight: 650;
+}
+.connected-shell > aside [aria-current] .unread-count { color: var(--rv-accent); background: var(--rv-on-accent); }
 .connected-shell .aside-foot { gap: 2px; padding-top: 9px; border-top: 1px solid var(--line); }
-.connected-shell .dashboard-home { padding-top: 42px; }
+.connected-shell .workspace:not([data-view="messages"]) { padding-top: var(--rv-space-7, 40px); }
 .dashboard-home :is(h1,h2,h3), .dashboard-home .readings strong { font-family: var(--workspace-font); }
 .dashboard-home > .page-title { margin-bottom: 29px; }
 .dashboard-home > .page-title > div { display: flex; width: 100%; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; }
-.dashboard-home .page-title h1 { color: var(--ink); font-size: 3.5rem; letter-spacing: -.04em; font-weight: 550; line-height: 1.07; }
+.dashboard-home .page-title h1 { color: var(--ink); font-size: 3rem; letter-spacing: -.04em; font-weight: 550; line-height: 1.07; }
 .dashboard-home .page-title p { margin: 0; font-size: .94rem; color: var(--sub); }
 
 @media (min-width: 1021px) {
-  .connected-shell { grid-template-columns: 208px minmax(0,1fr); grid-template-rows: auto 1fr; }
+  .connected-shell { grid-template-columns: 196px minmax(0,1fr); grid-template-rows: auto 1fr; }
   .connected-shell > .workspace-mast { grid-column: 1 / -1; position: sticky; top: 0; z-index: 4; }
   .connected-shell > aside { top: var(--mast-height); height: calc(var(--viewport-height) - var(--mast-height)); }
-  .connected-shell .dashboard-home { max-width: 1320px; padding-inline: clamp(30px,3.7vw,65px); }
+  .connected-shell .workspace { width: 100%; max-width: 1370px; padding-inline: clamp(28px,3.7vw,66px); }
 }
 @media (max-width: 1020px) {
   .connected-shell.chat-shell .workspace-mast { display: none; }
@@ -73,17 +92,28 @@
   .workspace-mast .revive-brand .revive-symbol { width: 24px; height: 24px; }
   .workspace-mast .revive-brand .revive-wordmark { width: 66px; }
   .workspace-role { padding-inline-start: 12px; font-size: .84rem; }
-  .workspace-account { font-size: .84rem; flex: 1 1 0; max-width: none; text-align: end; }
+  .workspace-account { font-size: .84rem; flex: 1 1 0; max-width: none; justify-content: flex-end; }
+  .workspace-account .avatar { display: none; }
   .connected-shell .bottom-tabs { background: var(--paper); }
   .connected-shell .bottom-tabs button { color: var(--sub); font-weight: 550; min-width: 0; overflow-wrap: anywhere; }
   .connected-shell .bottom-tabs button[aria-current] { color: var(--green); font-weight: 660; }
   .connected-shell .bottom-tabs button[aria-current] svg { background: var(--mint); }
 }
 @media (max-width: 799px) {
-  .connected-shell .dashboard-home { padding: 25px max(18px,env(safe-area-inset-right)) calc(99px + env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left)); }
+  .connected-shell .workspace:not([data-view="messages"]) { padding: 25px max(18px,env(safe-area-inset-right)) calc(99px + env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left)); }
   .dashboard-home > .page-title { margin-bottom: 19px; }
   .dashboard-home > .page-title > div { align-items: flex-start; flex-direction: column; gap: 5px; }
   .dashboard-home .page-title h1 { font-size: 2.35rem; }
   .dashboard-home .page-title p { font-size: .88rem; }
-  .workspace-role { min-width: 0; max-width: 52%; overflow-wrap: anywhere; }
+  .connected-shell .workspace-mast { flex-wrap: wrap; row-gap: 6px; }
+  .workspace-role { min-width: 0; max-width: 100%; }
+  .workspace-account { flex: 0 1 auto; max-width: 100%; }
+  .connected-shell .bottom-tabs {
+    display: flex; justify-content: flex-start; inset-inline: 0; width: 100%; max-width: 100%;
+    column-gap: clamp(0px,calc((22rem - 100vw) / 12),.35rem);
+    overflow-x: auto; overscroll-behavior-x: contain;
+  }
+  .connected-shell .bottom-tabs button { flex: 1 0 auto; justify-content: center; padding-inline: 0; }
+  .connected-shell .bottom-tabs button span { display: block; white-space: nowrap; }
+  .connected-shell .workspace { min-width: 0; }
 }

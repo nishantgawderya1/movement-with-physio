@@ -1,5 +1,5 @@
 import { Activity, ArrowRight, CalendarDays, Check, ChevronRight, ClipboardList, MessageCircle, UsersRound } from 'lucide-react'
-import { active, BookButton, fullDate, longDate, time, types, useStudio, when } from '../../studio/src/common.jsx'
+import { active, BookButton, VisitDate, fullDate, longDate, time, types, useStudio, when } from '../../studio/src/common.jsx'
 import { completed, exercise, PlanList } from '../../studio/src/exercises.jsx'
 import { recoverySummary } from '../../studio/src/recovery.mjs'
 
@@ -13,7 +13,7 @@ function NextVisit({ visit }) {
     <div className="patient-heading"><h2 id="patient-next-visit">Next visit</h2><CalendarDays aria-hidden="true"/></div>
     {visit ? <>
       <div className="patient-when">
-        <span className="patient-date" aria-hidden="true"><b>{when(visit.start, {day: '2-digit'})}</b><small>{when(visit.start, {month: 'short'})}</small></span>
+        <VisitDate start={visit.start}/>
         <div><strong>{longDate(visit.start)}</strong><small>{time(visit.start)} IST</small></div>
       </div>
       <div className="patient-visit-kind">
@@ -35,7 +35,7 @@ function PracticeWeek({ days, openHistory }) {
     <ul aria-label="Practice over the last seven days">
       {days.map((day, index) => <li key={day.at} data-logged={day.sessions > 0} aria-current={index === days.length - 1 ? 'date' : undefined}>
         <span className="patient-day-mark" aria-hidden="true">{day.sessions > 0 ? <Check/> : <i/>}</span>
-        <span>{when(day.at, {weekday: 'short'})}</span>
+        <span className="rv-measure">{when(day.at, {weekday: 'short'})}</span>
         <span className="patient-sr">{when(day.at)} · {day.sessions} {day.sessions === 1 ? 'session' : 'sessions'}</span>
       </li>)}
     </ul>
@@ -67,7 +67,7 @@ export function PatientHome() {
     onClick = () => open('call', dueCall)
   } else if (featured) {
     title = movement.name
-    description = featured.reps + ' prescribed ' + (featured.reps === 1 ? 'rep' : 'reps') + ' · ' + movement.region
+    description = movement.region
     action = 'Start exercise'
     onClick = () => open('track', featured)
   } else if (plans.length) {
@@ -100,12 +100,16 @@ export function PatientHome() {
   return <div className={'patient-home' + (simpleLayout ? ' patient-initial' : '')}>
     <section className={'daily-lead patient-task' + (!showVisit && !simpleLayout ? ' patient-wide' : '')} aria-labelledby="daily-task">
       <div className="patient-task-label"><span><LeadIcon aria-hidden="true"/>{featured ? 'Next exercise' : showProgress ? 'Exercise plan' : 'Next step'}</span>{featured && <span>Daily plan</span>}</div>
-      <h2 id="daily-task">{title}</h2>
-      <p>{description}</p>
+      <div className="patient-task-content"><div>
+        <h2 id="daily-task">{title}</h2>
+        <p>{description}</p>
+      </div>
+      {featured && <div className="prescribed-dose"><strong>{featured.reps}</strong><span>Prescribed {featured.reps === 1 ? 'rep' : 'reps'}</span></div>}
+      </div>
       {featured?.instructions && <div className="patient-instruction"><strong>From your therapist</strong><p>{featured.instructions}</p></div>}
-      <button className="patient-primary" aria-label={featured ? 'Start exercise: ' + title : undefined} onClick={onClick}>{action} <ArrowRight aria-hidden="true"/></button>
+      <button className="patient-primary rv-action" aria-label={featured ? 'Start exercise: ' + title : undefined} onClick={onClick}>{action} <ArrowRight aria-hidden="true"/></button>
       {showProgress && <div className="patient-daily-progress">
-        <div><span>Today’s progress</span> <strong>{done} of {plans.length} complete</strong></div>
+        <div><span>Today’s progress</span> <strong className="rv-measure">{done} of {plans.length} complete</strong></div>
         <progress aria-label="Daily exercises complete" value={done} max={plans.length} className={plans.length > 1 && plans.length <= 12 ? 'segmented' : undefined} style={{'--target-count': plans.length}}/>
       </div>}
     </section>

@@ -4,6 +4,7 @@ import './care-design.css'
 import './dashboard-shell.css'
 import './patient-home.css'
 import './therapist-home.css'
+import './clinical-views.css'
 
 function measureViewport() {
   const height = window.innerHeight || document.documentElement.clientHeight

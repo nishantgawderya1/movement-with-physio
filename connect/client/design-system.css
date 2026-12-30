@@ -1,0 +1,124 @@
+/* Shared by the public documents and the connected patient and clinician workspaces. */
+@font-face {
+  font-family: 'Instrument Sans';
+  src: url('/instrument-sans.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Lora';
+  src: url('/lora.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Lora';
+  src: url('/lora-italic.woff2') format('woff2');
+  font-style: italic;
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+:root {
+  --rv-paper: #faf7f0;
+  --rv-surface: #fffdf8;
+  --rv-ink: #1c3432;
+  --rv-muted: #52635e;
+  --rv-rule: #bdc8bd;
+  --rv-control-rule: #718477;
+  --rv-accent: #20564d;
+  --rv-on-accent: #fffef9;
+  --rv-accent-hover: #143e37;
+  --rv-sage: #e4eee1;
+  --rv-sky: #dcebef;
+  --rv-gold: #edc576;
+  --rv-focus: #186c72;
+  --rv-error: #923d31;
+  --rv-error-surface: #fff0e9;
+  --rv-sans: 'Instrument Sans', 'Segoe UI', system-ui, sans-serif;
+  --rv-serif: 'Lora', Georgia, 'Times New Roman', serif;
+  --rv-mono: ui-monospace, 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+  --rv-space-1: .25rem;
+  --rv-space-2: .5rem;
+  --rv-space-3: .75rem;
+  --rv-space-4: 1rem;
+  --rv-space-5: 1.5rem;
+  --rv-space-6: 2rem;
+  --rv-space-7: 3rem;
+  --rv-space-8: 4rem;
+  --rv-type-meta: .8125rem;
+  --rv-type-body: 1rem;
+  --rv-type-lead: 1.1875rem;
+  --rv-radius-sm: .375rem;
+  --rv-radius-control: .5rem;
+  --rv-radius-md: .875rem;
+  --rv-radius-pill: 100vmax;
+  --rv-duration: 160ms;
+  --rv-ease: cubic-bezier(.2,.7,.25,1);
+}
+:root[data-charcoal] {
+  --rv-paper: #172421;
+  --rv-surface: #1d2d29;
+  --rv-ink: #f4f5e9;
+  --rv-muted: #bdcbc1;
+  --rv-rule: #52675c;
+  --rv-control-rule: #8fa99a;
+  --rv-accent: #a9daca;
+  --rv-on-accent: #132d26;
+  --rv-accent-hover: #c5eada;
+  --rv-sage: #293f35;
+  --rv-sky: #263d44;
+  --rv-gold: #e0bd78;
+  --rv-focus: #94d7df;
+  --rv-error: #ffb8a9;
+  --rv-error-surface: #422d28;
+}
+
+:where(.rv-action) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--rv-space-3);
+  min-block-size: 44px;
+  padding: .7rem 1.15rem;
+  border: 1px solid transparent;
+  border-radius: var(--rv-radius-control);
+  background: var(--rv-accent);
+  color: var(--rv-on-accent);
+  font: 620 var(--rv-type-body)/1.3 var(--rv-sans);
+  text-decoration: none;
+  transition: background-color var(--rv-duration) var(--rv-ease);
+}
+:where(.rv-action--secondary) {
+  color: var(--rv-ink);
+  background: transparent;
+  border-color: var(--rv-control-rule);
+}
+@media (hover: hover) {
+  :where(.rv-action:hover) { background: var(--rv-accent-hover); }
+  :where(.rv-action--secondary:hover) { background: var(--rv-sage); }
+}
+:where(.rv-action:focus-visible) {
+  outline: 3px solid var(--rv-focus);
+  outline-offset: 3px;
+}
+:where(.rv-chip) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--rv-space-2);
+  border-radius: var(--rv-radius-pill);
+  padding: .32em .8em;
+  background: var(--rv-sage);
+  color: var(--rv-ink);
+  font: 550 var(--rv-type-meta)/1.35 var(--rv-sans);
+}
+:where(.rv-measure) {
+  font-family: var(--rv-mono);
+  font-variant-numeric: tabular-nums;
+}
+::selection { background-color: var(--rv-sky); color: var(--rv-ink); }
+@media (prefers-reduced-motion: reduce) {
+  :root { --rv-duration: 0s; }
+}
