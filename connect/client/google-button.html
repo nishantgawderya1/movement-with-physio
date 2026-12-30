@@ -6,6 +6,8 @@
   <title>Sign in to Revive with Google</title>
   <style>
     * { box-sizing: border-box; }
+    /* GIS briefly keeps its loading button in the DOM while inserting its iframe. */
+    html { overflow: hidden; }
     /* Keep the measurement stable while Google's previous button is being resized. */
     body { width: 100vw; margin: 0; padding: 4px 10px; font: 14px system-ui; color: #465650; }
     #google { display: flow-root; }
