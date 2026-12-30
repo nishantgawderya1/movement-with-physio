@@ -114,7 +114,7 @@ function App() {
   useLayoutEffect(() => {
     if (!__CONNECTED_RELEASE__) return
     document.documentElement.toggleAttribute('data-charcoal', charcoal)
-    document.querySelector('meta[name="theme-color"]').content = charcoal ? '#222320' : '#faf8f4'
+    document.querySelector('meta[name="theme-color"]').content = getComputedStyle(document.documentElement).getPropertyValue('--rv-paper').trim()
   }, [charcoal])
   const [restoreError, setRestoreError] = useState('')
   const [notice, inform] = useState(''),

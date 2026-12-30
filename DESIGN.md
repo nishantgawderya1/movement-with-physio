@@ -39,7 +39,7 @@ The shared stylesheet is `connect/client/design-system.css`. Both the connected 
 | Rules and spacing | Use a fine rule to separate successive records. The eight spacing steps run from 4 to 64 pixels at default text size. Reserve the largest intervals for section changes. |
 | Shape and motion | The radius scale distinguishes a field, a working panel and a chip. The shared transition duration is 160 ms. The public particle trace responds to scrolling where supported and stays still with reduced motion or unsupported scroll timelines. |
 
-Charcoal is an explicit account preference. `:root[data-charcoal]` supplies alternate semantic colours. Preserve the original folded-cross symbol and wordmark, the bottom navigation on phones, the navigation rail on tablets and the sidebar on wide screens.
+Charcoal is an explicit account preference. `:root[data-charcoal]` supplies alternate semantic colours. The folded-cross symbol and wordmark use the same deep teal as the primary action on warm paper. Use the mint version on charcoal and in the dark footer. Both come from the supplied transparent artwork and the shared brand ink tokens. Preserve the bottom navigation on phones, the navigation rail on tablets and the sidebar on wide screens.
 
 ### Composable patterns
 

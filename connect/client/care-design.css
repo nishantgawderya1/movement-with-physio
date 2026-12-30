@@ -5,7 +5,7 @@
   --ink: #292822;
   --sub: #605e56;
   --line: #dbd7ce;
-  --green: #006474;
+  --green: var(--rv-accent);
   --forest: #373732;
   --mint: #e1efec;
   --lime: #ddf5f3;
@@ -111,12 +111,12 @@ input::placeholder, textarea::placeholder { color: var(--sub); }
 .pairing { background: var(--mint); }
 .bottom-tabs button:not([aria-current]):hover { background: var(--soft); }
 .camera-feedback { font-variant-numeric: tabular-nums; }
-.connect-auth { background: var(--ground); padding: clamp(12px,2vw,30px); gap: 14px; }
+.connect-auth { --ground: var(--rv-paper); --paper: var(--rv-surface); --headline: var(--rv-ink); --mint: var(--rv-sage); background: var(--ground); padding: clamp(12px,2vw,30px); gap: 14px; }
 .connect-auth .auth-form { background: var(--paper); padding: clamp(20px,3vw,38px); width: min(100%,500px); border: 1px solid var(--line); border-radius: 20px; }
 .connect-auth .auth-side { padding: 12px; justify-content: center; }
-.connect-auth .auth-form .primary { background: var(--green); }
+.connect-auth .auth-form .primary { background: var(--rv-accent); color: var(--rv-on-accent); }
 .connect-auth .auth-form .primary svg { color: currentColor; }
-.connect-auth .auth-form .primary:hover { background: #074e59; }
+.connect-auth .auth-form .primary:hover:not(:disabled) { background: var(--rv-accent-hover); }
 .unread-count { background: var(--mint); color: var(--green); }
 .bottom-tabs .unread-count, .toast { background: var(--forest); color: #fff; }
 .pending-mark::before { border-color: var(--track); border-top-color: var(--green); border-right-color: var(--green); }
@@ -203,10 +203,9 @@ input::placeholder, textarea::placeholder { color: var(--sub); }
   dialog[open]:not(.practice-screen) { margin: auto auto 0; width: 100%; max-width: 100%; max-height: calc(var(--visible-height, var(--viewport-height)) - 12px); border-radius: 18px 18px 0 0; padding: 16px 16px max(20px,env(safe-area-inset-bottom)); }
   dialog[open]:not(.practice-screen) > header { position: sticky; top: -16px; z-index: 1; padding-block: 6px; background: var(--paper); border-bottom: 1px solid var(--line); }
 }
-:root[data-charcoal] { --feature: #30312c; --headline: #faf6ee; --track: #62635b; color-scheme: dark; --ground: #222320; --paper: #282925; --ink: #f3f0e8; --sub: #c3c1b7; --line: #494a43; --green: #8addde; --forest: #34352f; --mint: #3b3c36; --soft: #33342e; --field: #232420; --outline: #908f86; }
-:where([data-charcoal]) .primary, :where([data-charcoal]) .bright, :where([data-charcoal]) .connect-auth .auth-form .primary { background: var(--green); color: #123235; }
+:root[data-charcoal] { --feature: #30312c; --headline: #faf6ee; --track: #62635b; color-scheme: dark; --ground: #222320; --paper: #282925; --ink: #f3f0e8; --sub: #c3c1b7; --line: #494a43; --green: var(--rv-accent); --forest: #34352f; --mint: #3b3c36; --soft: #33342e; --field: #232420; --outline: #908f86; }
+:where([data-charcoal]) .primary, :where([data-charcoal]) .bright { background: var(--green); color: #123235; }
 :where([data-charcoal]) .bright:hover, :where([data-charcoal]) .primary:hover:not(:disabled) { background: #a6eff0; }
-:where([data-charcoal]) .connect-auth .auth-form .primary svg { color: #123235; }
 :where([data-charcoal]) .connect-auth input:not([type=checkbox]) { background: var(--field); color: var(--ink); border-color: var(--outline); }
 :where([data-charcoal]) .person[aria-pressed=true], :where([data-charcoal]) .queue-filters button[aria-pressed=true] { background: var(--mint); }
 :where([data-charcoal]) .session-pending p, :where([data-charcoal]) .intake-group legend { color: var(--ink); }
@@ -220,7 +219,6 @@ input::placeholder, textarea::placeholder { color: var(--sub); }
 :where([data-charcoal]) .times button[aria-pressed=true]:not(:disabled) { color: #123235; }
 :where([data-charcoal]) .danger { color: #ffaaa1; }
 :where([data-charcoal]) .switch button:hover, :where([data-charcoal]) nav button:hover { background: var(--soft); }
-:where([data-charcoal]) .connect-auth .primary:hover:not(:disabled) { background: #a6eff0; }
 :where([data-charcoal]) .practice-screen button:focus-visible, :where([data-charcoal]) :focus-visible { outline-color: #82dddf; }
 :where([data-charcoal]) dialog::backdrop { background: #091526aa; }
 

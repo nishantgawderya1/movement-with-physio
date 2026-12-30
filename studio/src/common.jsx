@@ -53,8 +53,8 @@ export async function api(action, payload = {}, token = currentTicket()) {
 
 export function Brand() {
   if (__CONNECTED_RELEASE__) return <div className="brand revive-brand" aria-label="Revive">
-    <img className="revive-symbol" src="/revive-mark.png" alt="" width="42" height="42"/>
-    <img className="revive-wordmark" src="/revive-wordmark.png" alt="Revive" width="94" height="29"/>
+    <img className="revive-symbol" src="/revive-mark.svg" alt="" width="42" height="42"/>
+    <img className="revive-wordmark" src="/revive-wordmark.svg" alt="Revive" width="94" height="29"/>
   </div>
   return (
     <div className="brand">
@@ -68,7 +68,7 @@ export function Brand() {
 export function SessionPending({ children }) {
   return (
     <div className="session-pending" role="status">
-      <div className="pending-mark" aria-hidden="true"><img src={__CONNECTED_RELEASE__ ? "/revive-mark.png" : "/mark.svg"} alt="" width="58" height="58" /></div>
+      <div className="pending-mark" aria-hidden="true"><img src={__CONNECTED_RELEASE__ ? "/revive-mark.svg" : "/mark.svg"} alt="" width="58" height="58" /></div>
       <p>{children}</p>
     </div>
   )

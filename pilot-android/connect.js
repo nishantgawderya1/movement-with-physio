@@ -15,6 +15,11 @@ import {
 
 const Portal = requireNativeComponent('ConnectPortal')
 
+// Native startup appears before the hosted theme loads.
+const paper = '#faf7f0'
+const ink = '#1c3432'
+const accent = '#20564d'
+
 function Connection({ retry }) {
   const [status, setStatus] = useState('loading')
   const [backPress, back] = useState(0)
@@ -35,46 +40,44 @@ function Connection({ retry }) {
     return () => subscription.remove()
   }, [status])
 
-  const surface = {backgroundColor: '#faf8f4'}
-  const ink = {color: '#292822'}
   const loading = status === 'loading'
   const slow = status === 'slow'
   return (
-    <View style={[styles.page, surface]}>
+    <View style={styles.page}>
       <StatusBar barStyle="dark-content" />
       {status !== 'failed' && (
         <Portal
-          style={[styles.page, surface]}
+          style={styles.page}
           backPress={backPress}
           importantForAccessibility={status === 'ready' ? 'auto' : 'no-hide-descendants'}
           onConnectionChange={({ nativeEvent }) => setStatus(nativeEvent.ok ? 'ready' : 'failed')}
         />
       )}
       {status !== 'ready' && (
-        <ScrollView style={[styles.overlay, surface]} contentContainerStyle={styles.content}>
+        <ScrollView style={styles.overlay} contentContainerStyle={styles.content}>
           <View style={styles.message}>
             <Image accessible={false} resizeMode="contain" source={{ uri: 'movement_mark' }} style={styles.mark} />
-            <Text style={[styles.brand, ink]}>Revive</Text>
+            <Text style={styles.brand}>Revive</Text>
             {loading ? (
               <View style={styles.row}>
-                <ActivityIndicator color="#006977" />
-                <Text style={[styles.body, ink]} accessibilityLiveRegion="polite">
-                  Opening your workspace…
+                <ActivityIndicator color={accent} />
+                <Text style={styles.body} accessibilityLiveRegion="polite">
+                  Opening your workspaceâ€¦
                 </Text>
               </View>
             ) : (
               <>
                 <Text
-                  style={[styles.title, ink]}
+                  style={styles.title}
                   accessibilityRole="header"
                   accessibilityLiveRegion="assertive"
                 >
-                  {slow ? 'Still connecting' : 'Couldn’t connect'}
+                  {slow ? 'Still connecting' : 'Couldnâ€™t connect'}
                 </Text>
-                <Text style={[styles.body, ink]}>
+                <Text style={styles.body}>
                   {slow
                     ? 'The service is taking longer than usual. You can wait or try again.'
-                    : 'Check your internet connection. If you’re online, the service may be temporarily unavailable.'}
+                    : 'Check your internet connection. If youâ€™re online, the service may be temporarily unavailable.'}
                 </Text>
                 <Pressable
                   accessibilityRole="button"
@@ -98,27 +101,27 @@ function MovementConnect() {
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: '#FAF8F4' },
-  overlay: { ...StyleSheet.absoluteFillObject, backgroundColor: '#222320' },
+  page: { flex: 1, backgroundColor: paper },
+  overlay: { ...StyleSheet.absoluteFillObject, backgroundColor: paper },
   content: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 28 },
   message: { width: '100%', maxWidth: 420, alignItems: 'center' },
   mark: { width: 72, height: 72, marginBottom: 12 },
-  brand: { fontSize: 34, fontFamily: 'serif', color: '#D7EEF0', marginBottom: 26, textAlign: 'center' },
+  brand: { fontSize: 34, fontFamily: 'serif', color: accent, marginBottom: 26, textAlign: 'center' },
   row: { flexDirection: 'row', gap: 12, alignItems: 'center' },
-  title: { fontSize: 26, fontFamily: 'serif', color: '#FFFFFF', marginBottom: 10, textAlign: 'center' },
-  body: { fontSize: 17, lineHeight: 25, color: '#E0E9FF', textAlign: 'center', flexShrink: 1 },
+  title: { fontSize: 26, fontFamily: 'serif', color: ink, marginBottom: 10, textAlign: 'center' },
+  body: { fontSize: 17, lineHeight: 25, color: ink, textAlign: 'center', flexShrink: 1 },
   button: {
     minHeight: 52,
     minWidth: 136,
     marginTop: 24,
     borderRadius: 12,
-    backgroundColor: '#D7EEF0',
+    backgroundColor: accent,
     alignItems: 'center',
     justifyContent: 'center',
     padding: 12,
   },
-  pressed: { backgroundColor: '#C4D4FF' },
-  action: { color: '#004E58', fontSize: 17, fontWeight: '700' },
+  pressed: { backgroundColor: '#143e37' },
+  action: { color: '#fffef9', fontSize: 17, fontWeight: '700' },
 })
 
 AppRegistry.registerComponent('MovementConnect', () => MovementConnect)
