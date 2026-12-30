@@ -40,7 +40,8 @@ await build({
   ],
 })
 // Remove obsolete rehearsal and decorative photo assets from rebuilt connected output.
-for (const name of ['team-demo.html', 'team-demo.js', 'team-demo.css', 'team-demo.js.LEGAL.txt', 'therapy.png', 'therapy.webp', 'welcome.js', 'movement-study.webp', 'movement-study.svg']) {
+for (const name of ['team-demo.html', 'team-demo.js', 'team-demo.css', 'team-demo.js.LEGAL.txt', 'therapy.png', 'therapy.webp', 'welcome.js', 'movement-study.svg',
+  'home-steps.webp', 'home-steps-small.webp', 'clinic-visit.webp', 'clinic-visit-small.webp']) {
   try { await unlink(join(site, name)) } catch (err) { if (err.code !== 'ENOENT') throw err }
 }
 const client = await readFile(join(site, 'app.js'), 'utf8')
@@ -60,10 +61,12 @@ await build({
 })
 for (const [source,destination] of [['google-browser.js','google.js'],['google.html','google.html'],['google-button.html','google-button.html'],['google-g.png','google-g.png'],['revive-mark.png','revive-mark.png'],['revive-wordmark.png','revive-wordmark.png']]) await cp(join(root,'client',source), join(site,destination))
 const welcome = join(root, 'client/welcome')
+await cp(join(root, 'client/design-system.css'), join(site, 'design-system.css'))
+await cp(join(studio, 'node_modules/@fontsource-variable/lora/files/lora-latin-wght-italic.woff2'), join(site, 'lora-italic.woff2'))
 for (const name of [
   'index.html', 'site-entry.js', 'welcome.css', 'practice-overview.html', 'home-practice.html', 'practice-print.js',
   'instrument-sans.woff2', 'instrument-sans-license.txt',
-  'home-steps.webp', 'home-steps-small.webp', 'clinic-visit.webp', 'clinic-visit-small.webp',
+  'movement-study.webp', 'movement-study-small.webp', 'clinic-study.webp', 'clinic-study-small.webp',
 ]) {
   await cp(join(welcome,name),join(site,name))
 }

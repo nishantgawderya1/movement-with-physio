@@ -1,6 +1,6 @@
 import { Fragment, useRef, useState } from 'react'
-import { ArrowRight, CalendarClock, ChevronRight, FilePenLine, Search, UserRoundPlus, UsersRound } from 'lucide-react'
-import { Avatar, active, dayKey, fullDate, time, useStudio, when } from '../../studio/src/common.jsx'
+import { ArrowRight, CalendarClock, ChevronRight, FilePenLine, UserRoundPlus, UsersRound } from 'lucide-react'
+import { Avatar, CareSearch, active, dayKey, fullDate, time, useStudio, when } from '../../studio/src/common.jsx'
 import { Visit } from '../../studio/src/appointments.jsx'
 import { exercise, sourceLabel } from '../../studio/src/exercises.jsx'
 import { dayMs, recoverySummary } from '../../studio/src/recovery.mjs'
@@ -12,7 +12,7 @@ function VisitDay({ start, now }) {
   const date = dayKey(start)
   const label = date === dayKey(now) ? 'Today' : date === dayKey(now + dayMs) ? 'Tomorrow' : when(start, {weekday: 'long'})
   const showYear = date.slice(0, 4) !== dayKey(now).slice(0, 4)
-  return <h3 className="visit-day">{label} <span>{when(start, {day: 'numeric', month: 'long', ...(showYear && {year: 'numeric'})})}</span></h3>
+  return <h3 className="visit-day">{label} <span className="rv-measure">{when(start, {day: 'numeric', month: 'long', ...(showYear && {year: 'numeric'})})}</span></h3>
 }
 
 function QueueRow({ visit, expanded, onToggle }) {
@@ -22,9 +22,9 @@ function QueueRow({ visit, expanded, onToggle }) {
     : visit.initialConsultation ? 'Initial consultation' : visit.followUpOf || (visit.initialConsultation === false && visit.careRegion) ? 'Follow-up' : 'Consultation'
   return <div className="desk-visit">
     <button className="desk-visit-summary" aria-expanded={expanded} aria-controls={'visit-info-' + visit.id} onClick={onToggle}>
-      <time dateTime={new Date(visit.start).toISOString()}>{clock}<small>{period}</small></time>
+      <time className="rv-measure" dateTime={new Date(visit.start).toISOString()}>{clock}<small>{period}</small></time>
       <span className="desk-person"><strong>{visit.partner}</strong><small>{purpose} · {visitKinds[visit.kind]}</small></span>
-      <span className={'desk-status ' + visit.status}>{visit.status === 'requested' ? 'Requested' : 'Confirmed'}</span>
+      <span className={'desk-status rv-chip ' + visit.status}>{visit.status === 'requested' ? 'Requested' : 'Confirmed'}</span>
       <ChevronRight aria-hidden="true"/>
     </button>
     <div id={'visit-info-' + visit.id} hidden={!expanded} className="desk-visit-details">
@@ -34,7 +34,7 @@ function QueueRow({ visit, expanded, onToggle }) {
 }
 
 export function TherapistHome() {
-  const {data, go, open, setPeer} = useStudio()
+  const {data, go, open} = useStudio()
   const [filter, setFilter] = useState('Open')
   const [expanded, setExpanded] = useState(null)
   const [search, setSearch] = useState('')
@@ -55,8 +55,7 @@ export function TherapistHome() {
     queueHeading.current?.focus()
   }
   function patientFile(id) {
-    setPeer(id)
-    go('Patients')
+    go('Patients', { recordId: id })
   }
 
   return <div className="therapist-desk">
@@ -64,7 +63,7 @@ export function TherapistHome() {
       <span className="request-symbol"><CalendarClock aria-hidden="true"/></span>
       <div><h2 id="request-title">{requested.length} {requested.length === 1 ? 'visit needs' : 'visits need'} confirmation</h2>
         <p>Review the requested {requested.length === 1 ? 'time' : 'times'} in your visit queue.</p></div>
-      <button className="primary" onClick={reviewRequests}>{requested.length === 1 ? 'Review request' : 'Review requests'}<ArrowRight aria-hidden="true"/></button>
+      <button className="primary rv-action" onClick={reviewRequests}>{requested.length === 1 ? 'Review request' : 'Review requests'}<ArrowRight aria-hidden="true"/></button>
     </section>}
     <div className="desk-layout">
       <section className="desk-queue" aria-labelledby="queue-heading">
@@ -84,8 +83,7 @@ export function TherapistHome() {
 
       <section className="desk-roster roster-sheet" aria-labelledby="roster-heading">
         <div className="desk-section-heading"><h2 id="roster-heading">Patient roster</h2><UsersRound aria-hidden="true"/></div>
-        {data.contacts.length > 1 && <label className="roster-search"><Search aria-hidden="true"/><input type="search" aria-label="Find a patient"
-          placeholder="Find a patient" value={search} onChange={e => setSearch(e.target.value)}/></label>}
+        {data.contacts.length > 1 && <CareSearch label="Find a patient" value={search} onChange={setSearch}/>}
         {patients.slice(0, 5).map(person => {
           const progress = recoverySummary(data, person.id)
           return <button key={person.id} className="care-person desk-entry" onClick={() => patientFile(person.id)}>

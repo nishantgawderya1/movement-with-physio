@@ -23,7 +23,7 @@ const types = {
 
 const browser = await chromium.launch({ channel: 'chrome', headless: true })
 const errors = []
-async function pageWith(options = {}, actor) {
+async function pageWith(options = {}, actor, contacts = []) {
   const context = await browser.newContext(options)
   const requests = []
   const page = await context.newPage()
@@ -33,9 +33,9 @@ async function pageWith(options = {}, actor) {
     const url = new URL(route.request().url())
     assert.equal(url.origin, origin, 'The local test must not contact an external service.')
     requests.push(url.pathname)
-    if (url.pathname === '/api/state' && actor) {
-      const records = { users: [actor], auth: [], bookings: [], plans: [], messages: [], results: [], rooms: {} }
-      return route.fulfill({ json: handleCare(records, actor, 'state') })
+    if (actor && ['/api/state','/api/intakeview'].includes(url.pathname)) {
+      const records = { users: [actor, ...contacts], auth: [], bookings: [], plans: [], messages: [], results: [], rooms: {} }
+      return route.fulfill({ json: handleCare(records, actor, url.pathname.slice(5), route.request().postDataJSON() || {}) })
     }
     if (url.pathname.startsWith('/api/')) return route.fulfill({ json: { enabled: false } })
     const file = url.pathname === '/' ? 'index.html' : url.pathname.slice(1)
@@ -63,10 +63,10 @@ async function checkWidth(page) {
 async function checkLayout(page) {
   await checkWidth(page)
   assert.equal(await page.getByRole('heading', { level: 1 }).count(), 1)
-  const photo = page.locator('main img').first()
-  await photo.waitFor({ state: 'visible' })
-  await photo.evaluate(img => img.decode())
-  assert(await photo.evaluate(img => img.naturalWidth > 0))
+  const illustration = page.locator('.hero-picture img')
+  await illustration.waitFor({ state: 'visible' })
+  await illustration.evaluate(img => img.decode())
+  assert(await illustration.evaluate(img => img.naturalWidth > 0))
 }
 
 async function checkSiteNavigation(page) {
@@ -110,8 +110,8 @@ async function checkQuestions(page) {
 }
 
 function checkPrivateAssets(requests) {
-  const marketingPhotos = requests.filter(file => /^\/(home-steps|clinic-visit|therapy)(-small)?\.(webp|png)$/.test(file))
-  assert.deepEqual(marketingPhotos, [], 'Private entry points should not download public homepage photography')
+  const publicArt = requests.filter(file => /^\/(movement-study|clinic-study|home-steps|clinic-visit|therapy)(-small)?\.(webp|png)$/.test(file))
+  assert.deepEqual(publicArt, [], 'Private entry points must not request public art assets')
 }
 
 try {
@@ -121,8 +121,21 @@ try {
     await page.goto(origin)
     await page.evaluate(() => document.fonts.ready)
     await checkLayout(page)
+    assert(await page.locator('.hero-picture img').evaluate((img, small) =>
+      new URL(img.currentSrc).pathname === (small ? '/movement-study-small.webp' : '/movement-study.webp'), width <= 640))
     await checkSiteNavigation(page)
     assert(await page.getByRole('heading', { name: 'Physio for everyday life.', level: 1 }).isVisible())
+    const inviteContrast = await page.locator('.hero .rv-action').evaluate(button => {
+      function luminance(cssColor) {
+        const channels = cssColor.match(/[\d.]+/g).slice(0, 3).map(value => Number(value) / 255)
+          .map(value => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4)
+        return .2126 * channels[0] + .7152 * channels[1] + .0722 * channels[2]
+      }
+      const styles = getComputedStyle(button)
+      const pair = [luminance(styles.color), luminance(styles.backgroundColor)].sort((a,b) => b-a)
+      return (pair[0] + .05) / (pair[1] + .05)
+    })
+    assert(inviteContrast >= 4.5, 'The primary patient invitation needs legible text')
     const hero = page.locator('main')
     for (const name of ['Use my invitation', 'For physiotherapists']) {
       const link = hero.getByRole('link', { name, exact: true }).first()
@@ -147,6 +160,7 @@ try {
 
     if (width === 320) {
       await page.emulateMedia({ reducedMotion: 'reduce' })
+      assert.equal(await page.locator('.plate-field use').evaluate(trace => getComputedStyle(trace).animationName), 'none')
       for (const size of ['150%', '200%']) {
         await page.evaluate(size => document.documentElement.style.fontSize = size, size)
         await checkWidth(page)
@@ -225,8 +239,10 @@ try {
 
   for (const role of ['patient', 'therapist']) {
     const { page, context, requests } = await pageWith({
-      viewport: {width:393, height:852}, userAgent:'Android MovementConnect/1.6 ReviveNativePrint',
-    }, { id: 1, role, name: 'Access test' })
+      viewport: {width:393, height:852}, isMobile:true, hasTouch:true, userAgent:'Android MovementConnect/1.6 ReviveNativePrint',
+    }, { id: 1, role, name: 'Access test' }, role === 'therapist' ? [
+      { id: 2, role: 'patient', therapistId: 1, name: 'Layout patient' },
+    ] : [])
     await page.goto(origin)
     await page.waitForSelector('main.workspace')
     assert(requests.includes('/api/state'))
@@ -236,8 +252,20 @@ try {
     await page.setViewportSize({width:320,height:700})
     await page.evaluate(() => document.documentElement.style.fontSize = '200%')
     await checkWidth(page)
-    await page.evaluate(() => document.documentElement.style.fontSize = '')
     const nav = page.getByRole('navigation', {name:'Workspace navigation'})
+    if (role === 'therapist') {
+      await nav.getByRole('button', {name:'Patients',exact:true}).tap()
+      await page.getByRole('heading', {name:/Layout patient/}).waitFor()
+      // Mobile browsers can silently widen the layout viewport when a tab overflows.
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= 320), 'Patient records must fit the physical viewport at 200% text.')
+      await nav.getByRole('button', {name:'Visits',exact:true}).tap()
+      await page.getByRole('heading', {name:'Appointments',level:1}).waitFor()
+      const homeTab = nav.getByRole('button', {name:'Home',exact:true})
+      await homeTab.focus()
+      await page.keyboard.press('Enter')
+      await page.getByRole('heading', {name:home,level:1}).waitFor()
+    }
+    await page.evaluate(() => document.documentElement.style.fontSize = '')
     for (const label of [role === 'patient' ? 'Exercises' : 'Patients', 'Visits','Messages','Profile','Home']) {
       await nav.getByRole('button', {name:label,exact:true}).click()
       await nav.getByRole('button', {name:label,exact:true,current:'page'}).waitFor()
@@ -266,7 +294,7 @@ try {
   checkPrivateAssets(printable.requests)
   await printable.context.close()
   assert.deepEqual(errors, [])
-  console.log('PASS homepage across four widths, enlarged text, responsive header and footer destinations, keyboard FAQ, photo loading, keyboard entry, reduced motion, no-JS content, both audience paths, practice handout, invite links, signed sessions, Android and print routes')
+  console.log('PASS homepage across four widths, enlarged text, responsive header and footer destinations, keyboard FAQ, responsive original artwork, keyboard entry, reduced motion, no-JS content, both audience paths, practice handout, invite links, signed sessions, Android and print routes')
 } finally {
   await browser.close()
 }

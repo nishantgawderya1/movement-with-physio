@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
-import { X, CalendarDays, Video, House, Hospital, ArrowRight } from 'lucide-react'
+import { X, CalendarDays, Video, House, Hospital, ArrowRight, Search } from 'lucide-react'
 export const Studio = createContext(null)
 export function useStudio() {
   return useContext(Studio)
@@ -73,6 +73,19 @@ export function SessionPending({ children }) {
     </div>
   )
 }
+export function CareSearch({ label, value, onChange }) {
+  return <label className="roster-search">
+    <Search aria-hidden="true"/>
+    <input type="search" aria-label={label} placeholder={label} value={value} onChange={e => onChange(e.target.value)} />
+  </label>
+}
+
+export function VisitDate({ start }) {
+  return <span className="care-date" aria-hidden="true">
+    <b>{when(start, { day: '2-digit' })}</b><small className="rv-measure">{when(start, { month: 'short' })}</small>
+  </span>
+}
+
 export function Avatar({ name }) {
   return (
     <span className="avatar" aria-hidden>
@@ -179,12 +192,12 @@ export function Empty({ children }) {
 export function BookButton({ compact = false }) {
   const { open } = useStudio()
   return (
-    <button className="primary" onClick={() => open('book')}>
+    <button className="primary rv-action" onClick={() => open('book')}>
       <CalendarDays />
       {compact ? 'Book' : 'Book appointment'}
     </button>
   )
 }
 export function Status({ value }) {
-  return <span className={'status ' + value}>{value[0].toUpperCase() + value.slice(1)}</span>
+  return <span className={'status rv-chip ' + value}>{value[0].toUpperCase() + value.slice(1)}</span>
 }

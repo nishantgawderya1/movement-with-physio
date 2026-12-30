@@ -1,0 +1,165 @@
+/* Working surfaces: one quiet page, one legible record, one visible next action. */
+.connected-shell .workspace :is(h1,h2,h3,.readings strong),
+.connected-shell .thread-head h2,
+.connected-shell .inbox-list h2 { font-family: var(--workspace-font); }
+.connected-shell .workspace h2 { font-weight: 610; }
+.connected-shell .workspace h3 { font-weight: 620; }
+.connected-shell .workspace .page-title {
+  gap: 12px 22px;
+  margin-bottom: var(--rv-space-6, 26px);
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--line);
+}
+.connected-shell .workspace .page-title h1 {
+  font: 540 2.75rem/1.06 var(--workspace-font);
+  letter-spacing: -.04em;
+  overflow-wrap: anywhere;
+}
+.connected-shell .workspace .page-title p { color: var(--sub); font-size: .875rem; }
+.connected-shell .desk-visit-summary time { flex-basis: 4.15rem; font-size: .94rem; }
+.connected-shell .desk-visit-summary time small { font-size: var(--rv-type-meta); }
+.connected-shell .visit-day span { font-size: .875rem; }
+.connected-shell .roster-search { margin: 14px 0 8px; }
+.connected-shell .roster-search input[type=search] { min-width: 0; border-radius: var(--rv-radius-sm, 6px); }
+.connected-shell .workspace-account .avatar,
+.connected-shell :is(.inbox-person,.patient-roster .person,.desk-entry,.patient-file-heading) .avatar {
+  font-family: var(--workspace-font);
+  font-weight: 570;
+  white-space: nowrap;
+  min-width: 2.25em;
+  min-height: 2.25em;
+  background: var(--soft);
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
+.connected-shell .primary,
+.connected-shell .secondary { min-height: 44px; border-radius: var(--rv-radius-control); font-weight: 625; }
+.connected-shell .primary, .care-restore .primary { color: var(--rv-on-accent); background: var(--rv-accent); }
+.connected-shell .primary:hover:not(:disabled), .care-restore .primary:hover { color: var(--rv-on-accent); background: var(--rv-accent-hover); }
+.connected-shell .secondary { color: var(--ink); border-color: var(--outline); }
+.connected-shell .secondary:hover:not(:disabled) { background: var(--soft); }
+.connected-shell :focus-visible, .care-restore :focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
+.connected-shell :is(h1,h2)[tabindex="-1"]:focus:not(:focus-visible) { outline: 0; }
+.connected-shell .empty, .connected-shell .desk-empty, .connected-shell .conversation-placeholder {
+  color: var(--sub); font: 450 1rem/1.55 var(--workspace-font);
+}
+.connected-shell .workspace .empty {
+  padding: 24px 0; align-items: start; text-align: start; background: transparent; border: 0;
+}
+.connected-shell .workspace > [role=alert], .connected-shell .compose [role=alert],
+.connected-shell .care-directory-search [role=alert], .care-restore [role=alert] {
+  padding: 10px 14px; border: 1px solid currentColor; border-radius: var(--rv-radius-sm, 6px);
+  background: var(--rv-error-surface); color: var(--rv-error); line-height: 1.5;
+}
+.care-restore .session-pending p { color: var(--ink); font-family: var(--workspace-font); }
+.care-restore { padding: 28px; gap: 15px; text-align: center; }
+.care-restore > p { width: min(100%, 32rem); }
+.connected-shell .workspace [tabindex="-1"] { scroll-margin-top: calc(var(--mast-height) + 16px); }
+.care-date {
+  display: grid; align-content: center; justify-items: center; flex: none; align-self: start;
+  min-width: 3.7rem; min-height: 3.85rem; padding: 6px 8px; gap: 1px;
+  background: var(--status-cool); color: var(--status-cool-ink); border-radius: var(--rv-radius-sm, 6px);
+}
+.care-date b { font: 550 1.75rem/1.03 var(--workspace-font); letter-spacing: -.04em; }
+.care-date small { color: inherit; font-size: var(--rv-type-meta); font-weight: 500; line-height: 1.2; text-transform: uppercase; letter-spacing: .055em; }
+.connected-shell .workspace .status { border-radius: var(--rv-radius-pill, 99px); font: 620 var(--rv-type-meta)/1.4 var(--workspace-font); }
+.connected-shell .status.confirmed, .connected-shell .status.completed { color: var(--green); background: var(--mint); }
+.connected-shell .status.requested { color: var(--status-warm-ink); background: var(--status-warm); }
+.connected-shell :is(.status.cancelled,.status.declined) { color: var(--sub); background: var(--soft); }
+
+/* Patient index and care record. Only the active file gets a distinct sheet. */
+.connected-shell [data-view=patients] .panel { min-width: 0; border: 0; border-radius: 0; background: transparent; padding-inline: 0; }
+.connected-shell .directory { gap: clamp(20px,2.4vw,38px); }
+.connected-shell .patient-roster { gap: 20px; }
+.connected-shell .patient-roster .compact { display: block; padding-top: 0; }
+.connected-shell .patient-roster .compact > h2 { padding: 0 0 9px; }
+.connected-shell .patient-roster .person { display: flex; width: 100%; min-height: 47px; padding: 8px 10px; text-align: left; border-radius: var(--rv-radius-sm, 6px); }
+.connected-shell .patient-roster .person[aria-pressed=true] { color: var(--green); background: var(--mint); font-weight: 640; }
+.connected-shell [data-view=patients] .invitations { padding-top: 16px; border-top: 1px solid var(--line); }
+.connected-shell .invitations .bar { gap: 6px; }
+.connected-shell .invitations h2 { flex-basis: 100%; margin-bottom: 8px; }
+.connected-shell .patient-file { min-width: 0; }
+.connected-shell .patient-file > .panel { padding-top: 0; }
+.connected-shell .patient-file-heading { padding: 0 0 17px; border-bottom: 1px solid var(--line); }
+.connected-shell .patient-file-heading h2 { display: flex; align-items: center; gap: 10px; font-size: 1.65rem; }
+.connected-shell .patient-file-heading .avatar { width: 38px; height: 38px; min-width: 38px; font-size: .9rem; }
+.connected-shell .recovery { background: var(--paper); border: 1px solid var(--line); border-radius: var(--rv-radius-md, 12px); padding: clamp(14px,2vw,24px); }
+.connected-shell .recovery-totals {
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,6.4rem),1fr));
+  padding-block: 14px; border-block: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.connected-shell .recovery-totals dd { color: var(--ink); font-family: var(--workspace-font); font-variant-numeric: tabular-nums; font-weight: 530; line-height: 1.12; }
+.connected-shell .rep-bars i { background: var(--green); }
+.connected-shell .range-switch button { min-height: 44px; }
+.connected-shell .range-switch [aria-pressed=true] { color: var(--green); background: var(--mint); }
+.connected-shell .recovery-detail summary { padding-block: 10px; }
+.connected-shell .recovery-detail { min-width: 0; overflow-x: auto; }
+.connected-shell .recovery-detail :is(th,td,caption) { overflow-wrap: anywhere; }
+
+/* Appointments share the same date format and status vocabulary as Home. */
+.connected-shell .visit-ledger { max-width: 65rem; padding: 0; border: 0; background: transparent; }
+.connected-shell .ledger-toolbar { min-height: 49px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.connected-shell .visit-ledger .switch { display: flex; gap: 8px; padding: 0; border: 0; background: transparent; }
+.connected-shell .visit-ledger .switch button { min-height: 44px; padding-inline: 17px; border-radius: var(--rv-radius-pill, 99px); color: var(--sub); }
+.connected-shell .visit-ledger .switch [aria-pressed=true] { color: var(--rv-on-accent); background: var(--green); }
+.connected-shell .visit-ledger .visit { position: relative; margin: 0; padding: 19px 0 20px; gap: 10px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; }
+.connected-shell .visit-ledger .visit > .row:first-child { flex-wrap: wrap; gap: 8px 14px; }
+.connected-shell .visit-ledger .visit > .row:first-child .grow { min-width: min(8rem,55%); }
+.connected-shell .visit-ledger .visit > .row:first-child h3 { font-size: 1.18rem; }
+.connected-shell .visit-ledger .visit > p.row, .connected-shell .visit-ledger .detail,
+.connected-shell .visit-ledger .visit > .row.wrap { margin-inline-start: 4.55rem; }
+.connected-shell .visit-ledger .detail { background: transparent; padding: 0; }
+.connected-shell .visit-ledger .detail:empty { display: none; }
+.connected-shell .visit-ledger .care-notation { color: var(--sub); font-size: var(--rv-type-meta); }
+
+/* Inbox shares a continuous working surface with the selected thread. */
+.connected-shell .message-workspace { gap: 0; border: 1px solid var(--line); border-radius: var(--rv-radius-md, 12px); background: var(--paper); overflow: hidden; }
+.connected-shell .message-workspace .inbox-list { border: 0; border-radius: 0; padding: 18px; }
+.connected-shell .inbox-list h2 { margin: 0 0 12px; font-size: 1.3rem; }
+.connected-shell .inbox-list .inbox-person { padding: 10px 4px; min-height: 62px; font-weight: 550; }
+.connected-shell .inbox-list .inbox-person[aria-current] { background: var(--mint); color: var(--green); }
+.connected-shell .inbox-list .inbox-person:hover { background: var(--soft); }
+.connected-shell .inbox-person .inbox-meta { display: grid; gap: 4px; justify-items: end; flex: none; }
+.connected-shell .inbox-meta time { color: var(--sub); font-size: var(--rv-type-meta); line-height: 1.3; }
+.connected-shell .care-directory-search { margin-top: 22px; padding-top: 15px; border-top: 1px solid var(--line); }
+.connected-shell .care-directory-search h3 { margin-top: 0; }
+.connected-shell .care-directory-search .link { min-height: 44px; }
+.connected-shell .conversation-placeholder { background: var(--ground); border: 0; border-radius: 0; }
+.connected-shell .conversation-placeholder svg { width: 46px; height: 46px; padding: 9px; background: var(--status-cool); color: var(--status-cool-ink); border-radius: var(--rv-radius-md,12px); }
+.connected-shell .conversation-placeholder h2 { font-size: 1.3rem; }
+.connected-shell .open-thread { margin: 0; border: 0; border-radius: 0; min-width: 0; }
+.connected-shell .thread-head { background: var(--paper); }
+.connected-shell .thread-head h2 { font-weight: 625; font-size: 1.15rem; }
+.connected-shell .thread-head small, .connected-shell .inbox-person small { color: var(--sub); font-weight: 440; }
+.connected-shell .thread-body { background: var(--ground); }
+.connected-shell .thread .messages article > div { font-size: 1rem; border-color: var(--line); background: var(--paper); padding: 10px 14px; border-radius: 3px 14px 14px 14px; }
+.connected-shell .thread .messages .mine > div { color: var(--rv-on-accent); background: var(--green); border-color: transparent; border-radius: 14px 3px 14px 14px; }
+.connected-shell .thread .messages .empty { align-items: center; text-align: center; }
+.connected-shell .thread .compose { background: var(--paper); }
+.connected-shell .thread .compose textarea { min-height: 46px; border-color: var(--outline); border-radius: var(--rv-radius-md,12px); }
+.connected-shell .messages .message-date { background: transparent; color: var(--sub); font-size: .79rem; }
+.connected-shell .unread-count { color: var(--rv-on-accent); background: var(--green); font-variant-numeric: tabular-nums; }
+@media (min-width: 1021px) {
+  .connected-shell .message-workspace > .inbox-list { border-inline-end: 1px solid var(--line); }
+  .connected-shell .chat-layout.open-thread { height: 100%; }
+}
+@media (max-width: 1020px) {
+  .connected-shell .message-workspace { border: 0; border-radius: 0; }
+}
+@media (min-width: 771px) {
+  .connected-shell .directory .patient-file { border-inline-start: 1px solid var(--line); padding-inline-start: clamp(20px,2.4vw,38px); }
+}
+@media (max-width: 770px) {
+  .connected-shell .workspace .page-title h1 { font-size: 2.1rem; }
+  .connected-shell .workspace .page-title { padding-bottom: 13px; margin-bottom: 20px; }
+  .connected-shell .directory { gap: 18px; }
+  .connected-shell .patient-roster .compact { display: block; }
+  .connected-shell .workspace [tabindex="-1"] { scroll-margin-top: 12px; }
+  .connected-shell .visit-ledger .visit > p.row, .connected-shell .visit-ledger .detail,
+  .connected-shell .visit-ledger .visit > .row.wrap { margin-inline-start: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .care-restore .pending-mark::before { animation: none; }
+  .connected-shell *, .care-restore * { scroll-behavior: auto; transition-duration: 0s; }
+}

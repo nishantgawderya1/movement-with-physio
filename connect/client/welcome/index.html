@@ -7,11 +7,28 @@
   <meta name="description" content="Meet your physiotherapist by video, practise your own exercise plan at home and bring your progress to the next visit.">
   <title>ReVive · Physiotherapy for everyday life</title>
   <link rel="icon" href="/revive-mark.png">
+  <link rel="stylesheet" href="/design-system.css">
   <script src="/site-entry.js"></script>
   <noscript><link rel="stylesheet" href="/welcome.css"></noscript>
 </head>
 <body>
   <div id="root"><div id="welcome">
+    <svg class="art-defs" xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" focusable="false">
+      <defs>
+        <linearGradient id="trace-ink" x1="0" y1="0" x2="1" y2=".25" gradientUnits="objectBoundingBox">
+          <stop stop-color="#628976"/><stop offset=".52" stop-color="#578784"/><stop offset="1" stop-color="#5b838c"/>
+        </linearGradient>
+        <g id="motion-trace" fill="none" stroke="url(#trace-ink)" stroke-width="2" stroke-linecap="round" stroke-dasharray=".1 6">
+          <path d="M-20 84C47 111 80 109 131 85S230 12 289 18s84 54 132 38"/>
+          <path d="M-20 87C51 108 84 117 136 92S233 15 290 22s86 48 131 32"/>
+          <path d="M-20 90C51 104 88 124 141 99S236 19 292 26s82 43 129 26"/>
+          <path d="M-20 93C52 100 91 130 146 106S239 24 294 30s82 39 127 20"/>
+          <path d="M-20 96C52 96 94 136 151 111S243 30 296 35s80 32 125 13"/>
+          <path d="M-20 99C52 92 97 142 156 116S248 36 298 40s76 27 123 5"/>
+          <path d="M-20 102C52 88 101 147 161 121S251 42 300 45s75 22 121-3"/>
+        </g>
+      </defs>
+    </svg>
     <a class="skip" href="#main">Skip to content</a>
     <header class="mast company-mast"><div class="mast-inner">
       <a class="brand" href="/" aria-label="ReVive home"><img src="/revive-mark.png" width="36" height="36" alt=""><img src="/revive-wordmark.png" width="87" height="27" alt=""></a>
@@ -21,7 +38,7 @@
         <a href="#clinicians">Practices</a>
         <a href="#questions">FAQs</a>
       </nav>
-      <a class="sign-in" href="/?signin=1">Sign in <span aria-hidden="true">↗</span></a>
+      <a class="sign-in" href="/?signin=1">Sign in <span class="arrow diagonal" aria-hidden="true"></span></a>
     </div></header>
     <main id="main" tabindex="-1">
       <section class="hero" aria-labelledby="welcome-heading">
@@ -30,46 +47,56 @@
             <h1 id="welcome-heading">Physio for <span>everyday life.</span></h1>
             <p>Climbing the stairs. Reaching the top shelf. Work on the movements that matter to you, with video visits and a home exercise plan from your physiotherapist.</p>
             <div class="actions">
-              <a class="button" href="/?activate=1">Use my invitation <span aria-hidden="true">↗</span></a>
-              <a class="inline-link" href="#clinicians">For physiotherapists <span aria-hidden="true">↓</span></a>
+              <a class="button rv-action" href="/?activate=1">Use my invitation <span class="arrow diagonal" aria-hidden="true"></span></a>
+              <a class="inline-link" href="#clinicians">For physiotherapists <span class="arrow down" aria-hidden="true"></span></a>
             </div>
           </div>
-          <picture class="hero-picture">
-            <source media="(max-width: 640px)" srcset="/home-steps-small.webp">
-            <img src="/home-steps.webp" width="1350" height="900" loading="lazy" fetchpriority="high" decoding="async" alt="A man steps up to his front door with one hand on the rail.">
-          </picture>
+          <figure class="movement-plate">
+            <picture class="hero-picture">
+              <source media="(max-width: 640px)" srcset="/movement-study-small.webp">
+              <img src="/movement-study.webp" width="1440" height="960" loading="lazy" fetchpriority="high" decoding="async" alt="An illustrated study of climbing steps and reaching for a shelf.">
+            </picture>
+            <span class="rv-chip movement-tag tag-step" aria-hidden="true">Step up</span>
+            <span class="rv-chip movement-tag tag-reach" aria-hidden="true">Overhead reach</span>
+            <svg class="field plate-field" viewBox="0 0 400 145" aria-hidden="true" focusable="false"><use href="#motion-trace"/></svg>
+          </figure>
         </div>
       </section>
       <section class="about" id="about" tabindex="-1" aria-labelledby="about-heading">
         <div class="wrap about-inner">
-          <h2 id="about-heading">About ReVive</h2>
+          <div class="about-label">
+            <h2 id="about-heading">About ReVive</h2>
+            <svg class="field about-field" viewBox="0 0 400 145" aria-hidden="true" focusable="false"><use href="#motion-trace"/></svg>
+          </div>
           <p>Getting to a clinic can be the hardest part of a visit. ReVive gives you a place to meet your physiotherapist from home, talk about what feels difficult and plan the next step together.</p>
         </div>
       </section>
       <section class="journey band" id="care" tabindex="-1" aria-labelledby="care-heading">
-        <div class="wrap">
-          <h2 id="care-heading">From your first visit <span>to home practice.</span></h2>
+        <div class="wrap story-grid">
+          <div class="story-intro">
+            <h2 id="care-heading">From your first visit <span>to home practice.</span></h2>
+            <a class="inline-link care-guide" href="/home-practice.html">Read the home exercise guide <span class="arrow" aria-hidden="true"></span></a>
+          </div>
           <ol class="steps">
             <li><h3>Tell your story</h3><p>Use the invitation from your therapist. Tell them where it hurts, what feels difficult and what you’d like to get back to doing.</p></li>
             <li><h3>Meet your physio</h3><p>Request a time that works for you. Join the confirmed video visit, talk through your symptoms and review the plan your therapist approves.</p></li>
             <li><h3>Try it at home</h3><p>Open your assigned exercise. Count reps with your camera on supported movements, or log them by hand. Message your therapist about how it felt.</p></li>
           </ol>
-          <a class="inline-link care-guide" href="/home-practice.html">Read the home exercise guide <span aria-hidden="true">→</span></a>
         </div>
       </section>
       <section class="clinicians" id="clinicians" tabindex="-1" aria-labelledby="clinician-heading">
         <div class="practice-inner">
           <picture class="practice-picture">
-            <source media="(max-width: 640px)" srcset="/clinic-visit-small.webp">
-            <img src="/clinic-visit.webp" width="1080" height="720" loading="lazy" decoding="async" alt="A physiotherapist listens during a video consultation in her clinic.">
+            <source media="(max-width: 640px)" srcset="/clinic-study-small.webp">
+            <img src="/clinic-study.webp" width="1440" height="960" loading="lazy" decoding="async" alt="A physiotherapist at a desk looks at a laptop and writes notes.">
           </picture>
           <div class="practice-copy">
             <h2 id="clinician-heading">See how practice goes <span>between visits.</span></h2>
             <p>Start with your patient’s own words. Approve their exercise plan, then review their logged reps and pain reports together at follow-up.</p>
-            <a class="button pale" href="/practice-overview.html">Read the practice overview <span aria-hidden="true">↗</span></a>
+            <a class="button pale rv-action rv-action--secondary" href="/practice-overview.html">Read the practice overview <span class="arrow diagonal" aria-hidden="true"></span></a>
             <div class="clinic-invite">
               <p>Joining a practice already on ReVive? Ask your lead therapist for a colleague invitation.</p>
-              <a class="inline-link" href="/?activate=1">Use a clinician invitation <span aria-hidden="true">→</span></a>
+              <a class="inline-link" href="/?activate=1">Use a clinician invitation <span class="arrow" aria-hidden="true"></span></a>
             </div>
           </div>
         </div>
@@ -124,6 +151,7 @@
       </div>
       <div class="foot-bottom">
         <small>© ReVive</small>
+        <svg class="field foot-field" viewBox="0 0 400 145" aria-hidden="true" focusable="false"><use href="#motion-trace"/></svg>
         <a href="#welcome">Back to top <span aria-hidden="true">↑</span></a>
       </div>
     </div></footer>

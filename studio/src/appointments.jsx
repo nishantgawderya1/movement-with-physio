@@ -3,6 +3,7 @@ import { ArrowRight, Clock, MapPin, Video, Check, X } from 'lucide-react'
 import {
   active,
   BookButton,
+  VisitDate,
   Empty,
   Form,
   fullDate,
@@ -166,9 +167,7 @@ export function Visit({ item, featured = false }) {
   return (
     <article className={featured ? 'feature' : 'visit'}>
       <div className="row">
-        {__CONNECTED_RELEASE__ ? <div className="visit-date" aria-hidden="true">
-          <span>{when(item.start, {month:'short'})}</span><b>{when(item.start, {day:'numeric'})}</b>
-        </div> : <div className={'type-icon ' + item.kind}><Icon /></div>}
+        {__CONNECTED_RELEASE__ ? <VisitDate start={item.start}/> : <div className={'type-icon ' + item.kind}><Icon /></div>}
         <div className="grow">
           <h3>{item.partner}</h3>
           <p>{item.purpose && item.purpose!=='Consultation' ? item.purpose+' · ' : ''}{label}</p>
@@ -290,8 +289,8 @@ export function Appointments() {
   const visits = data.bookings.filter((b) => (filter === 'Open' ? active(b) : !active(b)))
   if (filter === 'History') visits.reverse()
   return (
-    <section className="panel">
-      <div className="bar wrap">
+    <section className="panel visit-ledger">
+      <div className="bar wrap ledger-toolbar">
         <div className="switch">
           {['Open', 'History'].map((v) => (
             <button key={v} aria-pressed={filter === v} onClick={() => pick(v)}>
@@ -299,7 +298,7 @@ export function Appointments() {
             </button>
           ))}
         </div>
-        <small>All times in India · IST</small>
+        <small className="care-notation rv-measure">All times in India · IST</small>
       </div>
       {visits.length ? (
         visits.map((i) => <Visit key={i.id} item={i} />)

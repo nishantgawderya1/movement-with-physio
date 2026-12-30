@@ -26,7 +26,7 @@ import { framePrompt } from '../public/motion/prompts.js'
 import { openCoachVoice } from '../public/motion/voice.js'
 import './camera-practice.css'
 import { bodyAreas, movements, movementById } from '../../connect/catalogue.mjs'
-import { Avatar, dayStart, dayKey, deviceApp, Empty, Form, fullDate, Modal, today, useStudio, when } from './common'
+import { Avatar, CareSearch, dayStart, dayKey, deviceApp, Empty, Form, fullDate, Modal, today, useStudio, when } from './common'
 import { InvitationList } from './invitations'
 
 const icons = { curl: BicepsFlexed, raise: PersonStanding, knee: Armchair }
@@ -642,7 +642,7 @@ export function Patients() {
       <div className="stack patient-roster">
         <div className="panel compact">
           <h2>{__CONNECTED_RELEASE__ ? 'Patient roster' : 'Patients'}</h2>
-          {__CONNECTED_RELEASE__ && data.contacts.length > 1 && <input className="care-search" type="search" aria-label="Search patients" placeholder="Search patients" value={query} onChange={e => setQuery(e.target.value)} />}
+          {__CONNECTED_RELEASE__ && data.contacts.length > 1 && <CareSearch label="Search patients" value={query} onChange={setQuery} />}
           {!roster.length && <p role="status">No matching patients.</p>}
           {roster.map((c) => (
             <button
@@ -651,7 +651,9 @@ export function Patients() {
               aria-pressed={peer.id === c.id}
               onClick={() => {
                 setPeer(c.id)
-                if (matchMedia('(max-width: 770px)').matches) fileHeading.current?.focus()
+                if (__CONNECTED_RELEASE__ && matchMedia('(max-width: 770px)').matches) {
+                  requestAnimationFrame(() => fileHeading.current?.focus())
+                }
               }}
             >
               <Avatar name={c.name} />
@@ -661,10 +663,10 @@ export function Patients() {
         </div>
         {__CONNECTED_RELEASE__ && <InvitationList />}
       </div>
-      <div className="stack">
+      <div className="stack patient-file">
         <section className="panel">
-          <div className="bar wrap">
-            <h2 ref={fileHeading} tabIndex={-1}>{peer.name}</h2>
+          <div className="bar wrap patient-file-heading">
+            <h2 id="patient-file-heading" ref={fileHeading} tabIndex={-1}>{__CONNECTED_RELEASE__ && <Avatar name={peer.name}/>}{peer.name}</h2>
             <button className="link" onClick={() => go('Messages', { peerId: peer.id, text: '' })}>
               <MessageCircle />
               Message

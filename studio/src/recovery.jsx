@@ -18,7 +18,7 @@ export function Recovery({patient}) {
   const lastPain = stats.pain.at(-1)
   const firstPain = stats.pain[0]
   return <section className="recovery" aria-label="Patient analytics">
-    <div className="recovery-head"><div><h3>Recovery record</h3><p>{dayLabel(stats.daily[0].at)} – {dayLabel(stats.daily.at(-1).at)} · IST</p></div>
+    <div className="recovery-head"><div><h3>Recovery record</h3><p className="rv-measure">{dayLabel(stats.daily[0].at)} – {dayLabel(stats.daily.at(-1).at)} · IST</p></div>
       <div className="range-switch" aria-label="Reporting period">{[7,28].map(n=>
         <button key={n} type="button" aria-pressed={n===period} onClick={()=>setPeriod(n)}>{n} days</button>)}</div></div>
     {options.length > 0 && <label className="movement-filter">Movement<select value={selection} onChange={e=>setMovement(e.target.value)}>
@@ -32,7 +32,7 @@ export function Recovery({patient}) {
     <figure className="practice-trend"><figcaption><strong>Repetitions logged</strong><span>{stats.daily.reduce((sum,d)=>sum+d.reps,0)} total</span></figcaption>
       <div className="rep-bars" aria-hidden="true">{stats.daily.map(d=><div key={d.at} title={dayLabel(d.at)+' · '+d.reps+' reps'}>
         <i style={{height:d.reps ? Math.max(5,d.reps/max*100)+'%' : '2px'}} data-empty={!d.reps || undefined}/></div>)}</div>
-      <div className="trend-axis"><small>{dayLabel(stats.daily[0].at)}</small><small>{dayLabel(stats.daily.at(-1).at)}</small></div>
+      <div className="trend-axis rv-measure"><small>{dayLabel(stats.daily[0].at)}</small><small>{dayLabel(stats.daily.at(-1).at)}</small></div>
     </figure>
     <dl className="recovery-readings"><div><dt>Reported pain after practice</dt><dd>{lastPain ?
       <><strong>{lastPain.pain}/10</strong> · {dayLabel(lastPain.at)} · {nameOf(lastPain.exercise)}

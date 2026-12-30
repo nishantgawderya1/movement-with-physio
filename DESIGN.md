@@ -22,15 +22,37 @@ The Home action follows the care state. A confirmed video visit in its joining w
 | Prescribing and follow-up | Search the roster, open a patient file and review daily targets, logged repetitions, reported pain and completed visits. Assign from the file or share an exercise in the conversation. |
 | Messages | Use the unread counts and searchable conversation list. A laptop can display the list and selected thread together. Android Back returns from a thread to the list. |
 
-## Visual and interaction choices
+## Visual system
 
-- Use the supplied Revive folded-cross symbol and wordmark together in the portal header. Center the symbol within the adaptive Android launcher mask and use the symbol alone as the browser favicon.
-- The connected dashboards and their navigation use the same locally hosted Instrument Sans as the public site. Warm White is the initial appearance. Profile → Settings → Appearance saves Warm White or Charcoal to the signed-in account. On the patient dashboard, the next exercise, prescribed target and clinician’s instructions stay together. The next visit sits beside that action on desktop and underneath it on a phone. On the therapist dashboard, a pending request opens directly in the visit queue. The roster sits beside the queue on desktop and below it on a phone. Each visit status has a text label.
-- Use Home, Exercises (Patients for therapists), Visits, Messages and Profile on phones. Profile opens directly and contains account details, location, role-specific shortcuts and sign-out. Tablets use a navigation rail and wider screens use a sidebar. Keep touch controls easy to reach with one hand and preserve visible keyboard focus, text scaling and the saved appearance.
-- Show the consent and camera controls before recording a practice result. Label camera and manual sessions at review. Charts and exercise counts use saved data.
-- The public website uses locally served Instrument Sans, warm clay and ink, and editorial imagery of everyday movement and a therapist at work. Invitation holders can activate their accounts directly. Clinics evaluating the service can read or print the practice overview. The connected sign-in, patient and therapist dashboards use the supplied logo and local app typefaces without decorative photographs.
+The public site introduces physiotherapy through two ordinary goals, climbing a step and reaching a shelf. The original illustration sits beside the patient's invitation and the clinician's route into the practice overview. A second illustration shows the clinician's side of a visit. Keep these figures on public pages. Inside the app, give that space to the prescribed action, time or conversation.
 
-The Android layout follows guidance on navigation, accessibility and touch targets from the project-reviewed mobile-design skill. The revision is pinned so a future design review can use the same guidance. [Skill and references on GitHub](https://github.com/RubenGlez/mobile-design/tree/fac8ab400594e278c1580e8e8e8c7deece1f161a)
+Samvaad's English headings use Crimson Pro, with Inter Tight and Open Runde among its interface families. Perit declares DM Sans and DM Mono. ReVive uses its own self-hosted Lora and Instrument Sans. Both packages ship the SIL Open Font License. Use true Lora italic for a short phrase in a public display heading, Instrument Sans for reading and clinical work, and system monospace with tabular figures for dates and measurements. Each stack has installed fallbacks. [Samvaad](https://samvaad.perit.ai/) · [Perit](https://perit.ai/)
+
+### Foundations
+
+The shared stylesheet is `connect/client/design-system.css`. Both the connected workspace and the static public documents load it. Choose a semantic role before choosing a colour.
+
+| Foundation | Use |
+| --- | --- |
+| Paper, surface, ink and muted ink | Warm paper is the default. Primary ink carries names, instructions and measurements. Secondary ink carries supporting context. |
+| Accent, sage, sky and gold | Deep teal marks an action. Sage groups the next exercise, sky anchors dates, and warm gold calls attention to a visit request. Each state also has a text label. |
+| Rules and spacing | Use a fine rule to separate successive records. The eight spacing steps run from 4 to 64 pixels at default text size. Reserve the largest intervals for section changes. |
+| Shape and motion | The radius scale distinguishes a field, a working panel and a chip. The shared transition duration is 160 ms. The public particle trace responds to scrolling where supported and stays still with reduced motion or unsupported scroll timelines. |
+
+Charcoal is an explicit account preference. `:root[data-charcoal]` supplies alternate semantic colours. Preserve the original folded-cross symbol and wordmark, the bottom navigation on phones, the navigation rail on tablets and the sidebar on wide screens.
+
+### Composable patterns
+
+| Pattern | Implementation and application |
+| --- | --- |
+| Public hero and story section | Pair a heading and an action group with a responsive picture. The illustration's movement labels are decorative because the adjacent copy and image description communicate the same information. Below the introduction, a three-step ordered list explains the patient journey. |
+| Actions, chips and figures | Use `.rv-action` for public CTAs, `.rv-chip` for short annotations, and `.rv-measure` for comparable numbers. Use real links for destinations and buttons for in-place actions. |
+| Scannable clinical summary | Show the exercise name, prescribed repetitions and therapist instructions together on patient Home. On the practice desk, group appointments by date, align time and status, and keep the next action near the request. Summary values come from saved assignments and records. |
+| Search and dates | `CareSearch` supplies one labelled search control for rosters and conversations. `VisitDate` gives visits a consistent date mark alongside the appointment's readable date and time. |
+| Patient record and conversation | Separate record sections with rules. The conversation selector shows the sender, preview and unread count. Keep the composer visible while the message history scrolls. Mobile Back returns to the inbox. |
+| States and disclosure | An empty view explains what will populate it. A loading view announces its work. Restore failures keep a retry action reachable. FAQs use native `details` and `summary` so they also work with the keyboard and without JavaScript. |
+
+The patient controls camera access and reviews the result before saving. The manual logging path remains available. Clinical decisions stay with the therapist.
 
 ## Next pilot priorities
 

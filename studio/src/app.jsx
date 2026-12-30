@@ -13,7 +13,7 @@ import {
   UserRoundCheck,
   CircleUserRound,
 } from 'lucide-react'
-import { api, currentTicket, saveTicket, forgetTicket, useStudio, Avatar, BookButton, Brand, SessionPending, longDate, Studio } from './common'
+import { api, currentTicket, saveTicket, forgetTicket, useStudio, Avatar, BookButton, Brand, CareSearch, SessionPending, longDate, dayKey, time, when, Studio } from './common'
 import { Auth } from './auth'
 import { IntakePrompt, PatientIntake } from './consultation'
 import { Appointments, BookingForm, StatusForm } from './appointments'
@@ -62,17 +62,23 @@ function ConversationList({ openThread, selected, discover, headingRef }) {
   }
   return <section className="inbox-list">
     <h2 ref={selected ? undefined : headingRef} tabIndex={-1}>Conversations</h2>
-    {contacts.length > 1 && <input className="care-search" type="search" aria-label="Search conversations" placeholder="Search conversations" value={query} onChange={e => setQuery(e.target.value)} />}
+    {contacts.length > 1 && <CareSearch label="Search conversations" value={query} onChange={setQuery} />}
     {contacts.length > 0 && !matching.length && <p role="status">No conversations match your search.</p>}
     {matching.sort((a,b) => (latest.get(b.id)?.id || 0) - (latest.get(a.id)?.id || 0)).map(person => {
       const count = unreadFor(data, person.id)
-      return <button className="inbox-person" aria-current={selected === person.id ? "true" : undefined} aria-label={person.name} key={person.id} onClick={() => openThread(person.id)}>
-        <Avatar name={person.name} /><span><strong>{person.name}</strong><small>{latest.get(person.id)?.body || (person.role === 'patient' ? 'Patient' : 'Physiotherapist')}</small></span>
-        {count > 0 && <b className="unread-count">{count}</b>}
+      const last = latest.get(person.id)
+      const sent = last?.at != null ? new Date(last.at) : null
+      const hasTime = sent && Number.isFinite(sent.getTime())
+      return <button className="inbox-person" aria-current={selected === person.id ? "true" : undefined} aria-label={person.name} aria-describedby={count ? 'chat-unread-' + person.id : undefined} key={person.id} onClick={() => openThread(person.id)}>
+        <Avatar name={person.name} /><span className="inbox-preview"><strong>{person.name}</strong><small>{last?.body || (person.role === 'patient' ? 'Patient' : 'Physiotherapist')}</small></span>
+        {(hasTime || count > 0) && <span className="inbox-meta">
+          {hasTime && <time className="rv-measure" dateTime={sent.toISOString()}>{dayKey(sent.getTime()) === dayKey(Date.now()) ? time(sent) : when(sent)}</time>}
+          {count > 0 && <b id={'chat-unread-' + person.id} className="unread-count">{count}<span className="patient-sr">{count === 1 ? ' unread message' : ' unread messages'}</span></b>}
+        </span>}
       </button>
     })}
     {!contacts.length && <p>No conversations yet.</p>}
-    <h3 ref={directoryHeading} tabIndex={-1}>Find a therapist nearby</h3>
+    <div className="care-directory-search"><h3 ref={directoryHeading} tabIndex={-1}>Find a therapist nearby</h3>
     <p>{data.user.city ? 'Showing therapists in ' + data.user.city : 'Add your city to find local therapists.'}</p>
     <button className="link" onClick={() => open('profile')}>Edit city and area</button>
     {data.user.city && !data.directory?.length && <p>No therapists are listed in this city yet.</p>}
@@ -82,7 +88,7 @@ function ConversationList({ openThread, selected, discover, headingRef }) {
       aria-label={'Message ' + person.name} onClick={() => contacts.some(c => c.id === person.id) ? openThread(person.id) : start(person)}>
       <Avatar name={person.name}/><span><strong>{person.name}</strong><small>{[person.area,person.city].filter(Boolean).join(', ')}</small></span>
     </button><button className="secondary small" onClick={() => open('book', {...person, fromDirectory: true})}>Request visit with {person.name}</button></div>)}
-    {error && <p role="alert">{error}</p>}
+    {error && <p role="alert">{error}</p>}</div>
   </section>
 }
 
@@ -125,11 +131,15 @@ function App() {
   const previousView = useRef(viewKey)
   useEffect(() => {
     if (previousView.current !== viewKey && !messageDraft?.directory) {
-      const target = page === 'Messages' ? messageHeading.current || heading.current : heading.current
-      target?.focus({ preventScroll: true })
+      if (page === 'Patients' && messageDraft?.recordId && matchMedia('(max-width: 770px)').matches) {
+        document.getElementById('patient-file-heading')?.focus()
+      } else {
+        const target = page === 'Messages' ? messageHeading.current || heading.current : heading.current
+        target?.focus({ preventScroll: true })
+      }
     }
     previousView.current = viewKey
-  }, [viewKey, page, messageDraft?.directory])
+  }, [viewKey, page, messageDraft?.directory, messageDraft?.recordId])
   const version = useRef(0),
     timer = useRef()
   function selectPeer(id) {
@@ -139,7 +149,7 @@ function App() {
   function go(page, draft = null) {
     openThread(draft?.peerId ?? null)
     setMessageDraft(draft)
-    if (draft?.peerId) setPeer(draft.peerId)
+    if (draft?.peerId || draft?.recordId) setPeer(draft.peerId ?? draft.recordId)
     navigate(page)
     window.scrollTo(0, 0)
   }
@@ -290,7 +300,7 @@ function App() {
   }, [data?.user.id, chatOpen, inboxOpen])
   if (loading || restoreError)
     return (
-      <main className="loading">
+      <main className={__CONNECTED_RELEASE__ ? "loading care-restore" : "loading"}>
         {restoreError ? (
           <>
             <Brand />
@@ -400,7 +410,7 @@ function App() {
           <Brand />
           {__CONNECTED_RELEASE__ && <>
             <span className="workspace-role">{otherPortal}</span>
-            <span className="workspace-account" title={user.name}>{user.name}</span>
+            <span className="workspace-account"><Avatar name={user.name}/><span title={user.name}>{user.name}</span></span>
           </>}
         </header>
         <aside>
@@ -427,13 +437,13 @@ function App() {
             </div>}
           </div>
         </aside>
-        <main className={'workspace' + (__CONNECTED_RELEASE__ && page === 'Home' ? ' dashboard-home' : '')}>
+        <main data-view={__CONNECTED_RELEASE__ ? page.toLowerCase() : undefined} className={'workspace' + (__CONNECTED_RELEASE__ && page === 'Home' ? ' dashboard-home' : '')}>
           <header className="bar wrap page-title">
             <div>
               <h1 ref={heading} tabIndex={-1}>
                 {page === 'Home' ? homeTitle : page}
               </h1>
-              {(page !== 'Profile' && (!__CONNECTED_RELEASE__ || page === 'Home' || page === 'Appointments')) && <p>
+              {(page !== 'Profile' && (!__CONNECTED_RELEASE__ || page === 'Home' || page === 'Appointments')) && <p className="rv-measure">
                 <CalendarClock aria-hidden="true" /> {longDate(Date.now())} · IST
               </p>}
             </div>
