@@ -239,7 +239,9 @@ input::placeholder, textarea::placeholder { color: var(--sub); }
 .brand.revive-brand img.revive-symbol { width: 36px; height: 36px; }
 .brand.revive-brand img.revive-wordmark { width: 85px; height: auto; }
 .connect-auth .google-access { margin-block: 16px; }
-.google-access iframe { display: block; width: 100%; max-width: 400px; height: 46px; border: 0; }
+/* Google draws its own button inside a frame with 10px transparent side gutters.
+   Extend our host into the form padding so the visible control aligns with the inputs. */
+.google-access > iframe { display: block; width: calc(100% + 20px); max-width: 420px; height: 48px; margin-inline: -10px; border: 0; }
 .google-native { width: 100%; display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 48px;
   border: 1px solid #747775; border-radius: 8px; background: #fff; color: #1f1f1f; font: 600 1rem/1.35 system-ui,sans-serif; }
 .google-native img { width: 20px; height: 20px; }
@@ -352,9 +354,9 @@ dialog[open]:not(.practice-screen) {
 .roster-search > svg { position: absolute; left: 12px; pointer-events: none; width: 18px; color: var(--sub); }
 .roster-search input[type=search] { width: 100%; min-height: 46px; margin: 0; padding-inline-start: 39px; }
 .connect-auth .auth-side { width: min(100%, 490px); margin-inline: auto; }
-.connect-auth .auth-form { padding: clamp(20px, 4vw, 40px); border-radius: 12px; }
+.connect-auth .auth-form { --form-inset: clamp(20px, 4vw, 40px); max-width: calc(400px + 2 * var(--form-inset)); padding: var(--form-inset); border-radius: 12px; }
 .connect-auth .auth-form > .brand { margin-bottom: clamp(24px, 4vh, 42px); }
 @media (max-width: 680px) {
-  .connect-auth .auth-form { padding: 9px 5px; }
+  .connect-auth .auth-form { --form-inset: 5px; padding: 9px var(--form-inset); margin-inline: auto; }
   .connect-auth .auth-side { padding: max(28px, env(safe-area-inset-top)) 22px 20px; }
 }

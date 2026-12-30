@@ -1,1 +1,21 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sign in to Revive with Google</title><style>*{box-sizing:border-box}body{margin:0;font:14px system-ui;color:#465650}#google{min-height:0}#status{display:block;padding:9px 0}#status:empty{display:none}</style></head><body><div id="google"></div><span id="status" role="status">Loading Google sign-in…</span><script src="/google.js" type="module"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Sign in to Revive with Google</title>
+  <style>
+    * { box-sizing: border-box; }
+    /* Keep the measurement stable while Google's previous button is being resized. */
+    body { width: 100vw; margin: 0; padding: 4px 10px; font: 14px system-ui; color: #465650; }
+    #google { display: flow-root; }
+    #status { display: block; }
+    #status:empty { display: none; }
+  </style>
+</head>
+<body>
+  <div id="google"></div>
+  <span id="status" role="status">Loading Google sign-in…</span>
+  <script src="/google.js" type="module"></script>
+</body>
+</html>

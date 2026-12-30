@@ -39,11 +39,12 @@ try {
   if (embedded) status.textContent=''
   let buttonWidth = 0
   function sizeButton() {
-    const width = Math.max(200, Math.min(400, box.clientWidth))
-    if (width === buttonWidth) return
+    const width = Math.min(400, box.clientWidth)
+    if (!width || width === buttonWidth) return
     buttonWidth = width
     box.replaceChildren()
-    google.accounts.id.renderButton(box, {type:'standard',theme:'outline',size:'large',text:'continue_with',width})
+    const type = width < 180 ? 'icon' : 'standard'
+    google.accounts.id.renderButton(box, {type,theme:'outline',size:'large',text:'continue_with',width})
   }
   sizeButton()
   if (embedded) window.addEventListener('resize', sizeButton)
