@@ -88,7 +88,8 @@ export function createClips({ client, secret, space }) {
   async function put(id, patient, seq, data) {
     const clip = await row(id)
     missing(Number(clip.patient) === patient)
-    check(!Number(clip.attached), 409, 'This video was already sent.')
+    // A retry after a failed save must succeed, but a sent video never changes.
+    if (Number(clip.attached)) return
     check(Number.isInteger(seq) && seq >= 0 && seq < Number(clip.chunks), 400, 'Invalid video piece.')
     // Every piece but the last is full, so the total can never exceed the declared size.
     const expected = seq === Number(clip.chunks) - 1 ? Number(clip.bytes) - seq * PIECE : PIECE

@@ -103,3 +103,11 @@ test('sweep removes stale unsent and expired clips only', async (t) => {
   assert.equal(await count(client, 'mwpc_clips'), 0)
   assert.equal(await count(client, 'mwpc_chunks'), 0)
 })
+
+test('sending again after a failed save does not reject the uploaded pieces', async (t) => {
+  const { clips } = setup(t)
+  const { id } = await upload(clips, Buffer.alloc(10, 1))
+  await clips.attach(id, 1, 5)
+  await clips.put(id, 1, 0, Buffer.alloc(10, 9))
+  assert.ok((await clips.get(id, 0)).data.equals(Buffer.alloc(10, 1)))
+})

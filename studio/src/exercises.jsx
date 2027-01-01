@@ -26,7 +26,9 @@ import { framePrompt } from '../public/motion/prompts.js'
 import { openCoachVoice } from '../public/motion/voice.js'
 import './camera-practice.css'
 import { bodyAreas, movements, movementById } from '../../connect/catalogue.mjs'
-import { Avatar, CareSearch, dayStart, dayKey, deviceApp, Empty, Form, fullDate, Modal, today, useStudio, when } from './common'
+import { api, putPiece, Avatar, CareSearch, dayStart, dayKey, deviceApp, Empty, Form, fullDate, Modal, today, useStudio, when } from './common'
+import { uploadClip } from './clip-upload.mjs'
+import { timer, Video, warningText } from './test-clip'
 import { InvitationList } from './invitations'
 
 const icons = { curl: BicepsFlexed, raise: PersonStanding, knee: Armchair }
@@ -264,6 +266,17 @@ export function Tracker({ plan }) {
   const [sound, setSound] = useState('off')
   const video = useRef(),
     canvas = useRef()
+  // A recorded test keeps its clip here until the patient presses Send.
+  const testing = __CONNECTED_RELEASE__ && plan.test === true
+  const [recording, setRecording] = useState(null),
+    [clip, keepClip] = useState(null),
+    [discarding, askDiscard] = useState(false)
+  const attempt = useRef(0)
+  const recorded = testing && mode === 'camera' && recording === true
+  function requestClose() {
+    if (recorded || clip) askDiscard(true)
+    else close()
+  }
   function silence() {
     voice.current?.close()
     voice.current = null
@@ -287,6 +300,10 @@ export function Tracker({ plan }) {
   }, [])
   function reset(next) {
     silence()
+    attempt.current++
+    keepClip(null)
+    setRecording(null)
+    askDiscard(false)
     setFillPreview(false)
     setPreviewReady(false)
     setMode(next)
@@ -297,7 +314,14 @@ export function Tracker({ plan }) {
   useEffect(() => {
     if (!mode || review || error) return
     let active = true
+    const current = attempt.current
     const tracker = startMotion({
+      record: testing && mode === 'camera',
+      onRecording: (ok) => { if (active) setRecording(ok) },
+      // Arrives after the camera stops, when this effect has already been cleaned up.
+      onClip: (made) => {
+        if (attempt.current === current) keepClip({ ...made, requestId: crypto.randomUUID() })
+      },
       exercise: item.id,
       target: !__CONNECTED_RELEASE__ && mode === 'inference' ? 1 : plan.reps,
       shoulderHeightCue: plan.shoulderHeightCue,
@@ -327,7 +351,7 @@ export function Tracker({ plan }) {
       stop()
       window.removeEventListener('pagehide', stop)
     }
-  }, [mode, review, error, plan.id, plan.reps, plan.shoulderHeightCue, item.id])
+  }, [mode, review, error, plan.id, plan.reps, plan.shoulderHeightCue, item.id, testing])
   const rehearsal = rehearsalMode(mode)
   const live = mode === 'camera' && !review && !error
   let trackerStatus = previewReady ? 'Preparing motion tracking' : 'Starting camera'
@@ -340,10 +364,19 @@ export function Tracker({ plan }) {
           ? item.name + ' · ' + rehearsal.title
           : item.name + ' · ' + plan.reps + (plan.reps === 1 ? ' rep' : ' reps')
       }
-      close={close}
+      close={requestClose}
       wide={!!mode && !review && !error}
       fullScreen={live}
     >
+      {discarding && (
+        <div className="notice" role="alertdialog" aria-label="Discard this recording?">
+          <p>Discard this recording?</p>
+          <div className="row wrap">
+            <button type="button" className="secondary" onClick={() => askDiscard(false)}>Keep it</button>
+            <button type="button" className="secondary" onClick={close}>Discard and close</button>
+          </div>
+        </div>
+      )}
       {!mode || error ? (
         <div className="stack">
           {error && <p role="alert">{error}</p>}
@@ -356,12 +389,13 @@ export function Tracker({ plan }) {
           {(!__CONNECTED_RELEASE__ || item.tracked) && <><CameraSetup item={item} />
           <p className="muted">
             Follow the range your therapist gave you. If a rep is missed, you can log it by hand.
-            Video stays on this device.
+            {!testing && ' Video stays on this device.'}
           </p>
+          {testing && <p className="notice">If you press Send, your therapist can watch this video. It is deleted after 30 days.</p>}
           {plan.shoulderHeightCue && <p>Your therapist enabled a cue if your hand passes shoulder height.</p>}
           <button className="primary" onClick={() => reset('camera')}>
             <Camera />
-            Start camera
+            {testing ? 'Record test' : 'Start camera'}
           </button></>}
           {!__CONNECTED_RELEASE__ && (
             <>
@@ -384,27 +418,38 @@ export function Tracker({ plan }) {
         </div>
       ) : review ? (
         <Form
-          label={rehearsal?.submit || 'Save result'}
+          label={rehearsal?.submit || (recorded ? 'Send to therapist' : 'Save result')}
           icon={Check}
           retryable={typeof data.paired === 'boolean'}
           submit={async (f, requestId) => {
+            let sent
+            if (recorded) {
+              if (!clip) throw new Error('Your video is still being prepared. Try again in a moment.')
+              const id = await uploadClip({ blob: clip.blob, mime: clip.mime, plan: plan.id,
+                requestId: clip.requestId, call: api, put: putPiece })
+              sent = { test: true, clip: id, flags: clip.flags, flagTotals: clip.flagTotals }
+            }
             await save(
               'record',
               {
                 plan: plan.id,
                 requestId,
-                reps: mode === 'manual' ? +f.reps : stats.reps,
-                tempo: stats.tempo,
-                range: stats.range,
+                reps: mode === 'manual' ? +f.reps : stats.reps || 0,
+                tempo: stats.tempo ?? null,
+                range: stats.range ?? null,
+                ...sent,
                 source: rehearsal?.source || mode,
                 pain: f.pain ? +f.pain : null,
                 note: f.note,
               },
-              rehearsal?.saved || 'Practice saved',
+              sent ? 'Test sent to your therapist' : rehearsal?.saved || 'Practice saved',
             )
             close()
           }}
         >
+          {recorded && (clip
+            ? <Video blob={clip.blob} flags={clip.flags} totals={clip.flagTotals} />
+            : <p role="status">Preparing your video…</p>)}
           {!rehearsal && (
             <div className="review-summary">
               <h3>{mode === 'manual' ? 'Your own count' : 'Camera estimate'}</h3>
@@ -446,9 +491,9 @@ export function Tracker({ plan }) {
           </label>
           <button type="button" className="link" onClick={() => reset('')}>
             <RotateCcw />
-            Start over
+            {recorded ? 'Discard recording' : 'Start over'}
           </button>
-          {__CONNECTED_RELEASE__ && mode === 'camera' && <button type="button" className="link" onClick={()=>reset('manual')}>Use my own count</button>}
+          {__CONNECTED_RELEASE__ && mode === 'camera' && !recorded && <button type="button" className="link" onClick={()=>reset('manual')}>Use my own count</button>}
         </Form>
       ) : (
         <div className={live ? 'live-practice' : 'stack'}>
@@ -487,6 +532,9 @@ export function Tracker({ plan }) {
                   <small className="camera-state" role="status">{trackerStatus}</small>
                   <b aria-live="polite">{stats.cue ? framePrompt(item, stats) : (previewReady ? 'Move into view.' : 'Starting your camera…')}</b>
                   {sound === 'unavailable' && <small role="status">Voice unavailable. Follow the on-screen cue.</small>}
+                  {recorded && <small className="recording-timer">Recording {timer(stats.seconds || 0)}</small>}
+                  {stats.warnings?.map((code) => <small key={code} className="camera-warning" role="status">{warningText[code]}</small>)}
+                  {testing && recording === false && <small role="status">This browser can’t record video. You can still practise and save your numbers.</small>}
                 </div>
                 <div className="camera-count" aria-label={`${stats.reps || 0} of ${plan.reps} repetitions`}>
                   <strong>{stats.reps || 0}<span> / {plan.reps}</span></strong>
@@ -505,10 +553,10 @@ export function Tracker({ plan }) {
             <div className={live ? 'camera-actions' : 'row wrap'}>
               {__CONNECTED_RELEASE__ && live && <button type="button" className="secondary" onClick={()=>reset('manual')}>Log by hand</button>}
               <button className="secondary" onClick={() => reset('')}>
-                {live && <Square aria-hidden="true" />} Stop
+                {live && !recorded && <Square aria-hidden="true" />} {recorded ? 'Cancel' : 'Stop'}
               </button>
-              <button className="primary" disabled={!stats.reps} onClick={() => { silence(); finish(true) }}>
-                Review result
+              <button className="primary" disabled={!recorded && !stats.reps} onClick={() => { silence(); finish(true) }}>
+                {recorded ? <><Square aria-hidden="true" /> Stop</> : 'Review result'}
               </button>
             </div>
           </div>

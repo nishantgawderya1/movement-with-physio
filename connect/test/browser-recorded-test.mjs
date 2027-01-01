@@ -1,0 +1,128 @@
+import assert from 'node:assert/strict'
+import { randomBytes } from 'node:crypto'
+import { createServer } from 'node:http'
+import { createRequire } from 'node:module'
+import { resolve } from 'node:path'
+import { createClient } from '@libsql/client'
+import { configure } from '../server/handler.mjs'
+import { invitation } from '../server/auth.mjs'
+import { createSiteHandler } from '../scripts/site.mjs'
+
+// The built site against a real in-memory service. The camera is a drawn canvas.
+const { chromium } = createRequire(new URL('../../studio/package.json', import.meta.url))('playwright')
+const shots = process.argv[2]
+const db = createClient({ url: 'file::memory:' })
+const key = randomBytes(32)
+const runtime = configure(
+  { CONNECT_MASTER: key.toString('hex'), CONNECT_INVITE_UNTIL: String(Date.now() + 600_000) }, db)
+const server = createServer()
+await new Promise((done) => server.listen(0, '127.0.0.1', done))
+const origin = 'http://127.0.0.1:' + server.address().port
+server.on('request', await createSiteHandler({ origin, runtime, allowAddress: (ip) => ip === '127.0.0.1' }))
+
+async function api(action, body, token) {
+  const res = await fetch(origin + '/api/' + action, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(token && { Authorization: 'Bearer ' + token }) },
+    body: JSON.stringify(body),
+  })
+  const value = await res.json()
+  assert.equal(res.status, 200, action + ' ' + value.error)
+  return value
+}
+const activate = async (username, role, name) => (await api('activate', {
+  username, name, password: randomBytes(16).toString('hex'), code: invitation(key, role),
+})).token
+
+const therapist = await activate('therapist', 'therapist', 'Test therapist')
+const patient = await activate('patient', 'patient', 'Test patient')
+await api('assign', { patient: 1, exercise: 'raise', reps: 3, test: true }, therapist)
+
+const browser = await chromium.launch({ channel: 'chrome', headless: true })
+const button = (target, name) => target.getByRole('button', { name, exact: true })
+const errors = []
+
+async function open(token) {
+  const context = await browser.newContext({ viewport: { width: 390, height: 800 } })
+  await context.addInitScript((ticket) => {
+    sessionStorage.setItem('ticket', ticket)
+    navigator.mediaDevices.getUserMedia = async (opts) => {
+      if (opts.audio !== false) throw Error('Unexpected microphone capture')
+      const frame = document.createElement('canvas')
+      frame.width = 360
+      frame.height = 640
+      const stream = frame.captureStream(12)
+      let n = 0
+      const track = stream.getVideoTracks()[0]
+      const timer = setInterval(() => {
+        if (track.readyState !== 'live') return clearInterval(timer)
+        const ctx = frame.getContext('2d')
+        ctx.fillStyle = n++ % 2 ? '#335544' : '#554433'
+        ctx.fillRect(0, 0, frame.width, frame.height)
+      }, 80)
+      return stream
+    }
+  }, token)
+  const page = await context.newPage()
+  page.setDefaultTimeout(20000)
+  page.on('pageerror', (e) => errors.push(e.message))
+  const clipRequests = []
+  page.on('request', (r) => { if (r.url().includes('/api/clip')) clipRequests.push(r.url()) })
+  await page.goto(origin + '/?signin=1')
+  const nav = page.getByRole('navigation', { name: 'Workspace navigation' })
+  return { page, nav, clipRequests, context }
+}
+
+async function record(page, nav) {
+  await button(nav, 'Exercises').click()
+  await page.locator('article.plan').getByRole('button', { name: /^(Start|Repeat)/ }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByText('your therapist can watch this video').waitFor()
+  await button(dialog, 'Record test').click()
+  await dialog.locator('.camera-actions button:enabled', { hasText: 'Stop' }).waitFor()
+  await page.waitForTimeout(2000)
+  return dialog
+}
+
+try {
+  // A hidden tab throws the recording away.
+  const first = await open(patient)
+  let dialog = await record(first.page, first.nav)
+  await first.page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true })
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await dialog.getByText('The recording was discarded.').waitFor()
+  assert.equal(first.clipRequests.length, 0)
+  await first.context.close()
+
+  // Record, review and send.
+  const second = await open(patient)
+  await second.page.route('**/api/record', (route) => route.continue({
+    // A drawn camera has no body, so add one marker for the therapist to open.
+    postData: JSON.stringify({ ...route.request().postDataJSON(), flags: '1:side', flagTotals: 'side:1' }),
+  }))
+  dialog = await record(second.page, second.nav)
+  await button(dialog, 'Stop').click()
+  await dialog.locator('video[src^="blob:"]').waitFor()
+  await button(dialog, 'Close').click()
+  await dialog.getByText('Discard this recording?').waitFor()
+  await button(dialog, 'Keep it').click()
+  assert.equal(second.clipRequests.length, 0, 'nothing uploads before Send')
+  if (shots) await second.page.screenshot({ path: resolve(shots, 'recorded-test-review.png') })
+  await button(dialog, 'Send to therapist').click()
+  await dialog.waitFor({ state: 'detached' })
+  assert.ok(second.clipRequests.length >= 2)
+  let state = await api('state', {}, therapist)
+  assert.equal(state.results.length, 1)
+  assert.ok(state.results[0].clip)
+  assert.equal(state.results[0].reps, 0)
+  await second.context.close()
+
+  assert.deepEqual(errors, [])
+  console.log('Recorded test: patient and therapist flows passed.')
+} finally {
+  await browser.close()
+  server.close()
+  db.close()
+}
