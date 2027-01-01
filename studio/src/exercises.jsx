@@ -28,7 +28,7 @@ import './camera-practice.css'
 import { bodyAreas, movements, movementById } from '../../connect/catalogue.mjs'
 import { api, putPiece, Avatar, CareSearch, dayStart, dayKey, deviceApp, Empty, Form, fullDate, Modal, today, useStudio, when } from './common'
 import { uploadClip } from './clip-upload.mjs'
-import { timer, Video, warningText } from './test-clip'
+import { TestResult, timer, Video, warningText } from './test-clip'
 import { InvitationList } from './invitations'
 
 const icons = { curl: BicepsFlexed, raise: PersonStanding, knee: Armchair }
@@ -60,7 +60,7 @@ export function PlanList({ plans, showArea = true }) {
                 {__CONNECTED_RELEASE__ && showArea && <small>{exercise(p.exercise)?.region}</small>}
                 <h3>{exercise(p.exercise).name}</h3>
                 <p>
-                  {p.reps} {p.reps === 1 ? 'rep' : 'reps'} daily{done ? ' · Completed today' : ''}
+                  {p.reps} {p.reps === 1 ? 'rep' : 'reps'} daily{p.test ? ' · Recorded test' : ''}{done ? ' · Completed today' : ''}
                 </p>
                 {p.instructions && <p className="note">{p.instructions}</p>}
               </div>
@@ -130,7 +130,7 @@ export function Assignment({ peer }) {
           await save(
             'assign',
             { ...fields, patient: peer.id, reps: +fields.reps,
-              ...(__CONNECTED_RELEASE__ && { shoulderHeightCue: fields.shoulderHeightCue === 'on' }),
+              ...(__CONNECTED_RELEASE__ && { shoulderHeightCue: fields.shoulderHeightCue === 'on', test: fields.test === 'on' }),
               requestId, shareInChat: peer.shareInChat },
             'Exercise assigned to ' + peer.name,
           )
@@ -162,6 +162,10 @@ export function Assignment({ peer }) {
         {__CONNECTED_RELEASE__ && exercise(selected)?.shoulderHeightCue && <label className="intake-consent">
           <input type="checkbox" name="shoulderHeightCue" />
           Cue the patient to lower their hand if the camera sees it above shoulder height.
+        </label>}
+        {__CONNECTED_RELEASE__ && exercise(selected)?.tracked && <label className="intake-consent">
+          <input type="checkbox" name="test" />
+          Ask for a recorded test
         </label>}
         <label>
           Daily repetitions
@@ -617,7 +621,7 @@ export function Week({ results }) {
 }
 
 export function History({ results }) {
-  const { patient, go } = useStudio()
+  const { patient, go, save } = useStudio()
   function discuss(result) {
     const name = exercise(result.exercise).name
     const session = fullDate(result.at) + ' IST'
@@ -647,6 +651,8 @@ export function History({ results }) {
               {r.pain != null && ' · Pain ' + r.pain + '/10'}
             </p>
             {r.note && <p className="note">{r.note}</p>}
+            {__CONNECTED_RELEASE__ && r.test && <TestResult result={r}
+              remove={patient ? () => save('clipdelete', { result: r.id }, 'Video deleted') : null} />}
             {__CONNECTED_RELEASE__ && (
               <button type="button" className="link" onClick={() => discuss(r)}>
                 <MessageCircle aria-hidden="true" />

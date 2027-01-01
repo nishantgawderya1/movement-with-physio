@@ -63,7 +63,7 @@ The legacy service has an exercise catalog and a tracking-session schema in `bac
 | `render.js` | Mirrored video, measured joints, angle overlay and labelled replay |
 | `vendor/` | Offline model, runtime, Apache license and third-party notices |
 
-The tracker requests video only. It stops the camera on completion, manual stop, tab hiding, page exit or failure. A pending permission grant is released if the screen was closed. Frames and coordinates stay in the browser. Only summary values reach the UI. On save the form submits the plan ID, source, repetition count, range, tempo, optional pain score and note to the local Studio service. No video file is created. The application records no pain score for a replay.
+The tracker requests video only. It stops the camera on completion, manual stop, tab hiding, page exit or failure. A pending permission grant is released if the screen was closed. Frames and coordinates stay in the browser. Only summary values reach the UI. On save the form submits the plan ID, source, repetition count, range, tempo, optional pain score and note to the local Studio service. No video file is created for ordinary practice. In the connected app, a therapist can ask for a recorded test: the camera stream is recorded for up to 60 seconds, with trunk lean and shoulder tilt warnings (`posture.js`), and is uploaded only if the patient presses Send. It is stored encrypted, readable by that patient and therapist, and removed after 30 days. The application records no pain score for a replay.
 
 ### Verification
 

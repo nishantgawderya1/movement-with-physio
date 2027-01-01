@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { getPiece } from './common'
 import './test-clip.css'
 
 export const warningText = {
@@ -52,6 +53,64 @@ export function Video({ blob, flags, totals }) {
     <div className="test-clip">
       {url && <video ref={video} src={url} controls muted playsInline preload="auto" onLoadedMetadata={findDuration} />}
       <Warnings flags={flags} totals={totals} onSeek={seek} />
+    </div>
+  )
+}
+
+// Loads the pieces only when someone asks to watch.
+export function ClipPlayer({ result }) {
+  const [blob, setBlob] = useState(null),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState('')
+  const open = useRef(true)
+  useEffect(() => {
+    open.current = true
+    return () => { open.current = false }
+  }, [])
+  async function load() {
+    setBusy(true)
+    setError('')
+    try {
+      const first = await getPiece(result.id, 0)
+      const parts = [first.data]
+      for (let seq = 1; seq < first.chunks && open.current; seq++)
+        parts.push((await getPiece(result.id, seq)).data)
+      if (open.current) setBlob(new Blob(parts, { type: first.mime }))
+    } catch (e) {
+      if (open.current) setError(e.message)
+    } finally {
+      if (open.current) setBusy(false)
+    }
+  }
+  if (blob) return <Video blob={blob} flags={result.flags} totals={result.flagTotals} />
+  return (
+    <div>
+      <button type="button" className="secondary small" disabled={busy} onClick={load}>
+        {busy ? 'Loading video…' : 'Watch video'}
+      </button>
+      {error && <p role="alert">{error}</p>}
+      <Warnings flags={result.flags} totals={result.flagTotals} />
+    </div>
+  )
+}
+
+export function TestResult({ result, remove }) {
+  const [confirming, confirm] = useState(false),
+    [error, setError] = useState('')
+  return (
+    <div className="test-result">
+      <p><b>Recorded test</b></p>
+      {result.clip
+        ? <ClipPlayer key={result.clip} result={result} />
+        : <><p className="muted">Video removed</p><Warnings flags={result.flags} totals={result.flagTotals} /></>}
+      {remove && result.clip && (confirming
+        ? <div className="row wrap">
+            <span>Delete this video? Your numbers stay.</span>
+            <button type="button" className="secondary small" onClick={() => confirm(false)}>Keep it</button>
+            <button type="button" className="secondary small" onClick={() => remove().catch((e) => setError(e.message))}>Delete for good</button>
+          </div>
+        : <button type="button" className="link" onClick={() => confirm(true)}>Delete video</button>)}
+      {error && <p role="alert">{error}</p>}
     </div>
   )
 }

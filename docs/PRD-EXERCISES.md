@@ -22,7 +22,7 @@ A therapist should be able to answer “Which movement did I assign, how much wa
 | Activity | Total recorded non-replay repetitions per IST day, including partial sets. Example history belongs to the fictional account. |
 | Manual result | Patient-entered count with no inferred travel or tempo |
 
-The three movements are shoulder raise, elbow curl and seated knee extension. The browser uses pretrained MediaPipe landmarks. [Model notes](../studio/MOTION.md) describe the implementation, cutoffs and tests. Camera data stays in memory on the device. Actual video visits send media to the other participant independently of the exercise tracker.
+The three movements are shoulder raise, elbow curl and seated knee extension. The browser uses pretrained MediaPipe landmarks. [Model notes](../studio/MOTION.md) describe the implementation, cutoffs and tests. Camera data stays in memory on the device, unless the therapist asked for a [recorded test](superpowers/specs/2027-01-01-recorded-exercise-test-design.md) and the patient presses Send. Actual video visits send media to the other participant independently of the exercise tracker.
 
 ## Failure paths
 

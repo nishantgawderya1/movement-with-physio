@@ -7,6 +7,7 @@ import { createClient } from '@libsql/client'
 import { configure } from '../server/handler.mjs'
 import { invitation } from '../server/auth.mjs'
 import { createSiteHandler } from '../scripts/site.mjs'
+import { movements } from '../catalogue.mjs'
 
 // The built site against a real in-memory service. The camera is a drawn canvas.
 const { chromium } = createRequire(new URL('../../studio/package.json', import.meta.url))('playwright')
@@ -118,6 +119,44 @@ try {
   assert.ok(state.results[0].clip)
   assert.equal(state.results[0].reps, 0)
   await second.context.close()
+
+  // The therapist can only ask for a test of a tracked exercise, and can watch it.
+  const third = await open(therapist)
+  await button(third.nav, 'Patients').click()
+  await button(third.page, 'Assign exercise').click()
+  const assignment = third.page.getByRole('dialog')
+  const checkbox = assignment.getByRole('checkbox', { name: 'Ask for a recorded test' })
+  await assignment.getByLabel('Movement', { exact: true }).selectOption('raise')
+  await checkbox.waitFor()
+  await assignment.getByLabel('Movement', { exact: true }).selectOption(movements.find((m) => !m.tracked).id)
+  await checkbox.waitFor({ state: 'detached' })
+  await button(assignment, 'Close').click()
+  const entry = third.page.locator('.history article')
+  await entry.getByText('Recorded test').waitFor()
+  await button(entry, 'Watch video').click()
+  await third.page.waitForFunction(() => {
+    const v = document.querySelector('.history video')
+    return v?.videoWidth > 0 && Number.isFinite(v.duration) && v.duration >= 1.5
+  })
+  await button(entry, '0:01 · Trunk leaning sideways').click()
+  await third.page.waitForFunction(() => document.querySelector('.history video').currentTime >= 0.9)
+  assert.equal(await entry.getByRole('button', { name: 'Delete video' }).count(), 0)
+  if (shots) await third.page.screenshot({ path: resolve(shots, 'recorded-test-therapist.png'), fullPage: true })
+
+  // Only the patient deletes the video; the numbers stay for both.
+  const fourth = await open(patient)
+  await button(fourth.nav, 'Exercises').click()
+  await fourth.page.getByRole('button', { name: 'Practice history' }).click()
+  const mine = fourth.page.locator('.history article')
+  await button(mine, 'Delete video').click()
+  await button(mine, 'Delete for good').click()
+  await mine.getByText('Video removed').waitFor()
+  state = await api('state', {}, therapist)
+  assert.equal(state.results[0].clip, undefined)
+  assert.equal(state.results[0].flags, '1:side')
+  await third.page.reload()
+  await button(third.nav, 'Patients').click()
+  await third.page.locator('.history article').getByText('Video removed').waitFor()
 
   assert.deepEqual(errors, [])
   console.log('Recorded test: patient and therapist flows passed.')
