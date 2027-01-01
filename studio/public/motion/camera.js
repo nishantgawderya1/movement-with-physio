@@ -49,6 +49,7 @@ export function startMotion({ video, canvas, exercise, mode, target, shoulderHei
     recorder = null
     window.removeEventListener('pagehide', stop)
     document.removeEventListener('visibilitychange', checkVisibility)
+    window.removeEventListener('revive:background', background)
     clearTimeout(stallTimer)
     if (frame !== undefined) {
       if (videoCallbacks) video.cancelVideoFrameCallback(frame)
@@ -74,6 +75,13 @@ export function startMotion({ video, canvas, exercise, mode, target, shoulderHei
 
   function checkVisibility() {
     if (document.hidden) fail('Camera stopped while the tab was hidden. Start again when ready.')
+  }
+
+  // The Android shell announces backgrounding before the page is hidden.
+  function background(event) {
+    if (!recorder) return
+    event.preventDefault()
+    fail('Camera stopped while the app was in the background.')
   }
 
   function scheduleFrame() {
@@ -119,7 +127,8 @@ export function startMotion({ video, canvas, exercise, mode, target, shoulderHei
       }
       if (recorder) {
         const seconds = (capturedAt - recordedFrom) / 1000
-        const { active, started } = posture(landmarks[0], video.videoWidth, video.videoHeight, capturedAt)
+        const { active, started } = posture(
+          landmarks[0], video.videoWidth, video.videoHeight, capturedAt, result.phase === 'ready')
         for (const code of started) markers.add(code, seconds)
         const timeUp = seconds >= MAX_RECORD_SECONDS
         result = { ...result, warnings: active, seconds, timeUp, done: result.done || timeUp }
@@ -183,6 +192,7 @@ export function startMotion({ video, canvas, exercise, mode, target, shoulderHei
   }
   window.addEventListener('pagehide', stop)
   document.addEventListener('visibilitychange', checkVisibility)
+  window.addEventListener('revive:background', background)
   start()
   return { stop }
 }

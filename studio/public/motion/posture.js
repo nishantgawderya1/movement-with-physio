@@ -18,6 +18,7 @@ const views = {
 const HOLD_MS = 500
 const MAX_GAP_MS = 450
 const CLEAR_BY = 2
+const STILL_DEGREES = 3
 const degrees = (y, x) => (Math.atan2(y, x) * 180) / Math.PI
 
 export function createPosture(exerciseId) {
@@ -49,7 +50,8 @@ export function createPosture(exerciseId) {
     if (!baseline) samples = []
   }
 
-  return function update(points, width, height, now) {
+  // `resting` says the counter sees the exercise's starting position.
+  return function update(points, width, height, now, resting = true) {
     const started = []
     if (!limits) return { active: [], started }
     if (last !== null && now - last > MAX_GAP_MS) reset()
@@ -60,6 +62,14 @@ export function createPosture(exerciseId) {
     }
     last = now
     if (!baseline) {
+      // Walking into view or sitting down must not become the reference.
+      if (!resting) {
+        samples = []
+        return { active: [], started }
+      }
+      const moved = samples.some((s) => states.some(({ code }) =>
+        Math.abs(s.angles[code] - angles[code]) > STILL_DEGREES))
+      if (moved) samples = []
       samples.push({ at: now, angles })
       if (now - samples[0].at >= HOLD_MS) {
         baseline = Object.fromEntries(states.map(({ code }) =>

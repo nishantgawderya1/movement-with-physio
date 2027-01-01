@@ -11,8 +11,8 @@ async function setup(t) {
   const db = createClient({ url: 'file::memory:' })
   t.after(() => db.close())
   const key = randomBytes(32)
-  const runtime = configure(
-    { CONNECT_MASTER: key.toString('hex'), CONNECT_INVITE_UNTIL: String(Date.now() + 60_000) }, db)
+  const env = { CONNECT_MASTER: key.toString('hex'), CONNECT_INVITE_UNTIL: String(Date.now() + 60_000) }
+  let runtime = configure(env, db)
   async function send(action, body, token, headers = {}) {
     const binary = Buffer.isBuffer(body)
     const req = {
@@ -57,7 +57,12 @@ async function setup(t) {
     plan, source: 'camera', test: true, clip, reps: 2, flags: '1:side', flagTotals: 'side:1',
     requestId: randomUUID(),
   }, patient)
-  return { db, send, therapist, patient, other, plan, start, put, upload, record }
+  // A new server instance, as after a cold start.
+  const restart = () => (runtime = configure(env, db))
+  const clips = async () => Number((await db.execute('SELECT COUNT(*) AS n FROM mwpc_clips')).rows[0].n)
+  const pieces = async () => Number((await db.execute('SELECT COUNT(*) AS n FROM mwpc_chunks')).rows[0].n)
+  return { db, send, therapist, patient, other, plan, start, put, upload, record, restart, clips, pieces,
+    runtime: () => runtime }
 }
 
 test('a sent clip reaches the assigning therapist and nobody else', async (t) => {
@@ -116,4 +121,42 @@ test('ten uploads a day; retries are free', async (t) => {
   for (let i = 1; i < 10; i++) assert.equal((await start(10)).statusCode, 200)
   assert.equal((await start(10, first)).statusCode, 200)
   assert.equal((await start(10)).statusCode, 429)
+})
+
+const age = (db) => db.execute({ sql: 'UPDATE mwpc_clips SET created = ?', args: [Date.now() - 2 * 86_400_000] })
+
+test('a video whose result was never saved is removed after a day; a sent one stays', async (t) => {
+  const { db, send, therapist, patient, plan, upload, record, restart, clips } = await setup(t)
+  assert.equal((await record(await upload(randomBytes(100)))).statusCode, 200)
+  const unsent = await upload(randomBytes(100))
+  const failed = await send('record', {
+    plan, source: 'camera', test: true, clip: unsent, reps: 2, flags: 'bad', flagTotals: '',
+  }, patient)
+  assert.equal(failed.statusCode, 400)
+  await age(db)
+  restart()
+  await send('state', {}, therapist)
+  assert.equal(await clips(), 1)
+})
+
+test('a delete that fails can be retried', async (t) => {
+  const { send, patient, upload, record, runtime, pieces } = await setup(t)
+  const result = (await record(await upload(randomBytes(100)))).value.results[0].id
+  const remove = runtime().clips.remove
+  runtime().clips.remove = async () => {
+    runtime().clips.remove = remove
+    throw new TypeError('connection lost')
+  }
+  assert.equal((await send('clipdelete', { result }, patient)).statusCode, 503)
+  assert.equal((await send('clipdelete', { result }, patient)).statusCode, 200)
+  assert.equal(await pieces(), 0)
+})
+
+test('expired videos are removed by ordinary use, without a new sign-in', async (t) => {
+  const { db, send, therapist, upload, record, restart, clips } = await setup(t)
+  await record(await upload(randomBytes(100)))
+  await db.execute('UPDATE mwpc_clips SET expires = 1')
+  restart()
+  await send('state', {}, therapist)
+  assert.equal(await clips(), 0)
 })

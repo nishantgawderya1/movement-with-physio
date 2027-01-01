@@ -97,6 +97,36 @@ try {
   assert.equal(first.clipRequests.length, 0)
   await first.context.close()
 
+  // The Android app going to the background also discards, with no leftover prompt.
+  const phone = await open(patient)
+  let shell = await record(phone.page, phone.nav)
+  await button(shell, 'Close').click()
+  await shell.getByText('Discard this recording?').waitFor()
+  assert.ok(await shell.evaluate((el) => el.querySelector('.camera-stage').getBoundingClientRect().height > 150),
+    'the camera stays visible behind the prompt')
+  await phone.page.evaluate(() => window.stopMedia())
+  await shell.getByText('The recording was discarded.').waitFor()
+  assert.equal(await shell.getByText('Discard this recording?').count(), 0)
+  await button(shell, 'Close').click()
+  await shell.waitFor({ state: 'detached' })
+
+  // Discarding while the video is uploading stops it reaching the therapist.
+  await phone.page.route('**/api/clipput', async (route) => {
+    await new Promise((done) => setTimeout(done, 1500))
+    await route.continue()
+  })
+  shell = await record(phone.page, phone.nav)
+  await button(shell, 'Stop').click()
+  await shell.locator('video[src^="blob:"]').waitFor()
+  await phone.page.evaluate(() => window.stopMedia())
+  assert.equal(await shell.getByText('Discard this recording?').count(), 0, 'review survives backgrounding')
+  await button(shell, 'Send to therapist').click()
+  await phone.page.waitForRequest('**/api/clipput')
+  await button(shell, 'Discard recording').click()
+  await phone.page.waitForTimeout(4000)
+  assert.equal((await api('state', {}, therapist)).results.length, 0, 'a discarded video is never sent')
+  await phone.context.close()
+
   // Record, review and send.
   const second = await open(patient)
   await second.page.route('**/api/record', (route) => route.continue({

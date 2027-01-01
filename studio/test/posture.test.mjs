@@ -78,3 +78,19 @@ test('markers keep the first 12 and count them all', () => {
   assert.equal(flags.split(',')[0], '0.3:side')
   assert.equal(flagTotals, 'side:14,tilt:1')
 })
+
+test('the baseline waits for a still starting position', () => {
+  const update = createPosture('curl')
+  let now = 0
+  const run = (lean, seconds, resting) => {
+    const started = []
+    for (const end = now + seconds * 1000; now < end; now += 50)
+      started.push(...update(body({ lean: typeof lean === 'function' ? lean(now) : lean }), W, H, now, resting).started)
+    return started
+  }
+  run(30, 1, false) // still getting into position
+  run((t) => (t % 200 < 100 ? 0 : 12), 1, true) // at rest angle but not still
+  run(0, 0.7, true)
+  assert.deepEqual(run(0, 1, false), [])
+  assert.deepEqual(run(13, 0.7, false), ['fore'])
+})

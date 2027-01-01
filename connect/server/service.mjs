@@ -46,8 +46,21 @@ async function getIce(env) {
   return privateRelay(env)
 }
 
-// A failed cleanup must never block signing in or using a clip.
-const sweep = (clips) => clips?.sweep(Date.now()).catch((error) => console.error('Clip sweep failed', error.name))
+// Any request can trigger this, at most hourly per instance, so retention does
+// not depend on how people sign in. A failed cleanup never blocks the request.
+async function maintain(runtime) {
+  const { store, clips } = runtime
+  const now = Date.now()
+  if (!clips || now - (runtime.sweptAt ?? 0) < 60 * minute) return
+  runtime.sweptAt = now
+  try {
+    const keep = await store.transact(initialState, async (db) => (
+      { value: db.results.map((r) => r.clip).filter(Boolean), changed: false }))
+    await clips.sweep(now, keep)
+  } catch (error) {
+    console.error('Clip sweep failed', error.name)
+  }
+}
 
 // Reads the session without writing, for work that happens outside the snapshot.
 const look = (store, token, read) => store.transact(initialState, async (db) => (
@@ -61,7 +74,6 @@ function testPlan(db, user, id) {
 }
 
 async function clipAction({ store, secret, clips }, action, body, token) {
-  await sweep(clips)
   if (action === 'clipstart') {
     const { plan, user } = await look(store, token, (db, user) => ({ plan: testPlan(db, user, body.plan), user }))
     const admit = async () => check(
@@ -87,6 +99,7 @@ export async function execute(runtime, action, body, token, ip, device = false) 
   const {store,secret,expires,env,clips} = runtime
   const auth = action === 'activate' || action === 'login'
   check(body && !Array.isArray(body) && typeof body === 'object', 400, 'Send a JSON object.')
+  await maintain(runtime)
   if (action.startsWith('google')) return google(runtime,action,body,token,ip,device)
   if (auth) {
     const key = mac(secret, 'limit:' + ip).toString('hex')
@@ -98,7 +111,6 @@ export async function execute(runtime, action, body, token, ip, device = false) 
   } else {
     check(typeof token === 'string' && /^[\w-]{43}$/.test(token), 401, 'Sign in to continue.')
   }
-  if (auth) await sweep(clips)
   if (['clipstart', 'clipput', 'clipget'].includes(action)) return clipAction(runtime, action, body, token)
   let context
   if (action === 'record' && body.test === true && typeof body.clip === 'string') {
@@ -106,7 +118,11 @@ export async function execute(runtime, action, body, token, ip, device = false) 
     const { plan, user } = await look(store, token, (db, user) => ({ plan: testPlan(db, user, body.plan), user }))
     context = { clip: await clips.attach(body.clip, user.id, plan.id) }
   }
-  let removed
+  if (action === 'clipdelete') {
+    // Delete the video first, so a failure leaves the result able to retry.
+    const id = await look(store, token, (db, user) => user.role === 'patient' ? clipFor(db, user, body.result) : null)
+    if (id) await clips.remove(id)
+  }
   const result = await store.transact(initialState, async (db) => {
     if (auth) return { value: await signIn(db, action, body, secret, expires, device), changed: true }
     const { key, user } = getSession(db, token)
@@ -133,7 +149,6 @@ export async function execute(runtime, action, body, token, ip, device = false) 
       'Your therapist needs to activate their account first.',
     )
     const rooms = db.rooms
-    if (action === 'clipdelete' && user.role === 'patient') removed = clipFor(db, user, body.result)
     const value = handleCare(db, user, action, body, key, context)
     if (value.user) {
       value.paired = paired
@@ -143,8 +158,6 @@ export async function execute(runtime, action, body, token, ip, device = false) 
     }
     return { value, changed: action === 'room' ? db.rooms !== rooms : !['state', 'inbox', 'intakeview', 'interview', 'chartview', 'prescription'].includes(action) }
   })
-  // The record is detached first, so a failure here only leaves an unreachable clip.
-  if (removed) await clips.remove(removed)
   if (action !== 'ice') return result
   check(
     await store.limit(mac(secret, 'ice:' + token).toString('hex'), 20, 10 * minute),

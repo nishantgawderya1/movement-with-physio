@@ -133,6 +133,10 @@ export function createClips({ client, secret, space }) {
     attach,
     get,
     remove: (id) => drop('id = ?', [String(id)]),
-    sweep: (now) => drop('expires <= ? OR (attached = 0 AND created <= ?)', [now, now - day]),
+    // `keep` lists the clips a saved result points to. Anything else was never
+    // delivered, even if sending got as far as marking it.
+    sweep: (now, keep) => drop(
+      'expires <= ? OR (created <= ? AND id NOT IN (SELECT value FROM json_each(?)))',
+      [now, now - day, JSON.stringify(keep)]),
   }
 }

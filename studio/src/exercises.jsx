@@ -274,10 +274,22 @@ export function Tracker({ plan }) {
   const testing = __CONNECTED_RELEASE__ && plan.test === true
   const [recording, setRecording] = useState(null),
     [clip, keepClip] = useState(null),
-    [discarding, askDiscard] = useState(false)
+    [discarding, askDiscard] = useState(false),
+    [saving, setSaving] = useState(false)
   const attempt = useRef(0)
+  // Closing the dialog abandons any upload still running.
+  useEffect(() => () => { attempt.current++ }, [])
   const recorded = testing && mode === 'camera' && recording === true
+  const holding = Boolean(clip) || (review && recorded)
+  useEffect(() => {
+    if (!holding) return
+    // Backgrounding the app must not close a review.
+    const keepOpen = (event) => event.preventDefault()
+    window.addEventListener('revive:background', keepOpen)
+    return () => window.removeEventListener('revive:background', keepOpen)
+  }, [holding])
   function requestClose() {
+    if (saving) return
     if (recorded || clip) askDiscard(true)
     else close()
   }
@@ -343,7 +355,11 @@ export function Tracker({ plan }) {
         }
       },
       onError: (m) => {
-        if (active) { silence(); fail(m) }
+        if (!active) return
+        silence()
+        setRecording(null)
+        askDiscard(false)
+        fail(m)
       },
     })
     const stop = () => {
@@ -373,7 +389,7 @@ export function Tracker({ plan }) {
       fullScreen={live}
     >
       {discarding && (
-        <div className="notice" role="alertdialog" aria-label="Discard this recording?">
+        <div className="notice discard-prompt" role="alertdialog" aria-label="Discard this recording?">
           <p>Discard this recording?</p>
           <div className="row wrap">
             <button type="button" className="secondary" onClick={() => askDiscard(false)}>Keep it</button>
@@ -426,14 +442,20 @@ export function Tracker({ plan }) {
           icon={Check}
           retryable={typeof data.paired === 'boolean'}
           submit={async (f, requestId) => {
+            const current = attempt.current
+            const discarded = () => attempt.current !== current
             let sent
             if (recorded) {
               if (!clip) throw new Error('Your video is still being prepared. Try again in a moment.')
               const id = await uploadClip({ blob: clip.blob, mime: clip.mime, plan: plan.id,
-                requestId: clip.requestId, call: api, put: putPiece })
+                requestId: clip.requestId, call: api, put: putPiece, cancelled: discarded })
+              if (id === null) return
+              // From here the result is being saved and can no longer be discarded.
+              setSaving(true)
               sent = { test: true, clip: id, flags: clip.flags, flagTotals: clip.flagTotals }
             }
-            await save(
+            try {
+              await save(
               'record',
               {
                 plan: plan.id,
@@ -447,8 +469,11 @@ export function Tracker({ plan }) {
                 note: f.note,
               },
               sent ? 'Test sent to your therapist' : rehearsal?.saved || 'Practice saved',
-            )
-            close()
+              )
+            } finally {
+              setSaving(false)
+            }
+            if (!discarded()) close()
           }}
         >
           {recorded && (clip
@@ -493,7 +518,7 @@ export function Tracker({ plan }) {
             Note for your therapist <small>(optional)</small>
             <textarea name="note" maxLength="300" />
           </label>
-          <button type="button" className="link" onClick={() => reset('')}>
+          <button type="button" className="link" disabled={saving} onClick={() => reset('')}>
             <RotateCcw />
             {recorded ? 'Discard recording' : 'Start over'}
           </button>

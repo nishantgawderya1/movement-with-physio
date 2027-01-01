@@ -25,6 +25,8 @@ window.visualViewport?.addEventListener('scroll', measureViewport)
 
 // Android delegates hardware back and pause to this same first-party page.
 window.stopMedia = () => {
+  // A recorded test handles this itself, so that nothing asks to keep a lost clip.
+  if (!window.dispatchEvent(new Event('revive:background', { cancelable: true }))) return
   document
     .querySelector('dialog[open] video')
     ?.closest('dialog')

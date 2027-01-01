@@ -48,3 +48,15 @@ test('a clip over 10 MB is refused before anything leaves the device', async () 
   await assert.rejects(send(s, Buffer.alloc(10_000_001)), /over 10 MB/)
   assert.deepEqual(s.calls, [])
 })
+
+test('discarding stops the upload after the piece in flight', async () => {
+  const s = server()
+  let discarded = false
+  const id = await uploadClip({
+    blob: new Blob([randomBytes(1_200_000)]), mime: 'video/webm', plan: 1, requestId: 'r1', call: s.call,
+    put: async (...args) => { await s.put(...args); discarded = true },
+    cancelled: () => discarded,
+  })
+  assert.equal(id, null)
+  assert.deepEqual(s.calls, ['clipstart', 'put 0'])
+})
