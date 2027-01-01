@@ -165,5 +165,5 @@ export function createStore({ client, secret, space }) {
     return result.rowsAffected === 1
   }
 
-  return { transact, limit }
+  return { transact, limit, client }
 }
