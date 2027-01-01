@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { handleCare, leaveRooms } from '../server/care.mjs'
+import { clipFor, handleCare, leaveRooms } from '../server/care.mjs'
 import shortlist from '../catalogue.json' with { type: 'json' }
 import { movementById } from '../catalogue.mjs'
 
@@ -492,4 +492,80 @@ test('heartbeats, expiry, logout and booking status invalidate stale room keys',
   p('status', { id: 5, status: 'cancelled' })
   assert.deepEqual(db.rooms, {})
   rejected(db, 403, () => t('room', { id: 5, op: 'join' }))
+})
+
+const clip = { id: 'clip-1', expires: Date.now() + 86_400_000 }
+const taken = { plan: 1, source: 'camera', test: true, clip: 'clip-1', reps: 0, note: '',
+  flags: '3.5:side,12:tilt', flagTotals: 'side:3,tilt:1' }
+function testFixture() {
+  const f = fixture()
+  f.t('assign', { ...plan, test: true })
+  const send = (body = taken, context = { clip }) =>
+    handleCare(f.db, f.db.users[0], 'record', body, patientKey, context)
+  return { ...f, send }
+}
+
+test('a test assignment needs a camera-tracked exercise', () => {
+  const { db, t } = fixture()
+  const manual = shortlist.find((item) => !movementById(item.id).tracked)
+  rejected(db, 400, () => t('assign', { ...plan, exercise: manual.id, test: true }))
+  assert.equal(t('assign', { ...plan, test: true }).plans[0].test, true)
+})
+
+test('a test result may have zero reps and stays linked to its clip', () => {
+  const { t, send } = testFixture()
+  const saved = send().results[0]
+  assert.equal(saved.reps, 0)
+  assert.equal(saved.clip, 'clip-1')
+  assert.equal(saved.test, true)
+  assert.equal(saved.flags, '3.5:side,12:tilt')
+  assert.equal(saved.flagTotals, 'side:3,tilt:1')
+  assert.equal(t().results[0].clip, 'clip-1')
+})
+
+test('zero reps and unverified clips are refused', () => {
+  const { db, p, t, send } = testFixture()
+  rejected(db, 400, () => p('record', { plan: 1, source: 'camera', reps: 0 }))
+  rejected(db, 400, () => send(taken, {}))
+  rejected(db, 400, () => send({ ...taken, clip: 'other' }))
+  rejected(db, 400, () => send({ ...taken, clip: undefined }, {}))
+  rejected(db, 400, () => send({ ...taken, source: 'manual', reps: 1 }))
+  t('assign', plan)
+  rejected(db, 400, () => send({ ...taken, plan: 2 }))
+})
+
+test('warning markers are validated', () => {
+  const { db, send } = testFixture()
+  for (const bad of [
+    { flags: Array(13).fill('1:side').join(',') },
+    { flags: '3:slouch' },
+    { flags: '61:side' },
+    { flagTotals: 'side:x' },
+  ])
+    rejected(db, 400, () => send({ ...taken, ...bad }))
+})
+
+test('only the two participants can open a clip, until it expires', () => {
+  const { db, send } = testFixture()
+  send()
+  const id = db.results[0].id
+  db.users.push({ id: 4, role: 'therapist', name: 'Fourth' })
+  assert.equal(clipFor(db, db.users[0], id), 'clip-1')
+  assert.equal(clipFor(db, db.users[1], id), 'clip-1')
+  for (const user of [db.users[2], db.users[3]])
+    assert.throws(() => clipFor(db, user, id), (err) => err.status === 404)
+  db.results[0].clipExpires = Date.now() - 1
+  assert.throws(() => clipFor(db, db.users[0], id), (err) => err.status === 404)
+  assert.equal(handleCare(db, db.users[1], 'state', {}, therapistKey).results[0].clip, undefined)
+})
+
+test('the patient can delete a sent clip and keep the numbers', () => {
+  const { db, p, t, send } = testFixture()
+  send()
+  const result = db.results[0].id
+  rejected(db, 403, () => t('clipdelete', { result }))
+  const after = p('clipdelete', { result }).results[0]
+  assert.equal(after.clip, undefined)
+  assert.equal(after.test, true)
+  assert.equal(after.flags, '3.5:side,12:tilt')
 })

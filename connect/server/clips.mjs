@@ -61,7 +61,7 @@ export function createClips({ client, secret, space }) {
     return found
   }
 
-  async function start({ patient, therapist, plan, mime, bytes, requestId }) {
+  async function start({ patient, therapist, plan, mime, bytes, requestId, admit }) {
     const type = String(mime).split(';')[0]
     check(type === 'video/webm' || type === 'video/mp4', 400, 'This video format is not supported.')
     check(Number.isSafeInteger(bytes) && bytes > 0, 400, 'Check the video size.')
@@ -73,6 +73,7 @@ export function createClips({ client, secret, space }) {
     const used = (await query('SELECT COALESCE(SUM(bytes), 0) AS total FROM mwpc_clips WHERE space = ?', [space])).rows[0]
     check(Number(used.total) + bytes <= WORKSPACE_BYTES, 409,
       'Video storage is full. Contact your workspace administrator.')
+    await admit?.()
     const id = randomUUID()
     const chunks = Math.ceil(bytes / PIECE)
     const now = Date.now()

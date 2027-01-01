@@ -105,6 +105,17 @@ function inboxAfter(db, actor, after) {
     .sort((a, b) => a.id - b.id) }
 }
 
+const clipAvailable = (r, now) => Boolean(r.clip) && r.clipExpires > now
+
+// A clip is readable by its patient and the therapist who assigned that plan.
+export function clipFor(db, user, resultId) {
+  const result = db.results.find((r) => r.id === resultId)
+  const plan = result && db.plans.find((p) => p.id === result.plan)
+  requireThat(plan && plan[user.role] === user.id && clipAvailable(result, Date.now()),
+    'This video is unavailable.', 404)
+  return result.clip
+}
+
 function snapshot(db, user, now) {
   const patient = user.role === 'patient'
   const peer = patient ? 'therapist' : 'patient'
@@ -133,7 +144,7 @@ function snapshot(db, user, now) {
   const myPlans = db.plans.filter(mine)
   const plans = myPlans
     .filter((p) => p.archived !== true)
-    .map((p) => fields(p, 'id patient therapist exercise reps instructions shoulderHeightCue created active'))
+    .map((p) => fields(p, 'id patient therapist exercise reps instructions shoulderHeightCue test created active'))
     .sort((a, b) => b.created - a.created || a.id - b.id)
   // Use the original prescription to retain genuine historical results even
   // when the corresponding assignment has since been retired or archived.
@@ -143,7 +154,8 @@ function snapshot(db, user, now) {
     .map((r) => {
       const plan = byPlan.get(r.plan)
       return {
-        ...fields(r, 'id plan at source reps range tempo pain note'),
+        ...fields(r, 'id plan at source reps range tempo pain note test flags flagTotals'),
+        ...(clipAvailable(r, now) && fields(r, 'clip clipExpires')),
         ...fields(plan, 'patient therapist exercise'),
         target: plan.reps,
       }
@@ -294,7 +306,10 @@ function assign(db, therapist, body, now) {
     instructions: text(body.instructions, 300, true),
     ...(body.shoulderHeightCue === true && { shoulderHeightCue: true }),
     ...(body.shareInChat === true && {sharedInChat: true}),
+    ...(body.test === true && {test: true}),
   }
+  requireThat(!prescription.test || movementById(exercise).tracked,
+    'A recorded test needs a camera-tracked exercise.')
   const receipt = receiptFor(therapist, body.requestId)
   if (alreadySaved(db.plans, receipt, prescription)) return
   const plan = { ...prescription, id: nextId(db.plans), active: 1, created: now }
@@ -311,7 +326,27 @@ function assign(db, therapist, body, now) {
   commit(db, changes)
 }
 
-function saveResult(db, patient, body, now) {
+// Warning markers are short strings so the retry receipt can compare them.
+function markers(value, entry, max) {
+  const list = text(value, 300, true)
+  const rows = list ? list.split(',') : []
+  requireThat(rows.length <= max && rows.every((row) => entry.test(row)), 'Check the recorded warnings.')
+  return list
+}
+
+function testFields(plan, body, context) {
+  if (body.test !== true) {
+    requireThat(body.clip === undefined, 'Send this video as a recorded test.')
+    return {}
+  }
+  requireThat(plan.test && body.source === 'camera', 'This assignment does not ask for a recorded test.')
+  requireThat(context?.clip && context.clip.id === body.clip, 'Record a video before sending this test.')
+  const flags = markers(body.flags, /^(?:[0-5]?\d(?:\.\d)?|60):(?:side|tilt|fore)$/, 12)
+  const flagTotals = markers(body.flagTotals, /^(?:side|tilt|fore):\d{1,4}$/, 3)
+  return { test: true, clip: context.clip.id, clipExpires: context.clip.expires, flags, flagTotals }
+}
+
+function saveResult(db, patient, body, now, context) {
   const { source, reps, tempo = null, range = null, pain = null } = body
   const plan =
     validId(body.plan) &&
@@ -323,7 +358,9 @@ function saveResult(db, patient, body, now) {
   )
   requireThat(practiceSource(source), 'Choose camera tracking or a manual entry.')
   requireThat(source !== 'camera' || movementById(plan.exercise)?.tracked, 'Log this movement by hand.')
-  requireThat(integer(reps, 1, plan.reps), 'Check your repetition count.')
+  const recorded = testFields(plan, body, context)
+  // A test with no counted reps still shows the therapist what happened.
+  requireThat(integer(reps, recorded.test ? 0 : 1, plan.reps), 'Check your repetition count.')
   requireThat(tempo === null || within(tempo, 0, 3600))
   requireThat(range === null || integer(range, 0, 180))
   requireThat(pain === null || integer(pain, 0, 10))
@@ -335,6 +372,7 @@ function saveResult(db, patient, body, now) {
     tempo: source === 'manual' ? null : tempo,
     range: source === 'manual' ? null : range,
     pain,
+    ...recorded,
   }
   appendEntry(db, 'results', patient, body.requestId, result, now)
 }
@@ -458,7 +496,8 @@ function roomAction(db, user, sessionKey, body, now) {
   return { ready: Boolean(other), messages }
 }
 
-export function handleCare(db, user, action, body = {}, sessionKey) {
+// `context` carries values the server verified itself. Never fill it from a request.
+export function handleCare(db, user, action, body = {}, sessionKey, context) {
   const actor = validId(user?.id) && db.users.find((u) => u.id === user.id && u.role === user.role)
   requireThat(actor && ['patient', 'therapist'].includes(actor.role), 'Please sign in again.', 401)
   requireThat(record(body))
@@ -630,8 +669,14 @@ export function handleCare(db, user, action, body = {}, sessionKey) {
     }
     case 'record':
       only('patient')
-      saveResult(db, actor.id, body, now)
+      saveResult(db, actor.id, body, now, context)
       break
+    case 'clipdelete': {
+      only('patient')
+      const id = clipFor(db, actor, body.result)
+      commit(db, { results: db.results.map((r) => (r.clip === id ? { ...r, clip: '', clipExpires: 0 } : r)) })
+      break
+    }
     case 'startchat': {
       const target = db.users.find(u => u.id === body.peer && u.id !== actor.id && u.role === 'therapist')
       requireThat(target && actor.city && target.city?.toLowerCase() === actor.city.toLowerCase() && db.auth.some(a => a.id === target.id), 'Therapist unavailable in this city.', 403)

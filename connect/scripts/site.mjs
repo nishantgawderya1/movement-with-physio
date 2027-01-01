@@ -43,12 +43,13 @@ export async function createSiteHandler({ origin, runtime, allowAddress }) {
         req.query = { action: path.substring(5) }
         const data = []
         let size = 0
+        const upload = path === '/api/clipput'
         for await (const part of req) {
           size += part.length
-          if (size > 65536) return reject(res, 413)
+          if (size > (upload ? 524_288 : 65_536)) return reject(res, 413)
           data.push(part)
         }
-        req.body = Buffer.concat(data).toString('utf8')
+        req.body = upload ? Buffer.concat(data) : Buffer.concat(data).toString('utf8')
         return await handleRequest(req, res, () => runtime, origin)
       }
       if (!['GET', 'HEAD'].includes(req.method)) return reject(res, 405)
