@@ -78,14 +78,15 @@ const MIN_PRESENCE = 0.5
 const MAX_GAP_MS = 450
 const MIN_HOLD_MS = 100
 
+export const visible = (p) => Boolean(
+  p && p.visibility >= MIN_CONFIDENCE && (p.presence == null || p.presence >= MIN_PRESENCE) &&
+  p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1)
+
 /** Use source pixels. Normalized x and y have different scales on non-square cameras. */
 export function measure(points, indices, side, width, height) {
   if (!(width > 0 && height > 0 && Number.isFinite(width) && Number.isFinite(height))) return null
   const joints = indices.map((i) => points?.[i + (side === 'right' ? 1 : 0)])
-  const valid = (p) =>
-    p && p.visibility >= MIN_CONFIDENCE && (p.presence == null || p.presence >= MIN_PRESENCE) &&
-    p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1
-  if (!joints.every(valid)) return null
+  if (!joints.every(visible)) return null
   const [a, b, c] = joints
   const vector = (p) => [(p.x - b.x) * width, (p.y - b.y) * height]
   const [x, y] = vector(a)

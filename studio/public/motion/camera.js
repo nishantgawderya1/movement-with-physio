@@ -1,8 +1,11 @@
 import { createCounter } from './counter.js'
 import { drawCamera, WIDTH, HEIGHT } from './render.js'
+import { createMarkers, createPosture } from './posture.js'
+import { createRecorder } from './recorder.js'
 
 export { exercises } from './counter.js'
 const CAMERA_STALL_MS = 1200
+const MAX_RECORD_SECONDS = 60
 
 export async function loadModel() {
   const directory = typeof __MOTION_RUNTIME_DIR__ === 'string' ? __MOTION_RUNTIME_DIR__ : './vendor'
@@ -20,12 +23,16 @@ export async function loadModel() {
 }
 
 // The handle is available while permission and model loading are pending.
-export function startMotion({ video, canvas, exercise, mode, target, shoulderHeightCue, onFrame, onError }) {
+export function startMotion({ video, canvas, exercise, mode, target, shoulderHeightCue, onFrame, onError,
+  record = false, onClip, onRecording }) {
   if (mode !== 'camera') throw new RangeError('Choose live camera tracking.')
   const update = createCounter(exercise, target, { shoulderHeightCue })
   canvas.width = WIDTH
   canvas.height = HEIGHT
   const ctx = canvas.getContext('2d')
+  const posture = record ? createPosture(exercise) : null
+  const markers = record ? createMarkers() : null
+  let recorder, recordedFrom
   const videoCallbacks = typeof video.requestVideoFrameCallback === 'function'
   let stopped = false
   let stream, model, frame, stallTimer
@@ -37,6 +44,9 @@ export function startMotion({ video, canvas, exercise, mode, target, shoulderHei
   function stop() {
     if (stopped) return
     stopped = true
+    // Finishing starts before the tracks stop, so the clip keeps its last frames.
+    recorder?.finish().then((clip) => clip && onClip?.({ ...clip, ...markers.value() }))
+    recorder = null
     window.removeEventListener('pagehide', stop)
     document.removeEventListener('visibilitychange', checkVisibility)
     clearTimeout(stallTimer)
@@ -55,8 +65,11 @@ export function startMotion({ video, canvas, exercise, mode, target, shoulderHei
 
   function fail(message) {
     if (stopped) return
+    const discarded = Boolean(recorder)
+    recorder?.discard()
+    recorder = null
     stop()
-    onError(message)
+    onError(discarded ? message + ' The recording was discarded.' : message)
   }
 
   function checkVisibility() {
@@ -92,7 +105,25 @@ export function startMotion({ video, canvas, exercise, mode, target, shoulderHei
       lastDecodedFrame = decodedFrame
       const capturedAt = mediaTime * 1000
       const { landmarks } = model.detectForVideo(video, capturedAt)
-      const result = update(landmarks[0], video.videoWidth, video.videoHeight, capturedAt)
+      let result = update(landmarks[0], video.videoWidth, video.videoHeight, capturedAt)
+      // Recording starts with tracking, so warning times match the clip.
+      if (record && recordedFrom === undefined) {
+        recordedFrom = capturedAt
+        recorder = createRecorder(stream)
+        try {
+          recorder?.start()
+        } catch {
+          recorder = null
+        }
+        onRecording?.(Boolean(recorder))
+      }
+      if (recorder) {
+        const seconds = (capturedAt - recordedFrom) / 1000
+        const { active, started } = posture(landmarks[0], video.videoWidth, video.videoHeight, capturedAt)
+        for (const code of started) markers.add(code, seconds)
+        const timeUp = seconds >= MAX_RECORD_SECONDS
+        result = { ...result, warnings: active, seconds, timeUp, done: result.done || timeUp }
+      }
       drawCamera(ctx, video, result)
       watchCamera()
       if (result.done || now - lastReport >= 100) {
