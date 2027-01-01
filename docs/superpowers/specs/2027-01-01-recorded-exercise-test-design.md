@@ -81,7 +81,7 @@ Each piece is at most 512 KB, encrypted with AES-256-GCM using a key derived fro
 | `clipdelete` | Patient | Detaches the clip and deletes its pieces. |
 
 - `clipput` and `clipget` carry binary data. The request handler and the local server (`connect/scripts/site.mjs`) currently accept only 64 KB of JSON, so they need a separate, authenticated binary path with its own size limit.
-- Unsent uploads are removed after 24 hours and expired clips after 30 days. The sweep runs on sign-in and on clip actions, and an expired clip is refused even before it is swept.
+- Uploads that no saved result points to are removed after 24 hours, and expired clips after 30 days. The sweep runs on ordinary use, at most hourly per server instance, and an expired clip is refused even before it is swept.
 - A failed upload keeps the review screen and the clip so the patient can retry. Closing the screen loses it, and the app warns first.
 
 ## Client
