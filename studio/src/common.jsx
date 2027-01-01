@@ -22,16 +22,52 @@ export function forgetTicket() {
   if (deviceApp) localStorage.removeItem(deviceHandleKey)
 }
 
-export async function api(action, payload = {}, token = currentTicket()) {
+function sessionHeaders(action, token) {
   const remember = deviceApp && ['activate','login','googlefinish'].includes(action)
   const session = remember ? 'remember' : token?.startsWith('device.') ? token : null
+  return session ? { 'X-Movement-Session': session } : token ? { Authorization: 'Bearer ' + token } : {}
+}
+
+// Video pieces travel as bytes; a failure still carries a JSON message.
+async function videoRequest(action, body, headers) {
+  let res
+  try {
+    res = await fetch('/api/' + action, {
+      method: 'POST',
+      headers: { ...headers, ...sessionHeaders(action, currentTicket()) },
+      body,
+      signal: AbortSignal.timeout(30000),
+    })
+  } catch {
+    throw new Error('Cannot reach the server. Check your connection and try again.')
+  }
+  if (!res.ok) {
+    const data = await res.json().catch(() => null)
+    throw Object.assign(new Error(data?.error || 'The service did not respond. Please try again.'), { status: res.status })
+  }
+  return res
+}
+export const putPiece = async (id, seq, data) => {
+  await videoRequest('clipput', data,
+    { 'Content-Type': 'application/octet-stream', 'X-Clip-Id': id, 'X-Clip-Seq': String(seq) })
+}
+export async function getPiece(result, seq) {
+  const res = await videoRequest('clipget', JSON.stringify({ result, seq }), { 'Content-Type': 'application/json' })
+  return {
+    data: await res.arrayBuffer(),
+    mime: res.headers.get('X-Clip-Mime'),
+    chunks: Number(res.headers.get('X-Clip-Chunks')),
+  }
+}
+
+export async function api(action, payload = {}, token = currentTicket()) {
   let res
   try {
     res = await fetch('/api/' + action, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        ...(session ? { 'X-Movement-Session': session } : token ? { Authorization: 'Bearer ' + token } : {}),
+        ...sessionHeaders(action, token),
       },
       body: JSON.stringify(payload),
       keepalive: payload.op === 'leave',

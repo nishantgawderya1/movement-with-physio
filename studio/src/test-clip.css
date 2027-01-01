@@ -1,0 +1,6 @@
+.test-clip video { display: block; width: 100%; max-height: 45vh; background: #171a18; border-radius: 12px; }
+.clip-warnings ul { list-style: none; margin: 0; padding: 0; }
+.clip-warnings .link { min-height: 48px; }
+.live-practice .camera-feedback .camera-warning { display: block; color: #ffd98a; font-weight: 650; }
+.recording-timer { font-variant-numeric: tabular-nums; }
+.practice-screen .discard-prompt { position: absolute; inset: auto 12px 12px; z-index: 5; margin: 0; }

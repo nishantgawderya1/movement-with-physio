@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { check, deviceSessionSeconds, mac } from './auth.mjs'
 import { createStore } from './store.mjs'
 import { execute } from './service.mjs'
+import { createClips, PIECE } from './clips.mjs'
 
 export function configure(env, client) {
   const key = (env.CONNECT_MASTER || '').trim()
@@ -12,7 +13,8 @@ export function configure(env, client) {
     throw Error('Configuration missing')
   const space = mac(secret, 'space:v1').toString('hex').slice(0, 20)
   const store = createStore({ space, secret: mac(secret, 'records:v1'), client })
-  return { secret, expires, store, env }
+  const clips = createClips({ client: store.client, secret: mac(secret, 'clips:v1'), space })
+  return { secret, expires, store, clips, env }
 }
 
 let production
@@ -44,15 +46,25 @@ export async function handleRequest(req, res, getRuntime, expectedOrigin = 'http
       403,
       'Invalid origin.',
     )
-    check(/^application\/json(?:;|$)/i.test(req.headers['content-type'] || ''), 415, 'Use JSON.')
-    check(!(Number(req.headers['content-length']) > 65536), 413, 'Request too large.')
+    // Video pieces are the only binary request, with their own size limit.
+    const upload = action === 'clipput'
+    const type = upload ? /^application\/octet-stream$/i : /^application\/json(?:;|$)/i
+    check(type.test(req.headers['content-type'] || ''), 415, upload ? 'Send video data.' : 'Use JSON.')
+    const max = upload ? PIECE : 65536
+    check(!(Number(req.headers['content-length']) > max), 413, 'Request too large.')
     let body
-    try {
-      body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body
-    } catch {
-      return reply(400, { error: 'Invalid JSON.' })
+    if (upload) {
+      check(Buffer.isBuffer(req.body), 400, 'Invalid request.')
+      check(req.body.length <= max, 413, 'Request too large.')
+      body = { id: String(req.headers['x-clip-id'] || ''), seq: Number(req.headers['x-clip-seq']), data: req.body }
+    } else {
+      try {
+        body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body
+      } catch {
+        return reply(400, { error: 'Invalid JSON.' })
+      }
+      check(body && Buffer.byteLength(JSON.stringify(body)) <= max, 400, 'Invalid request.')
     }
-    check(body && Buffer.byteLength(JSON.stringify(body)) <= 65536, 400, 'Invalid request.')
     const ip = String(
       req.headers['x-vercel-forwarded-for'] ||
         req.headers['x-forwarded-for'] ||
@@ -75,6 +87,13 @@ export async function handleRequest(req, res, getRuntime, expectedOrigin = 'http
       token = cookie
     }
     const result = await execute(getRuntime(), action, body, token, ip, remember)
+    if (result.binary) {
+      res.setHeader('Content-Type', 'application/octet-stream')
+      res.setHeader('X-Clip-Mime', result.mime)
+      res.setHeader('X-Clip-Chunks', String(result.chunks))
+      res.statusCode = 200
+      return res.end(result.binary)
+    }
     if (remember) {
       const handle = sessionHandle(result.token)
       // Scope deletion to the previous handle, including a delayed logout from an older login.
