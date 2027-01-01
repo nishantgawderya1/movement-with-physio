@@ -60,3 +60,11 @@ test('discarding stops the upload after the piece in flight', async () => {
   assert.equal(id, null)
   assert.deepEqual(s.calls, ['clipstart', 'put 0'])
 })
+
+test('a retry sends only the pieces the server is missing', async () => {
+  const s = server()
+  const call = async (action, body) => ({ ...(await s.call(action, body)), have: [0, 2] })
+  await uploadClip({ blob: new Blob([randomBytes(1_200_000)]), mime: 'video/webm', plan: 1,
+    requestId: 'r1', call, put: s.put })
+  assert.deepEqual(s.calls, ['clipstart', 'put 1'])
+})

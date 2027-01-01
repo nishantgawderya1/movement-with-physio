@@ -50,3 +50,13 @@ test('a browser that cannot record gets no recorder', () => {
   assert.equal(createRecorder({}, { Recorder: undefined }), null)
   assert.equal(createRecorder({}, { Recorder: fake([]) }), null)
 })
+
+test('a recorder error is reported and yields no clip', async () => {
+  const Recorder = fake(['video/webm'])
+  let reported = 0
+  const recording = createRecorder({}, { Recorder, onError: () => reported++ })
+  recording.start()
+  Recorder.made[0].onerror()
+  assert.equal(reported, 1)
+  assert.equal(await recording.finish(), null)
+})

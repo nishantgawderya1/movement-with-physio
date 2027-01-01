@@ -275,12 +275,14 @@ export function Tracker({ plan }) {
   const [recording, setRecording] = useState(null),
     [clip, keepClip] = useState(null),
     [discarding, askDiscard] = useState(false),
-    [saving, setSaving] = useState(false)
+    [saving, setSaving] = useState(false),
+    [unsent, setUnsent] = useState(false)
   const attempt = useRef(0)
   // Closing the dialog abandons any upload still running.
   useEffect(() => () => { attempt.current++ }, [])
   const recorded = testing && mode === 'camera' && recording === true
-  const holding = Boolean(clip) || (review && recorded)
+  const noVideo = clip?.empty === true
+  const holding = Boolean(clip?.blob) || (review && recorded && !noVideo)
   useEffect(() => {
     if (!holding) return
     // Backgrounding the app must not close a review.
@@ -290,7 +292,7 @@ export function Tracker({ plan }) {
   }, [holding])
   function requestClose() {
     if (saving) return
-    if (recorded || clip) askDiscard(true)
+    if ((recorded && !noVideo) || clip?.blob) askDiscard(true)
     else close()
   }
   function silence() {
@@ -320,6 +322,7 @@ export function Tracker({ plan }) {
     keepClip(null)
     setRecording(null)
     askDiscard(false)
+    setUnsent(false)
     setFillPreview(false)
     setPreviewReady(false)
     setMode(next)
@@ -336,7 +339,8 @@ export function Tracker({ plan }) {
       onRecording: (ok) => { if (active) setRecording(ok) },
       // Arrives after the camera stops, when this effect has already been cleaned up.
       onClip: (made) => {
-        if (attempt.current === current) keepClip({ ...made, requestId: crypto.randomUUID() })
+        if (attempt.current === current)
+          keepClip(made ? { ...made, requestId: crypto.randomUUID() } : { empty: true })
       },
       exercise: item.id,
       target: !__CONNECTED_RELEASE__ && mode === 'inference' ? 1 : plan.reps,
@@ -446,9 +450,11 @@ export function Tracker({ plan }) {
             const discarded = () => attempt.current !== current
             let sent
             if (recorded) {
+              if (noVideo) throw new Error('There is no video to send.')
               if (!clip) throw new Error('Your video is still being prepared. Try again in a moment.')
               const id = await uploadClip({ blob: clip.blob, mime: clip.mime, plan: plan.id,
                 requestId: clip.requestId, call: api, put: putPiece, cancelled: discarded })
+                .catch((error) => { setUnsent(true); throw error })
               if (id === null) return
               // From here the result is being saved and can no longer be discarded.
               setSaving(true)
@@ -470,15 +476,23 @@ export function Tracker({ plan }) {
               },
               sent ? 'Test sent to your therapist' : rehearsal?.saved || 'Practice saved',
               )
+            } catch (error) {
+              if (sent) setUnsent(true)
+              throw error
             } finally {
               setSaving(false)
             }
             if (!discarded()) close()
           }}
         >
-          {recorded && (clip
+          {recorded && (noVideo ? <p role="alert">The video could not be recorded.</p> : clip
             ? <Video blob={clip.blob} flags={clip.flags} totals={clip.flagTotals} />
             : <p role="status">Preparing your video…</p>)}
+          {recorded && (noVideo || unsent) && (
+            <button type="button" className="secondary" disabled={saving} onClick={() => reset('manual')}>
+              Save without video
+            </button>
+          )}
           {!rehearsal && (
             <div className="review-summary">
               <h3>{mode === 'manual' ? 'Your own count' : 'Camera estimate'}</h3>

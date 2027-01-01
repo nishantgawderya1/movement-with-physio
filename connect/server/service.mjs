@@ -79,9 +79,9 @@ async function clipAction({ store, secret, clips }, action, body, token) {
     const admit = async () => check(
       await store.limit(mac(secret, 'clip:' + user.id).toString('hex'), 10, 24 * 60 * minute),
       429, 'You have reached today\'s video limit. Try again tomorrow.')
-    const { id, chunks } = await clips.start({ patient: user.id, therapist: plan.therapist, plan: plan.id,
+    const { id, chunks, have } = await clips.start({ patient: user.id, therapist: plan.therapist, plan: plan.id,
       mime: body.mime, bytes: body.bytes, requestId: body.requestId, admit })
-    return { id, chunks }
+    return { id, chunks, have }
   }
   if (action === 'clipput') {
     const user = await look(store, token, (db, user) => user)

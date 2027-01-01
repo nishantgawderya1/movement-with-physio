@@ -43,8 +43,9 @@ const browser = await chromium.launch({ channel: 'chrome', headless: true })
 const button = (target, name) => target.getByRole('button', { name, exact: true })
 const errors = []
 
-async function open(token) {
+async function open(token, { init, clock } = {}) {
   const context = await browser.newContext({ viewport: { width: 390, height: 800 } })
+  if (init) await context.addInitScript(init)
   await context.addInitScript((ticket) => {
     sessionStorage.setItem('ticket', ticket)
     navigator.mediaDevices.getUserMedia = async (opts) => {
@@ -57,6 +58,7 @@ async function open(token) {
       const track = stream.getVideoTracks()[0]
       const timer = setInterval(() => {
         if (track.readyState !== 'live') return clearInterval(timer)
+        if (window.freeze) return
         const ctx = frame.getContext('2d')
         ctx.fillStyle = n++ % 2 ? '#335544' : '#554433'
         ctx.fillRect(0, 0, frame.width, frame.height)
@@ -69,6 +71,7 @@ async function open(token) {
   page.on('pageerror', (e) => errors.push(e.message))
   const clipRequests = []
   page.on('request', (r) => { if (r.url().includes('/api/clip')) clipRequests.push(r.url()) })
+  if (clock) await page.clock.install()
   await page.goto(origin + '/?signin=1')
   const nav = page.getByRole('navigation', { name: 'Workspace navigation' })
   return { page, nav, clipRequests, context }
@@ -187,6 +190,54 @@ try {
   await third.page.reload()
   await button(third.nav, 'Patients').click()
   await third.page.locator('.history article').getByText('Video removed').waitFor()
+
+  // A recorder that produces nothing offers the count instead of waiting for ever.
+  const recorderThat = (behaviour) => `window.MediaRecorder = class {
+    static isTypeSupported() { return true }
+    state = 'inactive'
+    start() { this.state = 'recording'; ${behaviour} }
+    stop() { this.state = 'inactive'; setTimeout(() => this.onstop()) }
+  }`
+  const empty = await open(patient, { init: recorderThat('') })
+  let broken = await record(empty.page, empty.nav)
+  await button(broken, 'Stop').click()
+  await broken.getByText('The video could not be recorded.').waitFor()
+  await button(broken, 'Save without video').click()
+  await broken.getByLabel('Repetitions completed').waitFor()
+  await empty.context.close()
+
+  // A recorder that fails says so instead of carrying on.
+  const failing = await open(patient, { init: recorderThat('setTimeout(() => this.onerror(), 500)') })
+  await button(failing.nav, 'Exercises').click()
+  await failing.page.locator('article.plan').getByRole('button', { name: /^(Start|Repeat)/ }).click()
+  await button(failing.page.getByRole('dialog'), 'Record test').click()
+  await failing.page.getByRole('dialog').getByText('Recording failed.').waitFor()
+  await failing.context.close()
+
+  // A video that cannot be sent does not take the count with it.
+  const full = await open(patient)
+  await full.page.route('**/api/clipstart', (route) => route.fulfill({
+    status: 429, json: { error: 'You have reached today’s video limit.' },
+  }))
+  broken = await record(full.page, full.nav)
+  await button(broken, 'Stop').click()
+  await broken.locator('video[src^="blob:"]').waitFor()
+  assert.equal(await button(broken, 'Save without video').count(), 0)
+  await button(broken, 'Send to therapist').click()
+  await broken.getByText('video limit').waitFor()
+  await button(broken, 'Save without video').click()
+  await broken.getByLabel('Repetitions completed').waitFor()
+  await full.context.close()
+
+  // A frozen camera keeps the timer and still stops at the limit.
+  const stalled = await open(patient, { clock: true })
+  broken = await record(stalled.page, stalled.nav)
+  await stalled.page.evaluate(() => { window.freeze = true })
+  await broken.getByText('Feed paused').waitFor()
+  assert.doesNotMatch(await broken.locator('.recording-timer').textContent(), /0:00 /)
+  await stalled.page.clock.fastForward(61000)
+  await button(broken, 'Send to therapist').waitFor()
+  await stalled.context.close()
 
   assert.deepEqual(errors, [])
   console.log('Recorded test: patient and therapist flows passed.')

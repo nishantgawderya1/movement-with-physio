@@ -111,3 +111,64 @@ test('sending again after a failed save does not reject the uploaded pieces', as
   await clips.put(id, 1, 0, Buffer.alloc(10, 9))
   assert.ok((await clips.get(id, 0)).data.equals(Buffer.alloc(10, 1)))
 })
+
+// Runs `before` once, just ahead of the first statement that matches.
+function interrupted(client, pattern, before) {
+  let done = false
+  return {
+    batch: (...args) => client.batch(...args),
+    execute: async (query) => {
+      if (!done && pattern.test(query.sql)) {
+        done = true
+        await before()
+      }
+      return client.execute(query)
+    },
+  }
+}
+
+test('a retried upload learns which pieces already arrived', async (t) => {
+  const { clips } = setup(t)
+  const info = meta(PIECE * 2 + 10)
+  const { id, have } = await clips.start(info)
+  assert.deepEqual(have, [])
+  await clips.put(id, 1, 0, Buffer.alloc(PIECE))
+  await clips.put(id, 1, 2, Buffer.alloc(10))
+  assert.deepEqual((await clips.start(info)).have, [0, 2])
+})
+
+test('simultaneous starts share one clip and cannot overfill the workspace', async (t) => {
+  const { client, clips } = setup(t)
+  const info = meta(100)
+  const [a, b] = await Promise.all([clips.start(info), clips.start(info)])
+  assert.equal(a.id, b.id)
+  for (let i = 0; i < 99; i++) await clips.start(meta(MAX_BYTES))
+  const results = await Promise.allSettled([clips.start(meta(MAX_BYTES - 100)), clips.start(meta(MAX_BYTES - 100))])
+  assert.deepEqual(results.map((r) => r.status).sort(), ['fulfilled', 'rejected'])
+  assert.equal(await count(client, 'mwpc_clips'), 101)
+})
+
+test('a clip removed mid-request leaves no stray piece and cannot be attached', async (t) => {
+  const { client, clips } = setup(t)
+  const secret = randomBytes(32)
+  const racing = (pattern, id) => createClips({
+    client: interrupted(client, pattern, () => clips.remove(id())), secret, space: 'abc123',
+  })
+  let id
+  const onPut = racing(/INSERT INTO mwpc_chunks/, () => id)
+  id = (await onPut.start(meta(10))).id
+  await assert.rejects(onPut.put(id, 1, 0, Buffer.alloc(10)), status(404))
+  assert.equal(await count(client, 'mwpc_chunks'), 0)
+  const onAttach = racing(/UPDATE mwpc_clips SET attached/, () => id)
+  id = (await onAttach.start(meta(10))).id
+  await onAttach.put(id, 1, 0, Buffer.alloc(10))
+  await assert.rejects(onAttach.attach(id, 1, 5), status(404))
+})
+
+test('sweep removes pieces that have no clip', async (t) => {
+  const { client, clips } = setup(t)
+  await clips.start(meta(10))
+  await client.execute("INSERT INTO mwpc_chunks VALUES ('abc123', 'gone', 0, x'00')")
+  await clips.sweep(Date.now(), [])
+  assert.equal(await count(client, 'mwpc_chunks'), 0)
+})

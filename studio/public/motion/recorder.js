@@ -1,7 +1,7 @@
 // Records the untouched camera stream. Nothing here leaves the device.
 const formats = ['video/webm;codecs=vp8', 'video/webm', 'video/mp4']
 
-export function createRecorder(stream, { Recorder = globalThis.MediaRecorder } = {}) {
+export function createRecorder(stream, { Recorder = globalThis.MediaRecorder, onError } = {}) {
   const mime = formats.find((type) => Recorder?.isTypeSupported?.(type))
   if (!mime) return null
   let media
@@ -15,7 +15,13 @@ export function createRecorder(stream, { Recorder = globalThis.MediaRecorder } =
   const ended = new Promise((resolve) => {
     media.ondataavailable = (event) => { if (!dropped && event.data?.size) parts.push(event.data) }
     media.onstop = () => resolve()
-    media.onerror = () => resolve()
+    // A clip cut short by an error would not match its warning times.
+    media.onerror = () => {
+      dropped = true
+      parts.length = 0
+      resolve()
+      onError?.()
+    }
   })
   const halt = () => { if (media.state !== 'inactive') media.stop() }
   return {

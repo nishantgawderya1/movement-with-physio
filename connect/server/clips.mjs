@@ -68,21 +68,38 @@ export function createClips({ client, secret, space }) {
     check(bytes <= MAX_BYTES, 413, 'This video is over 10 MB. Record a shorter clip.')
     check(typeof requestId === 'string' && /^[a-f\d-]{36}$/i.test(requestId), 400, 'Invalid request identifier.')
     const receipt = patient + ':' + requestId.toLowerCase()
-    const saved = (await query('SELECT id, chunks FROM mwpc_clips WHERE space = ? AND receipt = ?', [space, receipt])).rows[0]
-    if (saved) return { id: saved.id, chunks: Number(saved.chunks), existing: true }
+    const find = async () => (await query('SELECT id, chunks FROM mwpc_clips WHERE space = ? AND receipt = ?',
+      [space, receipt])).rows[0]
+    // `have` lets a retry send only what is still missing.
+    const resume = async (clip) => ({
+      id: clip.id,
+      chunks: Number(clip.chunks),
+      existing: true,
+      have: (await query('SELECT seq FROM mwpc_chunks WHERE space = ? AND clip = ? ORDER BY seq', [space, clip.id]))
+        .rows.map((r) => Number(r.seq)),
+    })
+    const saved = await find()
+    if (saved) return resume(saved)
+    const full = 'Video storage is full. Contact your workspace administrator.'
     const used = (await query('SELECT COALESCE(SUM(bytes), 0) AS total FROM mwpc_clips WHERE space = ?', [space])).rows[0]
-    check(Number(used.total) + bytes <= WORKSPACE_BYTES, 409,
-      'Video storage is full. Contact your workspace administrator.')
+    check(Number(used.total) + bytes <= WORKSPACE_BYTES, 409, full)
     await admit?.()
     const id = randomUUID()
     const chunks = Math.ceil(bytes / PIECE)
     const now = Date.now()
-    await query(
+    // One statement, so simultaneous starts cannot overfill or duplicate.
+    const inserted = await query(
       `INSERT INTO mwpc_clips(space, id, patient, therapist, plan, mime, bytes, chunks, receipt, created, expires)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [space, id, patient, therapist, plan, type, bytes, chunks, receipt, now, now + lifetime],
+       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+       WHERE (SELECT COALESCE(SUM(bytes), 0) FROM mwpc_clips WHERE space = ?) + ? <= ?
+       ON CONFLICT(space, receipt) DO NOTHING`,
+      [space, id, patient, therapist, plan, type, bytes, chunks, receipt, now, now + lifetime,
+        space, bytes, WORKSPACE_BYTES],
     )
-    return { id, chunks, existing: false }
+    if (inserted.rowsAffected === 1) return { id, chunks, existing: false, have: [] }
+    const twin = await find()
+    check(twin, 409, full)
+    return resume(twin)
   }
 
   async function put(id, patient, seq, data) {
@@ -94,11 +111,13 @@ export function createClips({ client, secret, space }) {
     // Every piece but the last is full, so the total can never exceed the declared size.
     const expected = seq === Number(clip.chunks) - 1 ? Number(clip.bytes) - seq * PIECE : PIECE
     check(Buffer.isBuffer(data) && data.length === expected, 400, 'Invalid video piece.')
-    await query(
-      `INSERT INTO mwpc_chunks(space, clip, seq, payload) VALUES (?, ?, ?, ?)
+    const written = await query(
+      `INSERT INTO mwpc_chunks(space, clip, seq, payload)
+       SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM mwpc_clips WHERE space = ? AND id = ?)
        ON CONFLICT(space, clip, seq) DO UPDATE SET payload = excluded.payload`,
-      [space, id, seq, encrypt(data, id, seq)],
+      [space, id, seq, encrypt(data, id, seq), space, id],
     )
+    missing(written.rowsAffected === 1)
   }
 
   async function attach(id, patient, plan) {
@@ -106,7 +125,8 @@ export function createClips({ client, secret, space }) {
     missing(Number(clip.patient) === patient && Number(clip.plan) === plan)
     const stored = (await query('SELECT COUNT(*) AS n FROM mwpc_chunks WHERE space = ? AND clip = ?', [space, id])).rows[0]
     check(Number(stored.n) === Number(clip.chunks), 409, 'The video has not finished uploading. Send it again.')
-    await query('UPDATE mwpc_clips SET attached = 1 WHERE space = ? AND id = ?', [space, id])
+    const marked = await query('UPDATE mwpc_clips SET attached = 1 WHERE space = ? AND id = ?', [space, id])
+    missing(marked.rowsAffected === 1)
     return { id, expires: Number(clip.expires) }
   }
 
@@ -135,8 +155,11 @@ export function createClips({ client, secret, space }) {
     remove: (id) => drop('id = ?', [String(id)]),
     // `keep` lists the clips a saved result points to. Anything else was never
     // delivered, even if sending got as far as marking it.
-    sweep: (now, keep) => drop(
-      'expires <= ? OR (created <= ? AND id NOT IN (SELECT value FROM json_each(?)))',
-      [now, now - day, JSON.stringify(keep)]),
+    async sweep(now, keep) {
+      await drop('expires <= ? OR (created <= ? AND id NOT IN (SELECT value FROM json_each(?)))',
+        [now, now - day, JSON.stringify(keep)])
+      await query('DELETE FROM mwpc_chunks WHERE space = ? AND clip NOT IN (SELECT id FROM mwpc_clips WHERE space = ?)',
+        [space, space])
+    },
   }
 }

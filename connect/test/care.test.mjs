@@ -569,3 +569,12 @@ test('the patient can delete a sent clip and keep the numbers', () => {
   assert.equal(after.test, true)
   assert.equal(after.flags, '3.5:side,12:tilt')
 })
+
+test('one video cannot become two history entries', () => {
+  const { db, send } = testFixture()
+  const first = { ...taken, requestId: '11111111-1111-1111-1111-111111111111' }
+  send(first)
+  rejected(db, 409, () => send({ ...first, note: 'Edited', requestId: '22222222-2222-2222-2222-222222222222' }))
+  send(first)
+  assert.equal(db.results.length, 1)
+})

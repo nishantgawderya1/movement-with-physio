@@ -374,6 +374,13 @@ function saveResult(db, patient, body, now, context) {
     pain,
     ...recorded,
   }
+  if (recorded.clip) {
+    const receipt = receiptFor(patient, body.requestId)
+    // A repeat of the same request is answered below; anything else is a second copy.
+    requireThat((receipt && db.results.some((r) => r.receipt === receipt)) ||
+      !db.results.some((r) => r.clip === recorded.clip),
+      'This video was already sent. Check your practice history.', 409)
+  }
   appendEntry(db, 'results', patient, body.requestId, result, now)
 }
 

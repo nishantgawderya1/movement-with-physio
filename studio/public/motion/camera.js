@@ -32,7 +32,9 @@ export function startMotion({ video, canvas, exercise, mode, target, shoulderHei
   const ctx = canvas.getContext('2d')
   const posture = record ? createPosture(exercise) : null
   const markers = record ? createMarkers() : null
-  let recorder, recordedFrom
+  let recorder, recordedFrom, startedAt, limitTimer, latest
+  // The video keeps running through a camera stall, so its length uses the clock.
+  const elapsed = () => Math.min(MAX_RECORD_SECONDS, (performance.now() - startedAt) / 1000)
   const videoCallbacks = typeof video.requestVideoFrameCallback === 'function'
   let stopped = false
   let stream, model, frame, stallTimer
@@ -45,12 +47,13 @@ export function startMotion({ video, canvas, exercise, mode, target, shoulderHei
     if (stopped) return
     stopped = true
     // Finishing starts before the tracks stop, so the clip keeps its last frames.
-    recorder?.finish().then((clip) => clip && onClip?.({ ...clip, ...markers.value() }))
+    recorder?.finish().then((clip) => onClip?.(clip && { ...clip, ...markers.value() }))
     recorder = null
     window.removeEventListener('pagehide', stop)
     document.removeEventListener('visibilitychange', checkVisibility)
     window.removeEventListener('revive:background', background)
     clearTimeout(stallTimer)
+    clearTimeout(limitTimer)
     if (frame !== undefined) {
       if (videoCallbacks) video.cancelVideoFrameCallback(frame)
       else cancelAnimationFrame(frame)
@@ -84,6 +87,12 @@ export function startMotion({ video, canvas, exercise, mode, target, shoulderHei
     fail('Camera stopped while the app was in the background.')
   }
 
+  function timeUp() {
+    if (stopped) return
+    onFrame({ ...latest, mode, seconds: MAX_RECORD_SECONDS, timeUp: true, done: true })
+    stop()
+  }
+
   function scheduleFrame() {
     frame = videoCallbacks ? video.requestVideoFrameCallback(tick) : requestAnimationFrame(tick)
   }
@@ -94,7 +103,8 @@ export function startMotion({ video, canvas, exercise, mode, target, shoulderHei
       if (stopped) return
       const { joints, hand, ...metrics } = update(undefined, 0, 0, lastVideoTime * 1000 + CAMERA_STALL_MS)
       ctx.clearRect(0, 0, canvas.width, canvas.height)
-      onFrame({ ...metrics, mode, stalled: true, cue: 'Camera feed paused. Check your camera or stop the set.' })
+      const timing = recorder && { seconds: elapsed(), warnings: latest?.warnings }
+      onFrame({ ...metrics, ...timing, mode, stalled: true, cue: 'Camera feed paused. Check your camera or stop the set.' })
     }, CAMERA_STALL_MS)
   }
 
@@ -117,9 +127,13 @@ export function startMotion({ video, canvas, exercise, mode, target, shoulderHei
       // Recording starts with tracking, so warning times match the clip.
       if (record && recordedFrom === undefined) {
         recordedFrom = capturedAt
-        recorder = createRecorder(stream)
+        recorder = createRecorder(stream, { onError: () => fail('Recording failed.') })
         try {
           recorder?.start()
+          if (recorder) {
+            startedAt = performance.now()
+            limitTimer = setTimeout(timeUp, MAX_RECORD_SECONDS * 1000)
+          }
         } catch {
           recorder = null
         }
@@ -130,10 +144,11 @@ export function startMotion({ video, canvas, exercise, mode, target, shoulderHei
         const { active, started } = posture(
           landmarks[0], video.videoWidth, video.videoHeight, capturedAt, result.phase === 'ready')
         for (const code of started) markers.add(code, seconds)
-        const timeUp = seconds >= MAX_RECORD_SECONDS
-        result = { ...result, warnings: active, seconds, timeUp, done: result.done || timeUp }
+        result = { ...result, warnings: active, seconds }
       }
       drawCamera(ctx, video, result)
+      const { joints: _, hand: __, ...summary } = result
+      latest = summary
       watchCamera()
       if (result.done || now - lastReport >= 100) {
         lastReport = now
